@@ -6,6 +6,7 @@ import {
   Edit2, AlertTriangle,
 } from 'lucide-react';
 import { affairesApi } from '../../api/affaires.api';
+import { facultativeApi } from '../../api/facultative.api';
 import { formatCurrency } from '../../lib/currency';
 import { computeFacRubriques, effectiveRoe } from '../../lib/affaire-calc';
 import ReassureurRubriquesTable, { previewRows } from '../../components/affaires/ReassureurRubriquesTable';
@@ -316,6 +317,9 @@ export default function AffaireDetail() {
                             currency instead of leaving GuaranteeLinesManager
                             to hardcode 'TND' internally. */}
                         <GuaranteeLinesManager affaireId={affaire.id} currency={affaire.currency} />
+                        {affaire.facultativeData.reassuranceType === 'NON_PROPORTIONNEL' && (
+                          <NonProportionalLinesManager affaireId={affaire.id} devise={affaire.currency} apiAdapter={facultativeApi} />
+                        )}
                       </div>
                     </>
                   ) : affaire.traiteData ? (

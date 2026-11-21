@@ -9,6 +9,7 @@ import { CreateSinistreDto } from './dto/create-sinistre.dto';
 import { UpdateSinistreDto } from './dto/update-sinistre.dto';
 import { CreateCashCallDto } from './dto/cash-call.dto';
 import { AdjustSapDto } from './dto/adjust-sap.dto';
+import { CreateSinistrePaymentDto, UpdateSinistrePaymentDto } from './dto/sinistre-payment.dto';
 import { CashCallStatut } from '@prisma/client';
 
 @Injectable()
@@ -42,6 +43,7 @@ export class SinistresService {
           affaire: { include: { cedante: { select: { code: true, raisonSociale: true } } } },
           cashCall: true,
           participations: true,
+          payments: { orderBy: { datePaiement: 'asc' } },
           events: { orderBy: { date: 'desc' }, take: 1 },
         },
         skip, take: limit,
@@ -52,8 +54,91 @@ export class SinistresService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findEligibleAffaires(search?: string) {
-    return this.prisma.affaire.findMany({
+  async listPayments(sinistreId: string) {
+    await this.findOne(sinistreId);
+    return this.prisma.sinistrePayment.findMany({ where: { sinistreId }, orderBy: { datePaiement: 'asc' } });
+  }
+
+  private async recalculatePaymentTotals(tx: any, sinistreId: string) {
+    const payments = await tx.sinistrePayment.findMany({ where: { sinistreId } });
+    const currentYear = new Date().getFullYear();
+    const current = payments.filter((p: any) => p.exercice === currentYear)
+      .reduce((sum: number, p: any) => sum + Number(p.montant100), 0);
+    const prior = payments.filter((p: any) => p.exercice !== currentYear)
+      .reduce((sum: number, p: any) => sum + Number(p.montant100), 0);
+    const sinistre = await tx.sinistre.findUnique({
+      where: { id: sinistreId },
+      include: { affaire: { include: { reassureurs: true } } },
+    });
+    if (!sinistre) throw new NotFoundException('Sinistre introuvable');
+    const total = current + prior;
+    const totalPart = sinistre.affaire.reassureurs.reduce((sum: number, r: any) => sum + Number(r.partPct), 0);
+    await tx.sinistre.update({
+      where: { id: sinistreId },
+      data: {
+        reglementExerciceN: current,
+        cumulReglementAnterieurs: prior,
+        partReassureurs: total * totalPart / 100,
+      },
+    });
+    for (const participation of await tx.sinistreParticipation.findMany({ where: { sinistreId } })) {
+      await tx.sinistreParticipation.update({
+        where: { id: participation.id },
+        data: { montantPart: total * Number(participation.partPct) / 100 },
+      });
+    }
+  }
+
+  async addPayment(sinistreId: string, dto: CreateSinistrePaymentDto, userId: string) {
+    const sinistre = await this.findOne(sinistreId);
+    if (sinistre.statut === SinistreStatut.CLOS || sinistre.statut === SinistreStatut.REJETE) {
+      throw new BadRequestException('Impossible de modifier un sinistre clos ou rejeté');
+    }
+    const result = await this.prisma.$transaction(async (tx) => {
+      const payment = await tx.sinistrePayment.create({
+        data: { sinistreId, datePaiement: new Date(dto.datePaiement), montant100: dto.montant100, exercice: dto.exercice, notes: dto.notes },
+      });
+      await this.recalculatePaymentTotals(tx, sinistreId);
+      return payment;
+    });
+    await this.prisma.sinistreEvent.create({ data: { sinistreId, actorId: userId, actorLabel: 'Direction Réassurance', action: 'Règlement ajouté', note: `${dto.montant100} en ${dto.exercice}` } });
+    return result;
+  }
+
+  async updatePayment(sinistreId: string, paymentId: string, dto: UpdateSinistrePaymentDto, userId: string) {
+    const sinistre = await this.findOne(sinistreId);
+    if (sinistre.statut === SinistreStatut.CLOS || sinistre.statut === SinistreStatut.REJETE) throw new BadRequestException('Impossible de modifier un sinistre clos ou rejeté');
+    const payment = await this.prisma.sinistrePayment.findFirst({ where: { id: paymentId, sinistreId } });
+    if (!payment) throw new NotFoundException('Règlement introuvable');
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.sinistrePayment.update({ where: { id: paymentId }, data: {
+        ...(dto.datePaiement !== undefined && { datePaiement: new Date(dto.datePaiement) }),
+        ...(dto.montant100 !== undefined && { montant100: dto.montant100 }),
+        ...(dto.exercice !== undefined && { exercice: dto.exercice }),
+        ...(dto.notes !== undefined && { notes: dto.notes }),
+      }});
+      await this.recalculatePaymentTotals(tx, sinistreId);
+      return updated;
+    });
+  }
+
+  async deletePayment(sinistreId: string, paymentId: string, userId: string) {
+    const sinistre = await this.findOne(sinistreId);
+    if (sinistre.statut === SinistreStatut.CLOS || sinistre.statut === SinistreStatut.REJETE) throw new BadRequestException('Impossible de modifier un sinistre clos ou rejeté');
+    const payment = await this.prisma.sinistrePayment.findFirst({ where: { id: paymentId, sinistreId } });
+    if (!payment) throw new NotFoundException('Règlement introuvable');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.sinistrePayment.delete({ where: { id: paymentId } });
+      await this.recalculatePaymentTotals(tx, sinistreId);
+    });
+    await this.prisma.sinistreEvent.create({ data: { sinistreId, actorId: userId, actorLabel: 'Direction Réassurance', action: 'Règlement supprimé' } });
+    return { success: true };
+  }
+
+  async findEligibleAffaires(search?: string, dateSurvenance?: string) {
+    const lossDate = dateSurvenance ? new Date(dateSurvenance) : undefined;
+    if (lossDate && Number.isNaN(lossDate.getTime())) throw new BadRequestException('Date de survenance invalide');
+    const affaires = await this.prisma.affaire.findMany({
       where: {
         isActive: true,
         statut: 'PLACEMENT_REALISE',
@@ -89,6 +174,11 @@ export class SinistresService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    if (!lossDate) return affaires;
+    return affaires.filter((affaire) => {
+      const period = affaire.type === 'FACULTATIVE' ? affaire.facultativeData : affaire.traiteData;
+      return period && lossDate >= period.dateEffet && lossDate <= period.dateEcheance;
+    });
   }
 
   async findOne(id: string) {
@@ -106,6 +196,7 @@ export class SinistresService {
         events: { orderBy: { date: 'asc' } },
         cashCall: true,
         participations: true,
+        payments: { orderBy: { datePaiement: 'asc' } },
         journalEntries: { orderBy: { createdAt: 'desc' }, take: 5 },
         documents: { include: { document: true } },
         auditRecords: { orderBy: { createdAt: 'desc' }, take: 10 },

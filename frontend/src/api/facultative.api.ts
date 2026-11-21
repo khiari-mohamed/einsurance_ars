@@ -8,6 +8,7 @@ import {
   CreateFacultativeDto, UpdateFacultativeDto, GuaranteeLineInput,
   RenewalAlertItem, BranchStat,
 } from '../types/facultative.types';
+import { NonProportionalLine, NonProportionalLineInput } from '../types/traite.types';
 
 export const facultativeApi = {
   getAll: (filters?: FacultativeFilters) =>
@@ -33,6 +34,10 @@ export const facultativeApi = {
 
   removeGuaranteeLine: (affaireId: string, lineId: string) =>
     api.delete(`/facultatives/${affaireId}/guarantee-lines/${lineId}`),
+  getNonProportionalLines: (affaireId: string) =>
+    api.get<NonProportionalLine[]>(`/facultatives/${affaireId}/non-proportional-lines`),
+  replaceNonProportionalLines: (affaireId: string, lines: NonProportionalLineInput[]) =>
+    api.put<NonProportionalLine[]>(`/facultatives/${affaireId}/non-proportional-lines`, lines),
 
   getRenewalsAlert: (daysAhead = 30) =>
     api.get<RenewalAlertItem[]>('/facultatives/renewals-alert', { params: { daysAhead } }),

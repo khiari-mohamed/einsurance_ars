@@ -24,6 +24,14 @@ export interface SinistreParticipation {
   isNotified: boolean;
   notifiedAt?: string | null;
 }
+export interface SinistrePayment {
+  id: string;
+  sinistreId: string;
+  montant100: number;
+  datePaiement: string;
+  exercice: number;
+  notes?: string | null;
+}
 
 export interface SinistreEvent {
   id: string;
@@ -104,6 +112,7 @@ export interface Sinistre {
 
   events?: SinistreEvent[];
   participations?: SinistreParticipation[];
+  payments?: SinistrePayment[];
   auditRecords?: SinistreAudit[];
   documents?: unknown[];
 
@@ -124,6 +133,12 @@ export interface CreateSinistreDto {
   description?: string;
   cause?: string;
   lieu?: string;
+}
+export interface CreateSinistrePaymentDto {
+  montant100: number;
+  datePaiement: string;
+  exercice: number;
+  notes?: string;
 }
 
 export type UpdateSinistreDto = Partial<Omit<CreateSinistreDto, 'affaireId' | 'dateSurvenance'>> & {

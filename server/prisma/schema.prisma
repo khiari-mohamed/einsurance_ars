@@ -184,6 +184,7 @@ enum BordereauStatut {
   EMIS
   ACQUITTE
   ARCHIVE
+  ANNULE
 }
 
 // NEW
@@ -1568,6 +1569,12 @@ model Bordereau {
   numero String          @unique
   type   BordereauType
   statut BordereauStatut @default(BROUILLON)
+  versionNumber Int      @default(1)
+  supersedesId String?
+  supersedes Bordereau? @relation("BordereauVersions", fields: [supersedesId], references: [id])
+  replacements Bordereau[] @relation("BordereauVersions")
+  annulledAt DateTime?
+  annulledByUserId String?
 
   affaireId   String?
   affaire     Affaire?   @relation(fields: [affaireId], references: [id])
@@ -1617,6 +1624,7 @@ model Bordereau {
   @@index([statut, dateLimitePaiement])
   @@index([cedanteId])
   @@index([reassureurCode])
+  @@index([supersedesId])
 }
 
 // NEW

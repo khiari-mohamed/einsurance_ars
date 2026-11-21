@@ -404,22 +404,6 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                     <label className={labelClass}>Devise</label>
                     <CurrencySelect value={currency} onChange={setCurrency} placeholder="Sélectionner une devise..." />
                   </div>
-                  {currency !== 'TND' && (
-                    <div>
-                      <label className={labelClass}>ROE — taux de change vers TND</label>
-                      <DecimalInput value={roe} onChange={setRoe} placeholder="Ex: 3,350000" className={fieldClass} />
-                      <p className="mt-1 text-[11px] text-muted-foreground/70">
-                        Sert au calcul des montants en DT. Sans ROE, les colonnes DT restent vides.
-                      </p>
-                    </div>
-                  )}
-                  <div>
-                    <label className={labelClass}>Mode de paiement</label>
-                    <select value={modePaiement} onChange={(e) => setModePaiement(e.target.value as ModePaiement)} className={fieldClass}>
-                      <option value={ModePaiement.PAR_AFFAIRE}>Par Affaire (hors situation)</option>
-                      <option value={ModePaiement.PAR_SITUATION}>Par Situation (inclus)</option>
-                    </select>
-                  </div>
                 </div>
               </SectionBlock>
 
@@ -449,6 +433,29 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                 </div>
               </SectionBlock>
             </div>
+          )}
+
+          {step === 2 && (
+            <SectionBlock title="Paramètres financiers communs">
+              <div className="grid grid-cols-2 gap-4">
+                {currency !== 'TND' && (
+                  <div>
+                    <label className={labelClass}>ROE — taux de change vers TND</label>
+                    <DecimalInput value={roe} onChange={setRoe} placeholder="Ex: 3,350000" className={fieldClass} />
+                    <p className="mt-1 text-[11px] text-muted-foreground/70">
+                      Taux mensuel figé à la réservation, avec possibilité de surcharge manuelle.
+                    </p>
+                  </div>
+                )}
+                <div>
+                  <label className={labelClass}>Mode de paiement</label>
+                  <select value={modePaiement} onChange={(e) => setModePaiement(e.target.value as ModePaiement)} className={fieldClass}>
+                    <option value={ModePaiement.PAR_AFFAIRE}>Par Affaire (hors situation)</option>
+                    <option value={ModePaiement.PAR_SITUATION}>Par Situation (inclus)</option>
+                  </select>
+                </div>
+              </div>
+            </SectionBlock>
           )}
 
           {/* ═══════════════════════════════════════════════════════
@@ -553,14 +560,14 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                 </div>
                 <div className="border-t border-border pt-3">
                   <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-[12px] font-medium text-muted-foreground">Libellé et montant par ligne</h4>
+                    <h4 className="text-[12px] font-medium text-muted-foreground">Capitaux assurés — libellé et montant par ligne</h4>
                     <button type="button" onClick={addGuaranteeLine} className="flex items-center gap-1 text-[12px] font-medium text-primary hover:text-primary/80">
                       <Plus size={13} /> Ajouter une ligne
                     </button>
                   </div>
                   {guaranteeLines.map((g, idx) => (
                     <div key={idx} className="flex items-center gap-2 mb-2">
-                      <input placeholder="Libellé de la ligne" value={g.garantie} onChange={(e) => updateGuaranteeLine(idx, { garantie: e.target.value })} className={`flex-1 ${fieldClass}`} />
+                      <input placeholder="Libellé des capitaux" value={g.garantie} onChange={(e) => updateGuaranteeLine(idx, { garantie: e.target.value })} className={`flex-1 ${fieldClass}`} />
                       <DecimalInput value={g.capitauxAssures100 || undefined} onChange={(value) => updateGuaranteeLine(idx, { capitauxAssures100: value ?? 0 })} placeholder="Capitaux assurés 100%" className={`w-40 ${fieldClass}`} />
                       <button type="button" onClick={() => removeGuaranteeLine(idx)} className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><Trash2 size={14} /></button>
                     </div>

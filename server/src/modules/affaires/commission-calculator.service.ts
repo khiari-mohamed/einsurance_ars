@@ -91,7 +91,9 @@ export class CommissionCalculatorService {
   }
 
   calculateNonProportionalLine(input: NonProportionalLineInput): NonProportionalLineResult {
-    const primeAnnuelle = input.epi * (input.tauxPrime / 100);
+    const primeAnnuelle = input.pmd > 0
+      ? input.pmd
+      : input.epi * (input.tauxPrime / 100);
     const commissionCedante = primeAnnuelle * ((input.tauxCommissionCedante ?? 0) / 100);
     const commissionArs = primeAnnuelle * ((input.tauxCommissionArs ?? 0) / 100);
     return {

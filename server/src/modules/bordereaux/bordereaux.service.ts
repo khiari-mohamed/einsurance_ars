@@ -258,7 +258,7 @@ export class BordereauxService {
   // also derives soldeDirection for the 7 traité-family types.
   private computeMontant(
     type: BordereauType,
-    lines: Array<Partial<BordereauLineDto>>,
+    lines: Array<Record<string, any>>,
   ): { montantTotal: number; soldeDirection: SituationSoldeDirection | null } {
     if (type === BordereauType.SINISTRE_FACULTATIVE) {
       const montantTotal = lines.reduce(
@@ -402,6 +402,63 @@ export class BordereauxService {
 
     await this.logAudit(userId, id, 'UPDATE', 'Bordereau modifié');
     return b;
+  }
+
+  async replaceIssued(id: string, userId?: string) {
+    const original = await this.prisma.bordereau.findUnique({
+      where: { id },
+      include: { lines: { orderBy: { ordre: 'asc' } } },
+    });
+    if (!original) throw new NotFoundException('Bordereau introuvable');
+    const replaceableStatuses: BordereauStatut[] = [
+      BordereauStatut.VALIDE,
+      BordereauStatut.EMIS,
+      BordereauStatut.ACQUITTE,
+      BordereauStatut.ARCHIVE,
+    ];
+    if (!replaceableStatuses.includes(original.statut)) {
+      throw new BadRequestException('Seul un bordereau émis ou validé peut être remplacé');
+    }
+    const nextVersion = original.versionNumber + 1;
+    const sourceLines = original.lines.map((line) => ({
+      ...line,
+      dateSinistre: line.dateSinistre?.toISOString(),
+      periodeDebut: line.periodeDebut?.toISOString(),
+      periodeFin: line.periodeFin?.toISOString(),
+    }));
+    const { montantTotal, soldeDirection } = this.computeMontant(original.type, sourceLines);
+    const montantEnLettres = this.amountToWords.toWords(montantTotal, original.currency);
+    return this.prisma.$transaction(async (tx) => {
+      const replacement = await tx.bordereau.create({
+        data: {
+          numero: await this.sequence.next(this.sequenceKeyFor(original.type)),
+          type: original.type,
+          statut: BordereauStatut.BROUILLON,
+          versionNumber: nextVersion,
+          supersedesId: original.id,
+          affaireId: original.affaireId,
+          situationId: original.situationId,
+          cedanteId: original.cedanteId,
+          reassureurCode: original.reassureurCode,
+          datePeriodeDebut: original.datePeriodeDebut,
+          datePeriodeFin: original.datePeriodeFin,
+          dateLimitePaiement: original.dateLimitePaiement,
+          currency: original.currency,
+          montantTotal,
+          montantEnLettres,
+          soldeDirection,
+          notes: original.notes,
+          createdByUserId: userId,
+          lines: { create: original.lines.map(({ id: _id, bordereauId: _bordereauId, ...line }) => line) },
+        },
+        include: { lines: true },
+      });
+      await tx.bordereau.update({
+        where: { id: original.id },
+        data: { statut: BordereauStatut.ANNULE, annulledAt: new Date(), annulledByUserId: userId },
+      });
+      return replacement;
+    });
   }
 
   async remove(id: string, userId?: string) {
@@ -799,8 +856,17 @@ export class BordereauxService {
     const company = await this.prisma.companyProfile.findFirst();
     const template = resolveTemplate(b.type as BordereauType);
 
+    const capitals = b.lines
+      .filter((line) => line.capitaux100 != null)
+      .map((line) => Number(line.capitaux100));
+    const bordereauViewModel = {
+      ...b,
+      capitauxDisplay: capitals.length
+        ? capitals.reduce((sum, value) => sum + value, 0).toFixed(3)
+        : 'AS PLACEMENT DETAILS',
+    };
     return this.pdfGenerator.generate(template, {
-      bordereau: b,
+      bordereau: bordereauViewModel,
       company,
       title: TYPE_TITLES[b.type as BordereauType],
       generatedAt: new Date().toLocaleDateString('fr-TN'),

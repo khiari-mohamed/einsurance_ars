@@ -5,19 +5,23 @@ import { traitesApi } from '../../api/traites.api';
 import type { NonProportionalLineInput } from '../../types/traite.types';
 import { formatCurrency } from '../../lib/currency';
 
-interface Props { affaireId: string; devise?: string; }
+interface LinesApi {
+  getNonProportionalLines: typeof traitesApi.getNonProportionalLines;
+  replaceNonProportionalLines: typeof traitesApi.replaceNonProportionalLines;
+}
+interface Props { affaireId: string; devise?: string; apiAdapter?: LinesApi; }
 const empty = (): NonProportionalLineInput => ({
   priorite: 0, pmd: 0, portee: 0, epi: 0, tauxPrime: 0, tauxCommissionCedante: 0, tauxCommissionArs: 0,
 });
 
-export default function NonProportionalLinesManager({ affaireId, devise = 'TND' }: Props) {
+export default function NonProportionalLinesManager({ affaireId, devise = 'TND', apiAdapter = traitesApi }: Props) {
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<NonProportionalLineInput[]>([]);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const { data, isLoading } = useQuery({
     queryKey: ['non-proportional-lines', affaireId],
-    queryFn: () => traitesApi.getNonProportionalLines(affaireId),
+    queryFn: () => apiAdapter.getNonProportionalLines(affaireId),
   });
   useEffect(() => {
     if (data && !dirty) setRows(data.data.map((r) => ({
@@ -31,7 +35,7 @@ export default function NonProportionalLinesManager({ affaireId, devise = 'TND' 
     prime: a.prime + Number(r.epi || 0) * Number(r.tauxPrime || 0) / 100,
   }), { epi: 0, pmd: 0, prime: 0 }), [rows]);
   const save = useMutation({
-    mutationFn: () => traitesApi.replaceNonProportionalLines(affaireId, rows.map((r, i) => ({ ...r, ordre: i + 1 }))),
+    mutationFn: () => apiAdapter.replaceNonProportionalLines(affaireId, rows.map((r, i) => ({ ...r, ordre: i + 1 }))),
     onSuccess: () => { setDirty(false); setError(''); queryClient.invalidateQueries({ queryKey: ['non-proportional-lines', affaireId] }); },
     onError: (e: any) => setError(e.response?.data?.message || 'Erreur lors de l’enregistrement'),
   });

@@ -10,6 +10,7 @@ import { UpdateSinistreDto } from './dto/update-sinistre.dto';
 import { CreateCashCallDto } from './dto/cash-call.dto';
 import { AdjustSapDto } from './dto/adjust-sap.dto';
 import { RecordCashCallPaymentDto } from './dto/record-cash-call-payment.dto';
+import { CreateSinistrePaymentDto, UpdateSinistrePaymentDto } from './dto/sinistre-payment.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
@@ -87,8 +88,8 @@ export class SinistresController {
   @Get('eligible-affaires')
   @RequirePermissions(Permission.SINISTRES_CREATE)
   @ApiOperation({ summary: 'Affaires placées disponibles pour une déclaration de sinistre' })
-  eligibleAffaires(@Query('search') search?: string) {
-    return this.service.findEligibleAffaires(search);
+  eligibleAffaires(@Query('search') search?: string, @Query('dateSurvenance') dateSurvenance?: string) {
+    return this.service.findEligibleAffaires(search, dateSurvenance);
   }
 
   @Get(':id')
@@ -99,6 +100,29 @@ export class SinistresController {
   @RequirePermissions(Permission.SINISTRES_READ)
   @ApiOperation({ summary: 'Timeline chronologique du sinistre' })
   getEvents(@Param('id') id: string) { return this.service.getEvents(id); }
+
+  @Get(':id/payments')
+  @RequirePermissions(Permission.SINISTRES_READ)
+  listPayments(@Param('id') id: string) { return this.service.listPayments(id); }
+
+  @Post(':id/payments')
+  @RequirePermissions(Permission.SINISTRES_UPDATE)
+  addPayment(@Param('id') id: string, @Body() dto: CreateSinistrePaymentDto, @CurrentUser() user: any) {
+    return this.service.addPayment(id, dto, user.id);
+  }
+
+  @Put(':id/payments/:paymentId')
+  @RequirePermissions(Permission.SINISTRES_UPDATE)
+  updatePayment(@Param('id') id: string, @Param('paymentId') paymentId: string, @Body() dto: UpdateSinistrePaymentDto, @CurrentUser() user: any) {
+    return this.service.updatePayment(id, paymentId, dto, user.id);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Patch(':id/payments/:paymentId/delete')
+  @RequirePermissions(Permission.SINISTRES_UPDATE)
+  deletePayment(@Param('id') id: string, @Param('paymentId') paymentId: string, @CurrentUser() user: any) {
+    return this.service.deletePayment(id, paymentId, user.id);
+  }
 
   @Post()
   @RequirePermissions(Permission.SINISTRES_CREATE)

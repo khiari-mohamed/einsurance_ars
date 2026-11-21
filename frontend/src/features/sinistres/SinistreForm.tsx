@@ -28,7 +28,7 @@ export default function SinistreForm() {
   // in SinistresService.create().
   const { data: affaires } = useQuery({
     queryKey: ['sinistres-eligible-affaires'],
-    queryFn: () => sinistresApi.getEligibleAffaires(),
+    queryFn: () => sinistresApi.getEligibleAffaires(formData.dateSurvenance),
   });
 
   const selectedAffaire = affaires?.data?.find((a) => a.id === formData.affaireId);

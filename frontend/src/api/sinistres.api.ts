@@ -3,6 +3,7 @@ import type {
   Sinistre, CreateSinistreDto, UpdateSinistreDto, AdjustSapDto,
   SinistreKpis, LossRatio, EvolutionPoint, ByCedantePoint, ByStatusPoint, AgingReport,
   SinistreEvent, SinistreStatut,
+  SinistrePayment, CreateSinistrePaymentDto,
 } from '../types/sinistre.types';
 import type { SinistreAffaireRef } from '../types/sinistre.types';
 import type { CashCall, CreateCashCallDto, RecordCashCallPaymentDto } from '../types/cash-call.types';
@@ -25,7 +26,8 @@ export interface SinistresListResponse {
 
 export const sinistresApi = {
   getAll: (filters?: SinistreFilters) => api.get<SinistresListResponse>('/sinistres', { params: filters }),
-  getEligibleAffaires: () => api.get<SinistreAffaireRef[]>('/sinistres/eligible-affaires'),
+  getEligibleAffaires: (dateSurvenance?: string, search?: string) =>
+    api.get<SinistreAffaireRef[]>('/sinistres/eligible-affaires', { params: { dateSurvenance, search } }),
   getOne: (id: string) => api.get<Sinistre>(`/sinistres/${id}`),
   create: (data: CreateSinistreDto) => api.post<Sinistre>('/sinistres', data),
   update: (id: string, data: UpdateSinistreDto) => api.put<Sinistre>(`/sinistres/${id}`, data),
@@ -48,6 +50,10 @@ export const sinistresApi = {
 
   // Events
   getEvents: (id: string) => api.get<SinistreEvent[]>(`/sinistres/${id}/events`),
+  getPayments: (id: string) => api.get<SinistrePayment[]>(`/sinistres/${id}/payments`),
+  addPayment: (id: string, data: CreateSinistrePaymentDto) => api.post<SinistrePayment>(`/sinistres/${id}/payments`, data),
+  updatePayment: (id: string, paymentId: string, data: Partial<CreateSinistrePaymentDto>) => api.put<SinistrePayment>(`/sinistres/${id}/payments/${paymentId}`, data),
+  deletePayment: (id: string, paymentId: string) => api.patch(`/sinistres/${id}/payments/${paymentId}/delete`),
 
   // Analytics
   getKpis: (cedanteId?: string, year?: number) => api.get<SinistreKpis>('/sinistres/analytics/kpis', { params: { cedanteId, year } }),

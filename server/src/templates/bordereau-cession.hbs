@@ -64,6 +64,7 @@
 </style>
 </head>
 <body>
+{{#if bordereau.supersedesId}}<div style="border:2px solid #d52b36;padding:8px;text-align:center;font-weight:700;text-transform:uppercase">Annule et remplace — version {{bordereau.versionNumber}}</div>{{/if}}
 
 <div class="page-header">
   <div><div class="logo-text">ARS</div><div class="logo-sub">Réassurance Tunisie</div></div>
@@ -131,6 +132,10 @@
   <div class="info-cell">
     <div class="label">Devise</div>
     <div class="value">{{bordereau.currency}}</div>
+  </div>
+  <div class="info-cell">
+    <div class="label">Capitaux assurés</div>
+    <div class="value">{{default bordereau.capitauxDisplay 'AS PLACEMENT DETAILS'}}</div>
   </div>
 </div>
 

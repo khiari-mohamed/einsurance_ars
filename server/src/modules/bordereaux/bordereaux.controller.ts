@@ -164,6 +164,13 @@ export class BordereauxController {
     return this.service.remove(id, user?.id);
   }
 
+  @Post(':id/replace')
+  @RequirePermissions(Permission.BORDEREAUX_CREATE)
+  @ApiOperation({ summary: 'Créer une nouvelle version sans modifier le bordereau émis' })
+  replace(@Param('id') id: string, @CurrentUser() user: CurrentUserPayload) {
+    return this.service.replaceIssued(id, user?.id);
+  }
+
   @Patch(':id/submit-validation')
   @RequirePermissions(Permission.BORDEREAUX_CREATE)
   @ApiOperation({ summary: 'Soumettre pour validation (BROUILLON → EN_VALIDATION)' })
