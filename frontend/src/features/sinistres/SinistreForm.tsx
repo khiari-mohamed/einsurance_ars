@@ -14,10 +14,7 @@ export default function SinistreForm() {
     numerPolice: '',
     periodeCouverture: '',
     dateSurvenance: new Date().toISOString().split('T')[0],
-    reglementExerciceN: undefined,
-    cumulReglementAnterieurs: undefined,
     reserves: undefined,
-    partReassureurs: undefined,
     appelAuComptant: false,
     description: '',
     cause: '',
@@ -127,41 +124,11 @@ export default function SinistreForm() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Règlement Exercice N</label>
-            <input
-              type="number" step="0.001"
-              value={formData.reglementExerciceN ?? ''}
-              onChange={(e) => setFormData({ ...formData, reglementExerciceN: e.target.value ? Number(e.target.value) : undefined })}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Cumul Règlements Antérieurs</label>
-            <input
-              type="number" step="0.001"
-              value={formData.cumulReglementAnterieurs ?? ''}
-              onChange={(e) => setFormData({ ...formData, cumulReglementAnterieurs: e.target.value ? Number(e.target.value) : undefined })}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
-            />
-          </div>
-
-          <div>
             <label className="block text-sm font-medium text-foreground mb-2">Réserves</label>
             <input
               type="number" step="0.001"
               value={formData.reserves ?? ''}
               onChange={(e) => setFormData({ ...formData, reserves: e.target.value ? Number(e.target.value) : undefined })}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Part Réassureurs</label>
-            <input
-              type="number" step="0.001"
-              value={formData.partReassureurs ?? ''}
-              onChange={(e) => setFormData({ ...formData, partReassureurs: e.target.value ? Number(e.target.value) : undefined })}
               className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             />
           </div>

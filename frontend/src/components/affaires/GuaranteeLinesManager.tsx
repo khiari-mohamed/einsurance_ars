@@ -60,7 +60,7 @@ export function GuaranteeLinesManager({ affaireId, currency = 'TND' }: Props) {
   const handleSave = () => {
     const invalid = rows.some((r) => !r.garantie.trim() || r.capitauxAssures100 < 0);
     if (invalid) {
-      setError('Chaque ligne doit avoir un libellé de garantie et un capital assuré ≥ 0.');
+      setError('Chaque ligne doit avoir un libellé de capitaux et un montant assuré ≥ 0.');
       return;
     }
     saveMutation.mutate(rows.map((r, i) => ({ ...r, ordre: i + 1 })));
@@ -73,7 +73,7 @@ export function GuaranteeLinesManager({ affaireId, currency = 'TND' }: Props) {
   return (
     <div>
       <div className="flex items-center justify-between mb-3">
-        <h4 className="text-[13px] font-semibold text-gray-900">Capitaux assurés 100% par garantie</h4>
+        <h4 className="text-[13px] font-semibold text-gray-900">Détail des capitaux assurés 100%</h4>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -106,26 +106,28 @@ export function GuaranteeLinesManager({ affaireId, currency = 'TND' }: Props) {
 
       {rows.length === 0 ? (
         <p className="text-[13px] text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-lg">
-          Aucune ligne de garantie. Cliquez sur "Ajouter une ligne".
+          Aucun capital détaillé. Cliquez sur « Ajouter une ligne » ou le bordereau affichera « AS PLACEMENT DETAILS ».
         </p>
       ) : (
         <div className="border border-gray-100 rounded-lg overflow-hidden">
           <table className="w-full">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                <th className="px-3 py-2 text-left text-[11px] font-semibold text-gray-600 uppercase">Garantie</th>
-                <th className="px-3 py-2 text-right text-[11px] font-semibold text-gray-600 uppercase">Capitaux assurés 100%</th>
+                <th className="px-3 py-2 text-left text-[11px] font-semibold text-gray-600 uppercase">Ligne</th>
+                <th className="px-3 py-2 text-left text-[11px] font-semibold text-gray-600 uppercase">Détail / libellé</th>
+                <th className="px-3 py-2 text-right text-[11px] font-semibold text-gray-600 uppercase">Montant assuré 100%</th>
                 <th className="px-3 py-2 w-10"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {rows.map((r, idx) => (
                 <tr key={idx}>
+                  <td className="px-3 py-2 text-[12px] text-gray-500">{idx + 1}</td>
                   <td className="px-3 py-2">
                     <input
                       value={r.garantie}
                       onChange={(e) => updateRow(idx, { garantie: e.target.value })}
-                      placeholder="Ex: Incendie"
+                      placeholder="Ex: Bâtiments / équipements"
                       className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </td>
@@ -149,7 +151,7 @@ export function GuaranteeLinesManager({ affaireId, currency = 'TND' }: Props) {
             </tbody>
             <tfoot className="bg-gray-50 border-t border-gray-100">
               <tr>
-                <td className="px-3 py-2 text-[12px] font-semibold text-gray-700">Total</td>
+                <td colSpan={2} className="px-3 py-2 text-[12px] font-semibold text-gray-700">Total</td>
                 <td className="px-3 py-2 text-[13px] font-semibold text-gray-900 text-right">{formatCurrency(totalCapitaux, currency)}</td>
                 <td></td>
               </tr>

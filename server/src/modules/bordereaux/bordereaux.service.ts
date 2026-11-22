@@ -15,8 +15,9 @@ import { RejectBordereauDto } from './dto/reject-bordereau.dto';
 import { SendBordereauDto } from './dto/send-bordereau.dto';
 import { PayBordereauDto } from './dto/pay-bordereau.dto';
 import { AttachDocumentDto } from './dto/attach-document.dto';
+import { formatCapitaux, PLACEMENT_DETAILS_FALLBACK } from './bordereau-output.utils';
 
-function resolveTemplate(type: BordereauType): 'bordereau-cession' | 'bordereau-traite' | 'bordereau-releve' {
+function resolveTemplate(type: BordereauType): 'bordereau-cession' | 'bordereau-traite' | 'bordereau-releve' | 'bordereau-claim-payment' {
   switch (type) {
     case BordereauType.CESSION_CEDANTE:
     case BordereauType.CESSION_REASSUREUR:
@@ -27,9 +28,10 @@ function resolveTemplate(type: BordereauType): 'bordereau-cession' | 'bordereau-
     case BordereauType.FACTURE_PRIME_REASSURANCE_AJUSTEMENT:
     case BordereauType.ETAT_DE_TRANSFERT:
       return 'bordereau-traite';
+    case BordereauType.SINISTRE_FACULTATIVE:
+      return 'bordereau-claim-payment';
     case BordereauType.NOTE_DE_CREDIT:
     case BordereauType.SITUATION_FINANCIERE:
-    case BordereauType.SINISTRE_FACULTATIVE:
       return 'bordereau-releve';
     default:
       return 'bordereau-cession';
@@ -213,7 +215,14 @@ export class BordereauxService {
     const b = await this.prisma.bordereau.findUnique({
       where: { id },
       include: {
-        affaire: { include: { cedante: true, reassureurs: { include: { reassureur: true } } } },
+        affaire: {
+          include: {
+            cedante: true,
+            reassureurs: { include: { reassureur: true } },
+            facultativeData: { include: { assure: true, guaranteeLines: true } },
+            traiteData: { include: { accountRubriques: true } },
+          },
+        },
         cedante: true,
         situation: { include: { cedante: true } },
         lines: { orderBy: { ordre: 'asc' } },
@@ -328,6 +337,7 @@ export class BordereauxService {
         situationId: dto.situationId,
         cedanteId: dto.cedanteId,
         reassureurCode: dto.reassureurCode,
+        anneeSurvenance: dto.anneeSurvenance,
         datePeriodeDebut: dto.datePeriodeDebut ? new Date(dto.datePeriodeDebut) : undefined,
         datePeriodeFin: dto.datePeriodeFin ? new Date(dto.datePeriodeFin) : undefined,
         dateLimitePaiement: dto.dateLimitePaiement ? new Date(dto.dateLimitePaiement) : undefined,
@@ -440,6 +450,7 @@ export class BordereauxService {
           situationId: original.situationId,
           cedanteId: original.cedanteId,
           reassureurCode: original.reassureurCode,
+          anneeSurvenance: original.anneeSurvenance,
           datePeriodeDebut: original.datePeriodeDebut,
           datePeriodeFin: original.datePeriodeFin,
           dateLimitePaiement: original.dateLimitePaiement,
@@ -543,42 +554,54 @@ export class BordereauxService {
         include: {
           affaire: { include: { cedante: true, facultativeData: { include: { assure: true } } } },
           participations: true,
-          payments: true,
+          payments: { include: { participations: true } },
         },
       });
-      const reinsurerCodes = [...new Set(sinistres.flatMap((s) => s.participations.map((p) => p.reassureurCode)))];
-      for (const reassureurCode of reinsurerCodes) {
-        const lines = sinistres.flatMap((s) => {
-          const participation = s.participations.find((p) => p.reassureurCode === reassureurCode);
-          if (!participation) return [];
-          const payments = s.payments.filter((p) =>
-            (!dto.datePeriodeDebut || p.datePaiement >= new Date(dto.datePeriodeDebut)) &&
-            (!dto.datePeriodeFin || p.datePaiement <= new Date(dto.datePeriodeFin)),
-          );
-          const sourcePayments = payments.length
-            ? payments
-            : [{ montant100: Number(s.reglementExerciceN ?? 0), datePaiement: s.dateSurvenance }];
-          return sourcePayments.map((payment, i) => {
+      const endDate = dto.datePeriodeFin ? new Date(dto.datePeriodeFin) : undefined;
+      if (endDate) endDate.setHours(23, 59, 59, 999);
+      const groups = new Map<string, { reassureurCode: string; year: number; lines: any[] }>();
+      for (const sinistre of sinistres) {
+        for (const payment of sinistre.payments) {
+          if (dto.datePeriodeDebut && payment.datePaiement < new Date(dto.datePeriodeDebut)) continue;
+          if (endDate && payment.datePaiement > endDate) continue;
+          const paymentParts = payment.participations.length
+            ? payment.participations
+            : sinistre.participations.map((part) => ({
+                reassureurCode: part.reassureurCode,
+                partPct: part.partPct,
+                montantPart: Number(payment.montant100) * Number(part.partPct) / 100,
+              }));
+          const year = sinistre.dateSurvenance.getFullYear();
+          for (const participation of paymentParts) {
+            const key = `${participation.reassureurCode}:${year}`;
+            const group = groups.get(key) ?? { reassureurCode: participation.reassureurCode, year, lines: [] };
             const montant100 = Number(payment.montant100);
-            const montantPart = Math.round(montant100 * Number(participation.partPct) / 100 * 1000) / 1000;
-            return {
-              libelle: `Sinistre ${s.numeroSinistreCedante ?? s.numero}`,
-              numeroSinistre: s.numeroSinistreCedante ?? s.numero,
-              assure: s.affaire.facultativeData?.assure?.raisonSociale,
-              branche: s.affaire.facultativeData?.branche,
-              dateSinistre: s.dateSurvenance.toISOString(),
+            const montantPart = Math.round(Number(participation.montantPart) * 1000) / 1000;
+            group.lines.push({
+              libelle: `Sinistre ${sinistre.numeroSinistreCedante ?? sinistre.numero}`,
+              numeroSinistre: sinistre.numeroSinistreCedante ?? sinistre.numero,
+              assure: sinistre.affaire.facultativeData?.assure?.raisonSociale,
+              branche: sinistre.affaire.facultativeData?.branche,
+              couverture: sinistre.affaire.facultativeData?.garantie,
+              periodeDebut: payment.datePaiement.toISOString(),
+              periodeFin: payment.datePaiement.toISOString(),
+              dateSinistre: sinistre.dateSurvenance.toISOString(),
               montantPaye100: montant100,
               partPct: Number(participation.partPct),
               montantPart,
               sinistresPayes: montantPart,
-              ordre: i + 1,
-            };
-          });
-        });
+              ordre: group.lines.length + 1,
+            });
+            groups.set(key, group);
+          }
+        }
+      }
+      for (const { reassureurCode, year, lines } of groups.values()) {
         const b = await this.create({
           type: BordereauType.SINISTRE_FACULTATIVE,
           affaireId: dto.affaireId,
           reassureurCode,
+          anneeSurvenance: year,
           datePeriodeDebut: dto.datePeriodeDebut,
           datePeriodeFin: dto.datePeriodeFin,
           dateLimitePaiement: dto.dateLimitePaiement,
@@ -610,13 +633,14 @@ export class BordereauxService {
         : Number(fac.commissionCedante ?? 0);
       return [{
         libelle: `${affaire.numero} — ${fac.garantie ?? 'Toutes garanties'}`,
+        partPct: affaire.reassureurs.reduce((sum: number, item: any) => sum + Number(item.partPct ?? 0), 0),
         prime100: Number(fac.prime100Pct),
         tauxCession: Number(fac.tauxCession),
         primeBrute,
         commissionCedante,
         commissionCourtage: lineCommissionCourtage,
         primeNette: primeBrute - commissionCedante,
-        couverture: fac.garantie ?? 'AS COVER NOTE DETAILS',
+        couverture: fac.garantie ?? PLACEMENT_DETAILS_FALLBACK,
         periodeDebut: affaire.facultativeData.dateEffet,
         periodeFin: affaire.facultativeData.dateEcheance,
         capitaux100: affaire.facultativeData.guaranteeLines.length
@@ -642,10 +666,11 @@ export class BordereauxService {
     if (affaire.facultativeData) {
       return [{
         libelle: `Part ${reassureurParticipation.reassureur.code} (${reassureurParticipation.partPct}%)`,
+        partPct: Number(reassureurParticipation.partPct),
         primeBrute: Number(reassureurParticipation.primeBrute ?? 0),
         commissionCedante: Number(reassureurParticipation.commissionCedante ?? 0),
         commissionCourtage: Number(reassureurParticipation.commissionArs ?? 0),
-        couverture: affaire.facultativeData.garantie ?? 'AS COVER NOTE DETAILS',
+        couverture: affaire.facultativeData.garantie ?? PLACEMENT_DETAILS_FALLBACK,
         periodeDebut: affaire.facultativeData.dateEffet,
         periodeFin: affaire.facultativeData.dateEcheance,
         prime100: Number(reassureurParticipation.prime100Pct ?? affaire.facultativeData.prime100Pct),
@@ -856,14 +881,39 @@ export class BordereauxService {
     const company = await this.prisma.companyProfile.findFirst();
     const template = resolveTemplate(b.type as BordereauType);
 
-    const capitals = b.lines
-      .filter((line) => line.capitaux100 != null)
-      .map((line) => Number(line.capitaux100));
+    const capitals = b.lines.filter((line) => line.capitaux100 != null);
+    const commissionTotal = b.lines.reduce(
+      (sum, line) => sum + Number(line.commissionCedante ?? 0)
+        + (b.type === BordereauType.CESSION_CEDANTE ? 0 : Number(line.commissionCourtage ?? 0)),
+      0,
+    );
+    const uniqueValues = (values: Array<string | null | undefined>) =>
+      [...new Set(values.filter((value): value is string => Boolean(value)))];
+    const orderShares = [...new Set(
+      b.lines
+        .map((line) => Number(line.partPct))
+        .filter((value) => Number.isFinite(value) && value > 0),
+    )];
     const bordereauViewModel = {
       ...b,
-      capitauxDisplay: capitals.length
-        ? capitals.reduce((sum, value) => sum + value, 0).toFixed(3)
-        : 'AS PLACEMENT DETAILS',
+      assureDisplay: b.lines.find((line) => line.assure)?.assure
+        ?? b.affaire?.facultativeData?.assure?.raisonSociale
+        ?? PLACEMENT_DETAILS_FALLBACK,
+      cedanteDisplay: b.cedante?.raisonSociale ?? b.affaire?.cedante?.raisonSociale ?? '—',
+      reassureurDisplay: b.reassureur?.raisonSociale ?? b.reassureurCode ?? '—',
+      orderDisplay: orderShares.length
+        ? orderShares.map((value) => `${value}%`).join(' / ')
+        : '—',
+      couvertureDisplay: uniqueValues([
+        ...b.lines.map((line) => line.couverture),
+        b.affaire?.facultativeData?.garantie,
+        b.affaire?.traiteData?.garantie,
+      ]).join(' / ') || PLACEMENT_DETAILS_FALLBACK,
+      capitauxDisplay: formatCapitaux(capitals),
+      commissionTotal,
+      primeNetteTotal: b.lines.reduce((sum, line) => sum + Number(line.primeNette ?? 0), 0),
+      periodeDebutDisplay: b.datePeriodeDebut ?? b.lines.find((line) => line.periodeDebut)?.periodeDebut,
+      periodeFinDisplay: b.datePeriodeFin ?? b.lines.find((line) => line.periodeFin)?.periodeFin,
     };
     return this.pdfGenerator.generate(template, {
       bordereau: bordereauViewModel,

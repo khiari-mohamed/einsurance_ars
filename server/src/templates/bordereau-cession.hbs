@@ -86,27 +86,24 @@
 
 <div class="parties">
   <div class="party-box">
-    <div class="party-label">Courtier / Réassureur</div>
+    <div class="party-label">Courtier</div>
     <div class="party-name">{{company.raisonSociale}}</div>
     <div class="party-detail">{{company.adresse}}</div>
     <div class="party-detail">MF: {{company.matriculeFiscal}}</div>
   </div>
 
-  {{#if (eq bordereau.type "CESSION_CEDANTE")}}
   <div class="party-box">
     <div class="party-label">Cédante</div>
     <div class="party-name">{{default bordereau.cedante.raisonSociale '—'}}</div>
     <div class="party-detail">Code: {{default bordereau.cedante.code '—'}}</div>
     <div class="party-detail">Compte: {{default bordereau.cedante.compteComptable '—'}}</div>
   </div>
-  {{else}}
   <div class="party-box">
     <div class="party-label">Réassureur</div>
     <div class="party-name">{{default bordereau.reassureur.raisonSociale bordereau.reassureurCode}}</div>
     <div class="party-detail">Code: {{default bordereau.reassureurCode '—'}}</div>
     <div class="party-detail">Compte: {{default bordereau.reassureur.compteComptable '—'}}</div>
   </div>
-  {{/if}}
 
   <div class="party-box">
     <div class="party-label">Affaire liée</div>
@@ -136,6 +133,22 @@
   <div class="info-cell">
     <div class="label">Capitaux assurés</div>
     <div class="value">{{default bordereau.capitauxDisplay 'AS PLACEMENT DETAILS'}}</div>
+  </div>
+  <div class="info-cell">
+    <div class="label">Assuré</div>
+    <div class="value">{{default bordereau.assureDisplay '—'}}</div>
+  </div>
+  <div class="info-cell">
+    <div class="label">Ordre</div>
+    <div class="value">{{default bordereau.orderDisplay '—'}}</div>
+  </div>
+  <div class="info-cell">
+    <div class="label">Couverture</div>
+    <div class="value">{{default bordereau.couvertureDisplay 'AS PLACEMENT DETAILS'}}</div>
+  </div>
+  <div class="info-cell">
+    <div class="label">Période</div>
+    <div class="value">{{formatDate bordereau.periodeDebutDisplay}} — {{formatDate bordereau.periodeFinDisplay}}</div>
   </div>
 </div>
 
@@ -182,6 +195,19 @@
 
 <div class="totals-bar">
   <div class="total-cell">
+    <div class="t-label">{{#if (eq bordereau.type "CESSION_CEDANTE")}}Commission Cédante{{else}}Commission totale (Cédante + Courtage){{/if}}</div>
+    <div class="t-value">{{formatNumber bordereau.commissionTotal}}</div>
+    <div class="t-currency">{{bordereau.currency}}</div>
+  </div>
+  <div class="total-cell">
+    <div class="t-label">Net à verser</div>
+    <div class="t-value">{{formatNumber bordereau.primeNetteTotal}}</div>
+    <div class="t-currency">{{bordereau.currency}}</div>
+  </div>
+</div>
+
+<div class="totals-bar">
+  <div class="total-cell">
     <div class="t-label">Montant Total</div>
     <div class="t-value">{{formatNumber bordereau.montantTotal}}</div>
     <div class="t-currency">{{bordereau.currency}}</div>
@@ -191,6 +217,7 @@
     <div class="t-value" style="color:var(--green)">{{formatNumber bordereau.montantRegle}}</div>
     <div class="t-currency">{{bordereau.currency}}</div>
   </div>
+  <div style="text-align:right;padding:12px 16px">Tunis, le {{generatedAt}}</div>
   <div class="total-cell">
     <div class="t-label">Solde</div>
     <div class="t-value">{{formatNumber bordereau.solde}}</div>

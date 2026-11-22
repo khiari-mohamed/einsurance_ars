@@ -134,6 +134,32 @@ export interface NonProportionalLine {
   commissionArs: number;
   primeAnnuelle: number;
   primeNette: number;
+  placements?: Array<{
+    id: string;
+    reassureurId: string;
+    partPct: number;
+    tauxCommissionCedante: number;
+    tauxCommissionArs: number;
+    primePourOrdre: number;
+    commissionCedante: number;
+    commissionArs: number;
+    primeNette: number;
+    installments: Array<{
+      numeroTranche: number;
+      dateEcheance: string;
+      primeBrute: number;
+      commissionCedante: number;
+      commissionArs: number;
+      primeNette: number;
+    }>;
+  }>;
+}
+
+export interface NonProportionalPlacementInput {
+  reassureurId: string;
+  partPct: number;
+  tauxCommissionCedante?: number;
+  tauxCommissionArs?: number;
 }
 
 export interface NonProportionalLineInput {
@@ -145,6 +171,8 @@ export interface NonProportionalLineInput {
   tauxCommissionCedante?: number;
   tauxCommissionArs?: number;
   ordre?: number;
+  installments?: Array<{ dateEcheance: string }>;
+  placements?: NonProportionalPlacementInput[];
 }
 
 export interface LiquidationInput {

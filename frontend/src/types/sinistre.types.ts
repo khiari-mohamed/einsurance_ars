@@ -31,6 +31,11 @@ export interface SinistrePayment {
   datePaiement: string;
   exercice: number;
   notes?: string | null;
+  participations?: Array<{
+    reassureurCode: string;
+    partPct: number;
+    montantPart: number;
+  }>;
 }
 
 export interface SinistreEvent {

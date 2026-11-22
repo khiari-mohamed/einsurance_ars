@@ -73,6 +73,9 @@ export default function AffaireDetail() {
       (sum, line) => sum + Number(line.capitauxAssures100 ?? 0),
       0,
     ) ?? 0;
+  const capitauxAssuresDisplay = affaire.facultativeData?.guaranteeLines.length
+    ? formatCurrency(capitauxAssuresTotal, affaire.currency)
+    : 'AS PLACEMENT DETAILS';
   const primeAffichee = affaire.type === AffaireType.FACULTATIVE
     ? Number(affaire.facultativeData?.primeCedee ?? 0)
     : Number(affaire.traiteData?.primePrevisionnelle ?? 0);
@@ -301,7 +304,7 @@ export default function AffaireDetail() {
                           <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Taux Cession</p><p className="text-[15px] font-semibold text-foreground">{affaire.facultativeData.tauxCession}%</p></div>
                           <div className="rounded-xl border border-[hsl(var(--chart-4)/0.2)] bg-[hsl(var(--chart-4)/0.10)] p-4"><p className="text-[11px] uppercase font-medium text-[hsl(var(--chart-4))] mb-1">Prime Cédée</p><p className="text-[15px] font-semibold text-[hsl(var(--chart-4))]">{formatCurrency(Number(affaire.facultativeData.primeCedee ?? 0), affaire.currency)}</p></div>
                           <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Commission Cédante</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.facultativeData.commissionCedante ?? 0), affaire.currency)}</p></div>
-                          <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Capitaux assurés</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(capitauxAssuresTotal, affaire.currency)}</p></div>
+                          <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Capitaux assurés</p><p className="text-[15px] font-semibold text-foreground">{capitauxAssuresDisplay}</p></div>
                           {affaire.currency !== 'TND' && (
                             <div className="rounded-xl border border-border bg-secondary/40 p-4">
                               <p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">ROE vers TND</p>

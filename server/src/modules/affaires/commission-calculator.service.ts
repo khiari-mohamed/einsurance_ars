@@ -45,6 +45,12 @@ export interface NonProportionalLineResult extends NonProportionalLineInput {
   primeNette: number;
 }
 
+export interface NonProportionalPlacementInput {
+  partPct: number;
+  tauxCommissionCedante?: number;
+  tauxCommissionArs?: number;
+}
+
 @Injectable()
 export class CommissionCalculatorService {
   /**
@@ -91,9 +97,7 @@ export class CommissionCalculatorService {
   }
 
   calculateNonProportionalLine(input: NonProportionalLineInput): NonProportionalLineResult {
-    const primeAnnuelle = input.pmd > 0
-      ? input.pmd
-      : input.epi * (input.tauxPrime / 100);
+    const primeAnnuelle = this.nonProportionalPremiumBase(input);
     const commissionCedante = primeAnnuelle * ((input.tauxCommissionCedante ?? 0) / 100);
     const commissionArs = primeAnnuelle * ((input.tauxCommissionArs ?? 0) / 100);
     return {
@@ -103,6 +107,56 @@ export class CommissionCalculatorService {
       commissionArs: this.round3(commissionArs),
       primeNette: this.round3(primeAnnuelle - commissionCedante - commissionArs),
     };
+  }
+
+  nonProportionalPremiumBase(input: Pick<NonProportionalLineInput, 'pmd' | 'epi' | 'tauxPrime'>): number {
+    return input.pmd > 0 ? input.pmd : input.epi * (input.tauxPrime / 100);
+  }
+
+  calculateNonProportionalPlacement(
+    prime100: number,
+    placement: NonProportionalPlacementInput,
+    installmentDates: string[] = [],
+  ) {
+    const gross = prime100 * (placement.partPct / 100);
+    const cedanteRate = placement.tauxCommissionCedante ?? 0;
+    const arsRate = placement.tauxCommissionArs ?? 0;
+    const commissionCedante = gross * (cedanteRate / 100);
+    const commissionArs = gross * (arsRate / 100);
+    const totals = {
+      primePourOrdre: this.round3(gross),
+      commissionCedante: this.round3(commissionCedante),
+      commissionArs: this.round3(commissionArs),
+      primeNette: this.round3(gross - commissionCedante - commissionArs),
+    };
+    const sortedDates = installmentDates.map((date) => new Date(date));
+    if (sortedDates.some((date) => Number.isNaN(date.getTime()))) {
+      throw new BadRequestException('Date de tranche XOL invalide');
+    }
+    if (sortedDates.some((date, index) => index > 0 && date <= sortedDates[index - 1])) {
+      throw new BadRequestException('Les dates de tranche XOL doivent être strictement croissantes');
+    }
+    const splitTotal = (total: number, amountPerTranche: number) =>
+      sortedDates.map((_, index) => index === sortedDates.length - 1
+        ? this.round3(total - sortedDates.slice(0, -1).reduce((sum) => sum + this.round3(amountPerTranche), 0))
+        : this.round3(amountPerTranche));
+    const tranchePrimes = splitTotal(totals.primePourOrdre, gross / (sortedDates.length || 1));
+    const trancheCedantes = splitTotal(totals.commissionCedante, commissionCedante / (sortedDates.length || 1));
+    const trancheArsAmounts = splitTotal(totals.commissionArs, commissionArs / (sortedDates.length || 1));
+    const installments = sortedDates.map((dateEcheance, index) => {
+      const tranchePrime = tranchePrimes[index];
+      const trancheCedante = trancheCedantes[index];
+      const trancheArs = trancheArsAmounts[index];
+      return {
+        numeroTranche: index + 1,
+        dateEcheance,
+        primeBrute: tranchePrime,
+        commissionCedante: trancheCedante,
+        commissionArs: trancheArs,
+        primeNette: this.round3(tranchePrime - trancheCedante - trancheArs),
+      };
+    });
+    return { ...totals, installments };
   }
 
   private round3(n: number): number {

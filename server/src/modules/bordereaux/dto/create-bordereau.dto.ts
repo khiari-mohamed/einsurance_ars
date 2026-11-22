@@ -42,6 +42,7 @@ export class CreateBordereauDto {
   @IsOptional() @IsString() situationId?: string;
   @IsOptional() @IsString() cedanteId?: string;
   @IsOptional() @IsString() reassureurCode?: string;
+  @IsOptional() @IsNumber() anneeSurvenance?: number;
   @IsOptional() @IsDateString() datePeriodeDebut?: string;
   @IsOptional() @IsDateString() datePeriodeFin?: string;
   @IsOptional() @IsDateString() dateLimitePaiement?: string;

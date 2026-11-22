@@ -10,6 +10,10 @@ import { UpdateSinistreDto } from './dto/update-sinistre.dto';
 import { CreateCashCallDto } from './dto/cash-call.dto';
 import { AdjustSapDto } from './dto/adjust-sap.dto';
 import { CreateSinistrePaymentDto, UpdateSinistrePaymentDto } from './dto/sinistre-payment.dto';
+import {
+  calculateIncrementalXolRecovery,
+  calculateProportionalClaimShare,
+} from './sinistre-calculations';
 import { CashCallStatut } from '@prisma/client';
 
 @Injectable()
@@ -43,7 +47,10 @@ export class SinistresService {
           affaire: { include: { cedante: { select: { code: true, raisonSociale: true } } } },
           cashCall: true,
           participations: true,
-          payments: { orderBy: { datePaiement: 'asc' } },
+          payments: {
+            orderBy: { datePaiement: 'asc' },
+            include: { participations: { orderBy: { reassureurCode: 'asc' } } },
+          },
           events: { orderBy: { date: 'desc' }, take: 1 },
         },
         skip, take: limit,
@@ -60,7 +67,10 @@ export class SinistresService {
   }
 
   private async recalculatePaymentTotals(tx: any, sinistreId: string) {
-    const payments = await tx.sinistrePayment.findMany({ where: { sinistreId } });
+    const payments = await tx.sinistrePayment.findMany({
+      where: { sinistreId },
+      orderBy: [{ datePaiement: 'asc' }, { createdAt: 'asc' }],
+    });
     const currentYear = new Date().getFullYear();
     const current = payments.filter((p: any) => p.exercice === currentYear)
       .reduce((sum: number, p: any) => sum + Number(p.montant100), 0);
@@ -68,23 +78,102 @@ export class SinistresService {
       .reduce((sum: number, p: any) => sum + Number(p.montant100), 0);
     const sinistre = await tx.sinistre.findUnique({
       where: { id: sinistreId },
-      include: { affaire: { include: { reassureurs: true } } },
+      include: {
+        participations: true,
+        affaire: {
+          include: {
+            reassureurs: { include: { reassureur: { select: { code: true } } } },
+            facultativeData: {
+              include: { nonProportionalLines: { include: { placements: true } } },
+            },
+            traiteData: {
+              include: { nonProportionalLines: { include: { placements: true } } },
+            },
+          },
+        },
+      },
     });
     if (!sinistre) throw new NotFoundException('Sinistre introuvable');
     const total = current + prior;
-    const totalPart = sinistre.affaire.reassureurs.reduce((sum: number, r: any) => sum + Number(r.partPct), 0);
     await tx.sinistre.update({
       where: { id: sinistreId },
       data: {
         reglementExerciceN: current,
         cumulReglementAnterieurs: prior,
-        partReassureurs: total * totalPart / 100,
       },
     });
     for (const participation of await tx.sinistreParticipation.findMany({ where: { sinistreId } })) {
       await tx.sinistreParticipation.update({
         where: { id: participation.id },
         data: { montantPart: total * Number(participation.partPct) / 100 },
+      });
+    }
+    const nonProportionalLines = sinistre.affaire.facultativeData?.nonProportionalLines
+      ?? sinistre.affaire.traiteData?.nonProportionalLines
+      ?? [];
+    const cumulativeShares = new Map<string, number>();
+    const cumulativeLayerLosses = new Map<string, number>();
+    const hasXolPlacements = nonProportionalLines.some((line: any) => line.placements.length > 0);
+    for (const payment of payments) {
+      await tx.sinistrePaymentParticipation.deleteMany({ where: { paymentId: payment.id } });
+      const allocations = new Map<string, { partPct: number; montantPart: number }>();
+      if (hasXolPlacements) {
+        for (const line of nonProportionalLines) {
+          if (line.placements.length === 0) continue;
+          const paidBefore = cumulativeLayerLosses.get(line.id) ?? 0;
+          const paidAfter = paidBefore + Number(payment.montant100);
+          const incrementalRecoverable = calculateIncrementalXolRecovery(
+            paidBefore,
+            Number(payment.montant100),
+            Number(line.priorite),
+            Number(line.portee),
+          );
+          cumulativeLayerLosses.set(line.id, paidAfter);
+          for (const placement of line.placements) {
+            const previous = allocations.get(placement.reassureurId) ?? { partPct: 0, montantPart: 0 };
+            allocations.set(placement.reassureurId, {
+              partPct: previous.partPct + Number(placement.partPct),
+              montantPart: previous.montantPart + incrementalRecoverable * Number(placement.partPct) / 100,
+            });
+          }
+        }
+      } else {
+        for (const participation of sinistre.participations) {
+          allocations.set(participation.reassureurCode, {
+            partPct: Number(participation.partPct),
+            montantPart: calculateProportionalClaimShare(
+              Number(payment.montant100),
+              Number(participation.partPct),
+            ),
+          });
+        }
+      }
+      const paymentRows = Array.from(allocations.entries()).map(([reassureurId, allocation]) => {
+        const reassureurCode = sinistre.affaire.reassureurs.find((item: any) => item.reassureurId === reassureurId)?.reassureur?.code
+            ?? sinistre.participations.find((item: any) => item.reassureurCode === reassureurId)?.reassureurCode
+            ?? reassureurId;
+        const montantPart = Math.round(allocation.montantPart * 1000) / 1000;
+        cumulativeShares.set(reassureurCode, (cumulativeShares.get(reassureurCode) ?? 0) + montantPart);
+        return {
+          paymentId: payment.id,
+          reassureurCode,
+          partPct: Number(payment.montant100) > 0
+            ? Math.round((montantPart / Number(payment.montant100)) * 100 * 10000) / 10000
+            : allocation.partPct,
+          montantPart,
+        };
+      });
+      await tx.sinistrePaymentParticipation.createMany({ data: paymentRows });
+    }
+    const totalRecoverable = Array.from(cumulativeShares.values()).reduce((sum, amount) => sum + amount, 0);
+    await tx.sinistre.update({
+      where: { id: sinistreId },
+      data: { partReassureurs: Math.round(totalRecoverable * 1000) / 1000 },
+    });
+    for (const participation of sinistre.participations) {
+      await tx.sinistreParticipation.update({
+        where: { id: participation.id },
+        data: { montantPart: Math.round((cumulativeShares.get(participation.reassureurCode) ?? 0) * 1000) / 1000 },
       });
     }
   }
@@ -94,6 +183,7 @@ export class SinistresService {
     if (sinistre.statut === SinistreStatut.CLOS || sinistre.statut === SinistreStatut.REJETE) {
       throw new BadRequestException('Impossible de modifier un sinistre clos ou rejeté');
     }
+    this.assertPaymentExercise(dto.datePaiement, dto.exercice);
     const result = await this.prisma.$transaction(async (tx) => {
       const payment = await tx.sinistrePayment.create({
         data: { sinistreId, datePaiement: new Date(dto.datePaiement), montant100: dto.montant100, exercice: dto.exercice, notes: dto.notes },
@@ -110,6 +200,9 @@ export class SinistresService {
     if (sinistre.statut === SinistreStatut.CLOS || sinistre.statut === SinistreStatut.REJETE) throw new BadRequestException('Impossible de modifier un sinistre clos ou rejeté');
     const payment = await this.prisma.sinistrePayment.findFirst({ where: { id: paymentId, sinistreId } });
     if (!payment) throw new NotFoundException('Règlement introuvable');
+    const newDate = dto.datePaiement ?? payment.datePaiement.toISOString();
+    const newExercise = dto.exercice ?? payment.exercice;
+    this.assertPaymentExercise(newDate, newExercise);
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.sinistrePayment.update({ where: { id: paymentId }, data: {
         ...(dto.datePaiement !== undefined && { datePaiement: new Date(dto.datePaiement) }),
@@ -120,6 +213,13 @@ export class SinistresService {
       await this.recalculatePaymentTotals(tx, sinistreId);
       return updated;
     });
+  }
+
+  private assertPaymentExercise(datePaiement: string, exercice: number) {
+    const date = new Date(datePaiement);
+    if (Number.isNaN(date.getTime()) || date.getUTCFullYear() !== exercice) {
+      throw new BadRequestException('L’exercice doit correspondre à l’année de la date de paiement');
+    }
   }
 
   async deletePayment(sinistreId: string, paymentId: string, userId: string) {
@@ -196,7 +296,10 @@ export class SinistresService {
         events: { orderBy: { date: 'asc' } },
         cashCall: true,
         participations: true,
-        payments: { orderBy: { datePaiement: 'asc' } },
+        payments: {
+          orderBy: { datePaiement: 'asc' },
+          include: { participations: { orderBy: { reassureurCode: 'asc' } } },
+        },
         journalEntries: { orderBy: { createdAt: 'desc' }, take: 5 },
         documents: { include: { document: true } },
         auditRecords: { orderBy: { createdAt: 'desc' }, take: 10 },
@@ -207,6 +310,13 @@ export class SinistresService {
   }
 
   async create(dto: CreateSinistreDto, userId: string) {
+    if (
+      Number(dto.reglementExerciceN ?? 0) !== 0 ||
+      Number(dto.cumulReglementAnterieurs ?? 0) !== 0 ||
+      Number(dto.partReassureurs ?? 0) !== 0
+    ) {
+      throw new BadRequestException('Les règlements et leurs parts doivent être enregistrés dans l’onglet Règlements après création du sinistre');
+    }
     const affaire = await this.prisma.affaire.findUnique({
       where: { id: dto.affaireId },
       include: { reassureurs: { include: { reassureur: true } } },
@@ -224,10 +334,6 @@ export class SinistresService {
     }
 
     const numero = await this.sequence.next('SINISTRE');
-    const paid100 = Number(dto.reglementExerciceN ?? 0) + Number(dto.cumulReglementAnterieurs ?? 0);
-    const totalParts = affaire.reassureurs.reduce((sum, item) => sum + Number(item.partPct), 0);
-    const derivedReinsurersShare = paid100 * (totalParts / 100);
-
     const sinistre = await this.prisma.sinistre.create({
       data: {
         numero,
@@ -237,10 +343,10 @@ export class SinistresService {
         numeroSinistreCedante: dto.numeroSinistreCedante,
         periodeCouverture: dto.periodeCouverture,
         dateSurvenance: new Date(dto.dateSurvenance),
-        reglementExerciceN: dto.reglementExerciceN,
-        cumulReglementAnterieurs: dto.cumulReglementAnterieurs,
+        reglementExerciceN: 0,
+        cumulReglementAnterieurs: 0,
         reserves: dto.reserves,
-        partReassureurs: dto.partReassureurs ?? derivedReinsurersShare,
+        partReassureurs: 0,
         appelAuComptant: dto.appelAuComptant ?? false,
         description: dto.description,
         cause: dto.cause,
@@ -249,14 +355,13 @@ export class SinistresService {
       include: { affaire: { include: { cedante: true } } },
     });
 
-    const total = Number(dto.partReassureurs ?? derivedReinsurersShare);
     if (affaire.reassureurs.length > 0) {
       await this.prisma.sinistreParticipation.createMany({
         data: affaire.reassureurs.map((reassureur) => ({
           sinistreId: sinistre.id,
           reassureurCode: reassureur.reassureur.code,
           partPct: reassureur.partPct,
-          montantPart: Math.round(total * Number(reassureur.partPct) / 100 * 1000) / 1000,
+          montantPart: 0,
         })),
       });
     }
@@ -286,6 +391,13 @@ export class SinistresService {
 
   async update(id: string, dto: UpdateSinistreDto, userId: string) {
     const s = await this.findOne(id);
+    if (
+      dto.reglementExerciceN !== undefined ||
+      dto.cumulReglementAnterieurs !== undefined ||
+      dto.partReassureurs !== undefined
+    ) {
+      throw new BadRequestException('Les règlements et leurs parts doivent être modifiés dans l’onglet Règlements');
+    }
     if (s.statut === SinistreStatut.CLOS || s.statut === SinistreStatut.REJETE) {
       throw new BadRequestException('Impossible de modifier un sinistre clos ou rejeté');
     }
@@ -296,10 +408,7 @@ export class SinistresService {
     const updated = await this.prisma.sinistre.update({
       where: { id },
       data: {
-        ...(dto.reglementExerciceN !== undefined && { reglementExerciceN: dto.reglementExerciceN }),
-        ...(dto.cumulReglementAnterieurs !== undefined && { cumulReglementAnterieurs: dto.cumulReglementAnterieurs }),
         ...(dto.reserves !== undefined && { reserves: dto.reserves }),
-        ...(dto.partReassureurs !== undefined && { partReassureurs: dto.partReassureurs }),
         ...(dto.periodeCouverture !== undefined && { periodeCouverture: dto.periodeCouverture }),
         ...(dto.numerPolice !== undefined && { numerPolice: dto.numerPolice }),
         ...(dto.numeroSinistreCedante !== undefined && { numeroSinistreCedante: dto.numeroSinistreCedante }),
@@ -322,7 +431,7 @@ export class SinistresService {
         data: { sinistreId: id, action: 'UPDATED', before, after: dto as any, userId },
       }),
     ]);
-    if (dto.reglementExerciceN !== undefined || dto.cumulReglementAnterieurs !== undefined || dto.reserves !== undefined) {
+    if (dto.reserves !== undefined) {
       await this.checkNotificationThreshold(id, previousTotal, userId);
     }
 

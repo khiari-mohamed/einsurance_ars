@@ -14,6 +14,7 @@ import SinistreDocuments from './SinistreDocuments';
 import SinistreSAP from './SinistreSAP';
 import CashCallManager from './CashCallManager';
 import SinistreCommunication from './SinistreCommunication';
+import SinistrePaymentsManager from '../../components/sinistres/SinistrePaymentsManager';
 
 const STATUT_ICON: Record<SinistreStatut, any> = {
   DECLARE: AlertCircle,
@@ -31,7 +32,7 @@ export default function SinistreDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const hasPermission = useAuthStore((s) => s.hasPermission);
-  const [activeTab, setActiveTab] = useState<'fiche' | 'participations' | 'sap' | 'cashcall' | 'communication' | 'documents' | 'timeline'>('fiche');
+  const [activeTab, setActiveTab] = useState<'fiche' | 'payments' | 'participations' | 'sap' | 'cashcall' | 'communication' | 'documents' | 'timeline'>('fiche');
   const [rejectNote, setRejectNote] = useState('');
   const [showRejectForm, setShowRejectForm] = useState(false);
 
@@ -68,6 +69,7 @@ export default function SinistreDetail() {
 
   const tabs: { key: typeof activeTab; label: string }[] = [
     { key: 'fiche', label: 'Fiche Sinistre' },
+    { key: 'payments', label: 'Règlements' },
     { key: 'participations', label: 'Participations Réassureurs' },
     { key: 'sap', label: 'SAP & Réserves' },
     { key: 'cashcall', label: 'Cash Call' },
@@ -233,6 +235,14 @@ export default function SinistreDetail() {
               </div>
             )}
 
+            {activeTab === 'payments' && (
+              <SinistrePaymentsManager
+                sinistreId={sinistre.id}
+                payments={sinistre.payments ?? []}
+                currency={sinistre.affaire?.currency ?? 'TND'}
+                editable={hasPermission('sinistres:update') && !['CLOS', 'REJETE'].includes(sinistre.statut)}
+              />
+            )}
             {activeTab === 'sap' && <SinistreSAP sinistre={sinistre} />}
             {activeTab === 'cashcall' && <CashCallManager sinistreId={sinistre.id} cashCall={sinistre.cashCall} />}
             {activeTab === 'communication' && <SinistreCommunication sinistre={sinistre} />}

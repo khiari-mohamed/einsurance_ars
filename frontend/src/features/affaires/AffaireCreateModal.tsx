@@ -109,9 +109,9 @@ function CalculationHelp({ id, activeId, onToggle, title, children }: {
 /* ─── Step Indicator ─── */
 function StepIndicator({ current }: { current: number }) {
   const steps = [
-    { num: 1, label: 'Informations Générales' },
-    { num: 2, label: 'Données Contractuelles' },
-    { num: 3, label: 'Réassureurs' },
+    { num: 1, label: 'Affaire' },
+    { num: 2, label: 'Paramètres financiers' },
+    { num: 3, label: 'Réassureurs & récapitulatif' },
   ];
   return (
     <div className="flex items-center gap-2 mb-6">
@@ -215,6 +215,9 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
   const validateStep1 = () => {
     if (!cedanteId) return false;
     if (type === AffaireType.FACULTATIVE && !fac.assureId) return false;
+    const dateEffet = type === AffaireType.FACULTATIVE ? fac.dateEffet : traite.dateEffet;
+    const dateEcheance = type === AffaireType.FACULTATIVE ? fac.dateEcheance : traite.dateEcheance;
+    if (!dateEffet || !dateEcheance || new Date(dateEffet) > new Date(dateEcheance)) return false;
     return true;
   };
   const step2Issues = (): string[] => {
@@ -432,6 +435,151 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                   </div>
                 </div>
               </SectionBlock>
+
+              {type === AffaireType.FACULTATIVE && (
+                <>
+                  <SectionBlock title="Données descriptives de l'affaire">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className={labelClass}>Type de réassurance</label>
+                        <select
+                          value={fac.reassuranceType}
+                          onChange={(e) => setFac({ ...fac, reassuranceType: e.target.value as ReassuranceType })}
+                          className={fieldClass}
+                        >
+                          {Object.entries(reassuranceTypeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelClass}>Branche</label>
+                        <input type="text" value={fac.branche || ''} onChange={(e) => setFac({ ...fac, branche: e.target.value })} className={fieldClass} />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Date Effet *</label>
+                        <input type="date" value={fac.dateEffet || ''} onChange={(e) => setFac({ ...fac, dateEffet: e.target.value })} className={fieldClass} />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Date Échéance *</label>
+                        <input type="date" value={fac.dateEcheance || ''} onChange={(e) => setFac({ ...fac, dateEcheance: e.target.value })} className={fieldClass} />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Pays de l'assuré</label>
+                        <CountrySelect value={fac.paysAssure || ''} onChange={(v) => setFac({ ...fac, paysAssure: v })} />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Produit</label>
+                        <input type="text" value={fac.produit || ''} onChange={(e) => setFac({ ...fac, produit: e.target.value })} className={fieldClass} />
+                      </div>
+                      <div className="col-span-2">
+                        <label className={labelClass}>Garantie / Couverture</label>
+                        <input
+                          type="text"
+                          value={fac.garantie || ''}
+                          onChange={(e) => setFac({ ...fac, garantie: e.target.value })}
+                          placeholder="Ex: Tous risques chantier"
+                          className={fieldClass}
+                        />
+                      </div>
+                    </div>
+                  </SectionBlock>
+                  <SectionBlock title="Capitaux assurés">
+                    <div className="mb-3">
+                      <label className={calculatedLabelClass}>Total capitaux assurés</label>
+                      <input type="text" value={capitauxTotal.toFixed(3)} readOnly className={`max-w-xs ${calculatedFieldClass}`} />
+                    </div>
+                    <div className="overflow-x-auto border-t border-border pt-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-[12px] font-medium text-muted-foreground">Détail des capitaux — une ligne par valeur ou placement</h4>
+                        <button type="button" onClick={addGuaranteeLine} className="flex items-center gap-1 text-[12px] font-medium text-primary hover:text-primary/80">
+                          <Plus size={13} /> Ajouter une ligne
+                        </button>
+                      </div>
+                      <table className="w-full min-w-[560px] border-collapse text-[12px]">
+                        <thead className="bg-muted/50 text-left">
+                          <tr>
+                            <th className="border border-border px-3 py-2">Ligne</th>
+                            <th className="border border-border px-3 py-2">Description / placement</th>
+                            <th className="border border-border px-3 py-2 text-right">Capital assuré 100%</th>
+                            <th className="border border-border px-3 py-2" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {guaranteeLines.map((line, idx) => (
+                            <tr key={idx}>
+                              <td className="border border-border px-3 py-2">{idx + 1}</td>
+                              <td className="border border-border px-2 py-1">
+                                <input aria-label={`Description du capital ${idx + 1}`} placeholder="Ex. bâtiment, matériel, placement"
+                                  value={line.garantie} onChange={(e) => updateGuaranteeLine(idx, { garantie: e.target.value })}
+                                  className={`w-full ${fieldClass}`} />
+                              </td>
+                              <td className="border border-border px-2 py-1">
+                                <DecimalInput value={line.capitauxAssures100 || undefined}
+                                  onChange={(value) => updateGuaranteeLine(idx, { capitauxAssures100: value ?? 0 })}
+                                  placeholder="0.000" className={`w-full text-right ${fieldClass}`} />
+                              </td>
+                              <td className="border border-border px-2 py-1 text-center">
+                                <button type="button" aria-label={`Supprimer le capital ${idx + 1}`} onClick={() => removeGuaranteeLine(idx)}
+                                  className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><Trash2 size={14} /></button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot className="bg-muted/40 font-semibold">
+                          <tr>
+                            <td colSpan={2} className="border border-border px-3 py-2">Total capitaux assurés</td>
+                            <td className="border border-border px-3 py-2 text-right">{capitauxTotal.toFixed(3)} {currency}</td>
+                            <td className="border border-border" />
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </SectionBlock>
+                </>
+              )}
+
+              {type === AffaireType.TRAITE && (
+                <SectionBlock title="Données descriptives du traité">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className={labelClass}>Type de réassurance</label>
+                      <select value={traite.reassuranceType} onChange={(e) => setTraite({ ...traite, reassuranceType: e.target.value as ReassuranceType })} className={fieldClass}>
+                        {Object.entries(reassuranceTypeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={labelClass}>Forme de couverture</label>
+                      <select value={traite.formeCouverture || ''} onChange={(e) => setTraite({ ...traite, formeCouverture: (e.target.value || undefined) as FormeCouverture })} className={fieldClass}>
+                        <option value="">—</option>
+                        {Object.entries(formeCouvertureLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={labelClass}>Date Effet *</label>
+                      <input type="date" value={traite.dateEffet || ''} onChange={(e) => setTraite({ ...traite, dateEffet: e.target.value })} className={fieldClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Date Échéance *</label>
+                      <input type="date" value={traite.dateEcheance || ''} onChange={(e) => setTraite({ ...traite, dateEcheance: e.target.value })} className={fieldClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Zone géographique</label>
+                      <input type="text" value={traite.zoneGeographique || ''} onChange={(e) => setTraite({ ...traite, zoneGeographique: e.target.value })} className={fieldClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Branche</label>
+                      <input type="text" value={traite.branche || ''} onChange={(e) => setTraite({ ...traite, branche: e.target.value })} className={fieldClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Produit</label>
+                      <input type="text" value={traite.produit || ''} onChange={(e) => setTraite({ ...traite, produit: e.target.value })} className={fieldClass} />
+                    </div>
+                    <div className="col-span-2">
+                      <label className={labelClass}>Garantie / Couverture</label>
+                      <input type="text" value={traite.garantie || ''} onChange={(e) => setTraite({ ...traite, garantie: e.target.value })} className={fieldClass} />
+                    </div>
+                  </div>
+                </SectionBlock>
+              )}
             </div>
           )}
 
@@ -469,16 +617,6 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
               <SectionBlock title="Réassurance & Renouvellement">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className={labelClass}>Type de réassurance</label>
-                    <select
-                      value={fac.reassuranceType}
-                      onChange={(e) => setFac({ ...fac, reassuranceType: e.target.value as ReassuranceType })}
-                      className={fieldClass}
-                    >
-                      {Object.entries(reassuranceTypeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                  </div>
-                  <div>
                     <label className={labelClass}>Mode de renouvellement</label>
                     <select
                       value={fac.modeRenouvellement || ''}
@@ -501,77 +639,6 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                       />
                     </div>
                   )}
-                </div>
-              </SectionBlock>
-
-              {/* — Période & Localisation — */}
-              <SectionBlock title="Période & Localisation">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className={labelClass}>Date Effet *</label>
-                    <input type="date" value={fac.dateEffet || ''} onChange={(e) => setFac({ ...fac, dateEffet: e.target.value })} required className={fieldClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Date Échéance *</label>
-                    <input type="date" value={fac.dateEcheance || ''} onChange={(e) => setFac({ ...fac, dateEcheance: e.target.value })} required className={fieldClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Pays de l'assuré</label>
-                    <CountrySelect value={fac.paysAssure || ''} onChange={(v) => setFac({ ...fac, paysAssure: v })} />
-                  </div>
-                </div>
-              </SectionBlock>
-
-              {/* — Branche & Produit — */}
-              <SectionBlock title="Branche & Produit">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className={labelClass}>Branche</label>
-                    <input type="text" value={fac.branche || ''} onChange={(e) => setFac({ ...fac, branche: e.target.value })} className={fieldClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Produit</label>
-                    <input type="text" value={fac.produit || ''} onChange={(e) => setFac({ ...fac, produit: e.target.value })} className={fieldClass} />
-                  </div>
-                </div>
-                <div className="mt-4">
-                  <label className={labelClass}>Garantie / Couverture</label>
-                  <input
-                    type="text"
-                    value={fac.garantie || ''}
-                    onChange={(e) => setFac({ ...fac, garantie: e.target.value })}
-                    placeholder="Ex: Tous risques chantier"
-                    className={fieldClass}
-                  />
-                </div>
-              </SectionBlock>
-
-              {/* — Capitaux assurés — */}
-              <SectionBlock title="Capitaux assurés">
-                <div className="mb-3">
-                  <label className={calculatedLabelClass}>Total capitaux assurés <span className="font-normal text-blue-600">(total calculé des garanties)</span>
-                    <CalculationHelp id="capitaux" activeId={activeCalculationHelp} onToggle={setActiveCalculationHelp} title="Capitaux assurés">
-                      <p>Somme des montants saisis dans les lignes « Capitaux assurés par garantie ».</p>
-                      <p className="mt-1">Exemple : Incendie 100 000 + Dégâts des eaux 50 000 = 150 000.</p>
-                      <p className="mt-1">Ajoutez ou modifiez une ligne pour actualiser automatiquement le total.</p>
-                    </CalculationHelp>
-                  </label>
-                  <input type="text" value={capitauxTotal.toFixed(3)} readOnly className={`max-w-xs ${calculatedFieldClass}`} />
-                </div>
-                <div className="border-t border-border pt-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-[12px] font-medium text-muted-foreground">Capitaux assurés — libellé et montant par ligne</h4>
-                    <button type="button" onClick={addGuaranteeLine} className="flex items-center gap-1 text-[12px] font-medium text-primary hover:text-primary/80">
-                      <Plus size={13} /> Ajouter une ligne
-                    </button>
-                  </div>
-                  {guaranteeLines.map((g, idx) => (
-                    <div key={idx} className="flex items-center gap-2 mb-2">
-                      <input placeholder="Libellé des capitaux" value={g.garantie} onChange={(e) => updateGuaranteeLine(idx, { garantie: e.target.value })} className={`flex-1 ${fieldClass}`} />
-                      <DecimalInput value={g.capitauxAssures100 || undefined} onChange={(value) => updateGuaranteeLine(idx, { capitauxAssures100: value ?? 0 })} placeholder="Capitaux assurés 100%" className={`w-40 ${fieldClass}`} />
-                      <button type="button" onClick={() => removeGuaranteeLine(idx)} className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><Trash2 size={14} /></button>
-                    </div>
-                  ))}
                 </div>
               </SectionBlock>
 
@@ -682,19 +749,6 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                     <input type="text" value={traite.referenceTraite || ''} onChange={(e) => setTraite({ ...traite, referenceTraite: e.target.value })} className={fieldClass} />
                   </div>
                   <div>
-                    <label className={labelClass}>Type de réassurance</label>
-                    <select value={traite.reassuranceType} onChange={(e) => setTraite({ ...traite, reassuranceType: e.target.value as ReassuranceType })} className={fieldClass}>
-                      {Object.entries(reassuranceTypeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className={labelClass}>Forme de couverture</label>
-                    <select value={traite.formeCouverture || ''} onChange={(e) => setTraite({ ...traite, formeCouverture: (e.target.value || undefined) as FormeCouverture })} className={fieldClass}>
-                      <option value="">—</option>
-                      {Object.entries(formeCouvertureLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                  </div>
-                  <div>
                     <label className={labelClass}>Périodicité *</label>
                     <select value={traite.periodicite} onChange={(e) => setTraite({ ...traite, periodicite: e.target.value as Periodicite })} required className={fieldClass}>
                       {Object.entries(periodiciteLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -706,14 +760,6 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
               {/* — Période & Renouvellement — */}
               <SectionBlock title="Période & Renouvellement">
                 <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className={labelClass}>Date Effet *</label>
-                    <input type="date" value={traite.dateEffet || ''} onChange={(e) => setTraite({ ...traite, dateEffet: e.target.value })} required className={fieldClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Date Échéance *</label>
-                    <input type="date" value={traite.dateEcheance || ''} onChange={(e) => setTraite({ ...traite, dateEcheance: e.target.value })} required className={fieldClass} />
-                  </div>
                   <div>
                     <label className={labelClass}>Mode de renouvellement</label>
                     <select value={traite.modeRenouvellement || ''} onChange={(e) => setTraite({ ...traite, modeRenouvellement: (e.target.value || undefined) as ModeRenouvellement })} className={fieldClass}>
@@ -736,24 +782,6 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                   <div>
                     <label className={labelClass}>Date avis résiliation</label>
                     <input type="date" value={traite.dateAvisResiliation || ''} onChange={(e) => setTraite({ ...traite, dateAvisResiliation: e.target.value })} className={fieldClass} />
-                  </div>
-                </div>
-              </SectionBlock>
-
-              {/* — Zone & Classification — */}
-              <SectionBlock title="Zone géographique & Classification">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className={labelClass}>Zone géographique</label>
-                    <input type="text" value={traite.zoneGeographique || ''} onChange={(e) => setTraite({ ...traite, zoneGeographique: e.target.value })} className={fieldClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Branche</label>
-                    <input type="text" value={traite.branche || ''} onChange={(e) => setTraite({ ...traite, branche: e.target.value })} className={fieldClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Produit</label>
-                    <input type="text" value={traite.produit || ''} onChange={(e) => setTraite({ ...traite, produit: e.target.value })} className={fieldClass} />
                   </div>
                 </div>
               </SectionBlock>

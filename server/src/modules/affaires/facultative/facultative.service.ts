@@ -430,37 +430,92 @@ export class FacultativeService {
   async getNonProportionalLines(affaireId: string) {
     const fac = await this.prisma.facultativeAffaire.findUnique({ where: { affaireId }, select: { id: true } });
     if (!fac) throw new NotFoundException('Données facultatives introuvables');
-    return this.prisma.nonProportionalLine.findMany({ where: { facultativeId: fac.id }, orderBy: { ordre: 'asc' } });
+    return this.prisma.nonProportionalLine.findMany({
+      where: { facultativeId: fac.id },
+      include: { placements: { include: { reassureur: true, installments: { orderBy: { numeroTranche: 'asc' } } } } },
+      orderBy: { ordre: 'asc' },
+    });
   }
 
   async replaceNonProportionalLines(affaireId: string, lines: NonProportionalLineDto[]) {
-    const fac = await this.prisma.facultativeAffaire.findUnique({ where: { affaireId }, select: { id: true, affaire: { select: { statut: true } } } });
+    const fac = await this.prisma.facultativeAffaire.findUnique({
+      where: { affaireId },
+      select: { id: true, affaire: { select: { statut: true, reassureurs: { select: { reassureurId: true } } } } },
+    });
     if (!fac) throw new NotFoundException('Données facultatives introuvables');
     if (fac.affaire.statut === AffaireStatut.PLACEMENT_REALISE) {
       throw new BadRequestException('Les lignes non proportionnelles ne peuvent plus être modifiées après placement');
     }
+    const allowedReinsurers = new Set(fac.affaire.reassureurs.map((r) => r.reassureurId));
     const calculated = lines.map((line, index) => {
+      const placements = line.placements ?? [];
+      if (placements.reduce((sum, placement) => sum + placement.partPct, 0) > 100.001) {
+        throw new BadRequestException(`La somme des parts d'ordre dépasse 100% à la ligne ${index + 1}`);
+      }
+      if (placements.some((placement) => !allowedReinsurers.has(placement.reassureurId))) {
+        throw new BadRequestException(`Un réassureur de la ligne ${index + 1} n'appartient pas à cette affaire`);
+      }
       const result = this.commissionCalc.calculateNonProportionalLine(line);
+      const primeBase = this.commissionCalc.nonProportionalPremiumBase(line);
+      const calculatedPlacements = placements.map((placement) => ({
+        ...placement,
+        ...this.commissionCalc.calculateNonProportionalPlacement(primeBase, placement, (line.installments ?? []).map((item) => item.dateEcheance)),
+      }));
       return {
-        facultativeId: fac.id,
-        ordre: line.ordre ?? index + 1,
-        priorite: line.priorite,
-        pmd: line.pmd,
-        portee: line.portee,
-        epi: line.epi,
-        tauxPrime: line.tauxPrime,
-        tauxCommissionCedante: line.tauxCommissionCedante ?? 0,
-        tauxCommissionArs: line.tauxCommissionArs ?? 0,
-        primeAnnuelle: result.primeAnnuelle,
-        commissionCedante: result.commissionCedante,
-        commissionArs: result.commissionArs,
-        primeNette: result.primeNette,
+        line: {
+          ordre: line.ordre ?? index + 1,
+          priorite: line.priorite,
+          pmd: line.pmd,
+          portee: line.portee,
+          epi: line.epi,
+          tauxPrime: line.tauxPrime,
+          tauxCommissionCedante: line.tauxCommissionCedante ?? 0,
+          tauxCommissionArs: line.tauxCommissionArs ?? 0,
+          primeAnnuelle: result.primeAnnuelle,
+          commissionCedante: calculatedPlacements.length ? calculatedPlacements.reduce((sum, p) => sum + p.commissionCedante, 0) : result.commissionCedante,
+          commissionArs: calculatedPlacements.length ? calculatedPlacements.reduce((sum, p) => sum + p.commissionArs, 0) : result.commissionArs,
+          primeNette: calculatedPlacements.length ? calculatedPlacements.reduce((sum, p) => sum + p.primeNette, 0) : result.primeNette,
+        },
+        placements: calculatedPlacements,
       };
     });
     return this.prisma.$transaction(async (tx) => {
       await tx.nonProportionalLine.deleteMany({ where: { facultativeId: fac.id } });
-      if (calculated.length) await tx.nonProportionalLine.createMany({ data: calculated });
-      return tx.nonProportionalLine.findMany({ where: { facultativeId: fac.id }, orderBy: { ordre: 'asc' } });
+      for (const item of calculated) {
+        await tx.nonProportionalLine.create({
+          data: {
+            facultativeId: fac.id,
+            ...item.line,
+            placements: {
+              create: item.placements.map((placement) => ({
+                reassureurId: placement.reassureurId,
+                partPct: placement.partPct,
+                tauxCommissionCedante: placement.tauxCommissionCedante ?? 0,
+                tauxCommissionArs: placement.tauxCommissionArs ?? 0,
+                primePourOrdre: placement.primePourOrdre,
+                commissionCedante: placement.commissionCedante,
+                commissionArs: placement.commissionArs,
+                primeNette: placement.primeNette,
+                installments: {
+                  create: placement.installments.map((installment) => ({
+                    numeroTranche: installment.numeroTranche,
+                    dateEcheance: installment.dateEcheance,
+                    primeBrute: installment.primeBrute,
+                    commissionCedante: installment.commissionCedante,
+                    commissionArs: installment.commissionArs,
+                    primeNette: installment.primeNette,
+                  })),
+                },
+              })),
+            },
+          },
+        });
+      }
+      return tx.nonProportionalLine.findMany({
+        where: { facultativeId: fac.id },
+        include: { placements: { include: { reassureur: true, installments: { orderBy: { numeroTranche: 'asc' } } } } },
+        orderBy: { ordre: 'asc' },
+      });
     });
   }
 

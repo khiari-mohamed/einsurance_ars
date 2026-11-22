@@ -16,7 +16,8 @@ export type ReportTemplate =
   // above, which belong to FacultativeService's Affaire-shaped "Slip de Cotation").
   | 'bordereau-cession'
   | 'bordereau-traite'
-  | 'bordereau-releve';
+  | 'bordereau-releve'
+  | 'bordereau-claim-payment';
 
 @Injectable()
 export class PdfGeneratorService {

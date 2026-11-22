@@ -589,13 +589,14 @@ model Reassureur {
   oldCode              String? // Previous code value (for rollback/audit)
   freeFields           Json?
 
-  contacts          Contact[]
-  bankAccounts      BankAccount[]
-  participations    AffaireReassureur[]
-  auxiliaryAccounts AuxiliaryAccount[]
-  journalLines      JournalLine[]
-  documents         DocumentLink[]      @relation("reassureurDocuments")
-  conventions       Convention[]
+  contacts                  Contact[]
+  bankAccounts              BankAccount[]
+  participations            AffaireReassureur[]
+  nonProportionalPlacements NonProportionalPlacement[]
+  auxiliaryAccounts         AuxiliaryAccount[]
+  journalLines              JournalLine[]
+  documents                 DocumentLink[]             @relation("reassureurDocuments")
+  conventions               Convention[]
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -807,28 +808,64 @@ model GuaranteeLine {
 // PMD and portée are stored layer attributes; business treatment of them
 // requires a confirmed worked example before changing the calculation.
 model NonProportionalLine {
-  id                    String              @id @default(uuid())
+  id                    String                     @id @default(uuid())
   traiteId              String?
-  traite                TraiteAffaire?      @relation(fields: [traiteId], references: [id], onDelete: Cascade)
+  traite                TraiteAffaire?             @relation(fields: [traiteId], references: [id], onDelete: Cascade)
   facultativeId         String?
-  facultative           FacultativeAffaire? @relation(fields: [facultativeId], references: [id], onDelete: Cascade)
-  ordre                 Int                 @default(0)
-  priorite              Decimal             @db.Decimal(20, 3)
-  pmd                   Decimal             @db.Decimal(20, 3)
-  portee                Decimal             @db.Decimal(20, 3)
-  epi                   Decimal             @db.Decimal(20, 3)
-  tauxPrime             Decimal             @db.Decimal(7, 4)
-  tauxCommissionCedante Decimal             @default(0) @db.Decimal(7, 4)
-  tauxCommissionArs     Decimal             @default(0) @db.Decimal(7, 4)
-  primeAnnuelle         Decimal             @db.Decimal(20, 3)
-  commissionCedante     Decimal             @default(0) @db.Decimal(20, 3)
-  commissionArs         Decimal             @default(0) @db.Decimal(20, 3)
-  primeNette            Decimal             @db.Decimal(20, 3)
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+  facultative           FacultativeAffaire?        @relation(fields: [facultativeId], references: [id], onDelete: Cascade)
+  ordre                 Int                        @default(0)
+  priorite              Decimal                    @db.Decimal(20, 3)
+  pmd                   Decimal                    @db.Decimal(20, 3)
+  portee                Decimal                    @db.Decimal(20, 3)
+  epi                   Decimal                    @db.Decimal(20, 3)
+  tauxPrime             Decimal                    @db.Decimal(7, 4)
+  tauxCommissionCedante Decimal                    @default(0) @db.Decimal(7, 4)
+  tauxCommissionArs     Decimal                    @default(0) @db.Decimal(7, 4)
+  primeAnnuelle         Decimal                    @db.Decimal(20, 3)
+  commissionCedante     Decimal                    @default(0) @db.Decimal(20, 3)
+  commissionArs         Decimal                    @default(0) @db.Decimal(20, 3)
+  primeNette            Decimal                    @db.Decimal(20, 3)
+  placements            NonProportionalPlacement[]
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @updatedAt
 
   @@index([traiteId, ordre])
   @@index([facultativeId, ordre])
+}
+
+model NonProportionalPlacement {
+  id                    String                       @id @default(uuid())
+  lineId                String
+  line                  NonProportionalLine          @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  reassureurId          String
+  reassureur            Reassureur                   @relation(fields: [reassureurId], references: [id])
+  partPct               Decimal                      @db.Decimal(7, 4)
+  tauxCommissionCedante Decimal                      @default(0) @db.Decimal(7, 4)
+  tauxCommissionArs     Decimal                      @default(0) @db.Decimal(7, 4)
+  primePourOrdre        Decimal                      @db.Decimal(20, 3)
+  commissionCedante     Decimal                      @db.Decimal(20, 3)
+  commissionArs         Decimal                      @db.Decimal(20, 3)
+  primeNette            Decimal                      @db.Decimal(20, 3)
+  installments          NonProportionalInstallment[]
+  createdAt             DateTime                     @default(now())
+  updatedAt             DateTime                     @updatedAt
+
+  @@unique([lineId, reassureurId])
+}
+
+model NonProportionalInstallment {
+  id                String                   @id @default(uuid())
+  placementId       String
+  placement         NonProportionalPlacement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  numeroTranche     Int
+  dateEcheance      DateTime
+  primeBrute        Decimal                  @db.Decimal(20, 3)
+  commissionCedante Decimal                  @db.Decimal(20, 3)
+  commissionArs     Decimal                  @db.Decimal(20, 3)
+  primeNette        Decimal                  @db.Decimal(20, 3)
+
+  @@unique([placementId, numeroTranche])
+  @@index([dateEcheance])
 }
 
 // ---- TRAITÉ ----
@@ -1054,16 +1091,28 @@ model SinistreParticipation {
 }
 
 model SinistrePayment {
-  id           String   @id @default(uuid())
-  sinistreId   String
-  sinistre     Sinistre @relation(fields: [sinistreId], references: [id], onDelete: Cascade)
-  montant100   Decimal  @db.Decimal(20, 3)
-  datePaiement DateTime
-  exercice     Int
-  notes        String?
-  createdAt    DateTime @default(now())
+  id             String                         @id @default(uuid())
+  sinistreId     String
+  sinistre       Sinistre                       @relation(fields: [sinistreId], references: [id], onDelete: Cascade)
+  montant100     Decimal                        @db.Decimal(20, 3)
+  datePaiement   DateTime
+  exercice       Int
+  notes          String?
+  createdAt      DateTime                       @default(now())
+  participations SinistrePaymentParticipation[]
 
   @@index([sinistreId, datePaiement])
+}
+
+model SinistrePaymentParticipation {
+  id             String          @id @default(uuid())
+  paymentId      String
+  payment        SinistrePayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  reassureurCode String
+  partPct        Decimal         @db.Decimal(7, 4)
+  montantPart    Decimal         @db.Decimal(20, 3)
+
+  @@unique([paymentId, reassureurCode])
 }
 
 // Cash call workflow — triggered when appelAuComptant = true
@@ -1565,15 +1614,15 @@ model IntegrationExport {
 // BORDEREAUX
 // ============================================================
 model Bordereau {
-  id     String          @id @default(uuid())
-  numero String          @unique
-  type   BordereauType
-  statut BordereauStatut @default(BROUILLON)
-  versionNumber Int      @default(1)
-  supersedesId String?
-  supersedes Bordereau? @relation("BordereauVersions", fields: [supersedesId], references: [id])
-  replacements Bordereau[] @relation("BordereauVersions")
-  annulledAt DateTime?
+  id               String          @id @default(uuid())
+  numero           String          @unique
+  type             BordereauType
+  statut           BordereauStatut @default(BROUILLON)
+  versionNumber    Int             @default(1)
+  supersedesId     String?
+  supersedes       Bordereau?      @relation("BordereauVersions", fields: [supersedesId], references: [id])
+  replacements     Bordereau[]     @relation("BordereauVersions")
+  annulledAt       DateTime?
   annulledByUserId String?
 
   affaireId   String?
@@ -1582,9 +1631,10 @@ model Bordereau {
   situation   Situation? @relation(fields: [situationId], references: [id])
 
   // Party-specific
-  cedanteId      String?
-  cedante        Cedante? @relation(fields: [cedanteId], references: [id])
-  reassureurCode String? // for CESSION_REASSUREUR — one bordereau per reinsurer
+  cedanteId       String?
+  cedante         Cedante? @relation(fields: [cedanteId], references: [id])
+  reassureurCode  String? // for CESSION_REASSUREUR — one bordereau per reinsurer
+  anneeSurvenance Int?
 
   dateEmission     DateTime  @default(now())
   datePeriodeDebut DateTime?

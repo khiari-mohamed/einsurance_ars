@@ -368,18 +368,51 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                 <div className="col-span-2 rounded-lg border border-gray-200 p-3">
                   <label className="block text-[12px] font-medium text-blue-800 mb-1.5">Capitaux assurés (total calculé)</label>
                   <input type="text" value={capitauxAssuresTotal.toFixed(3)} readOnly className="w-full max-w-xs rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900" />
-                  <div className="mt-3 border-t border-gray-100 pt-3">
+                  <div className="mt-3 overflow-x-auto border-t border-gray-100 pt-3">
                     <div className="mb-2 flex items-center justify-between">
-                      <h4 className="text-[12px] font-medium text-gray-700">Libellé et montant par ligne</h4>
+                      <h4 className="text-[12px] font-medium text-gray-700">Détail des capitaux — une ligne par valeur ou placement</h4>
                       <button type="button" onClick={addGuaranteeLine} className="text-[12px] font-medium text-blue-600">+ Ajouter</button>
                     </div>
-                    {guaranteeLines.map((g, idx) => (
-                      <div key={idx} className="mb-2 flex items-center gap-2">
-                        <input placeholder="Libellé de la ligne" value={g.garantie} onChange={(e) => updateGuaranteeLine(idx, { garantie: e.target.value })} className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-[13px]" />
-                        <DecimalInput value={g.capitauxAssures100 || undefined} onChange={(value) => updateGuaranteeLine(idx, { capitauxAssures100: value ?? 0 })} placeholder="Capitaux assurés 100%" className="w-40 rounded-lg border border-gray-200 px-3 py-2 text-[13px]" />
-                        <button type="button" onClick={() => removeGuaranteeLine(idx)} className="rounded-lg p-2 text-red-600"><Trash2 size={14} /></button>
-                      </div>
-                    ))}
+                    <table className="w-full min-w-[520px] border-collapse text-[12px]">
+                      <thead className="bg-gray-50 text-left">
+                        <tr>
+                          <th className="border border-gray-200 px-3 py-2">Ligne</th>
+                          <th className="border border-gray-200 px-3 py-2">Description / placement</th>
+                          <th className="border border-gray-200 px-3 py-2 text-right">Capital assuré 100%</th>
+                          <th className="border border-gray-200 px-3 py-2" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {guaranteeLines.map((line, idx) => (
+                          <tr key={idx}>
+                            <td className="border border-gray-200 px-3 py-2">{idx + 1}</td>
+                            <td className="border border-gray-200 px-2 py-1">
+                              <input aria-label={`Description du capital ${idx + 1}`} placeholder="Ex. bâtiment, matériel, placement"
+                                value={line.garantie} onChange={(e) => updateGuaranteeLine(idx, { garantie: e.target.value })}
+                                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-[13px]" />
+                            </td>
+                            <td className="border border-gray-200 px-2 py-1">
+                              <DecimalInput value={line.capitauxAssures100 || undefined}
+                                onChange={(value) => updateGuaranteeLine(idx, { capitauxAssures100: value ?? 0 })}
+                                placeholder="0.000" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-right text-[13px]" />
+                            </td>
+                            <td className="border border-gray-200 px-2 py-1 text-center">
+                              <button type="button" aria-label={`Supprimer le capital ${idx + 1}`}
+                                onClick={() => removeGuaranteeLine(idx)} className="rounded-lg p-2 text-red-600">
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-gray-50 font-semibold">
+                        <tr>
+                          <td colSpan={2} className="border border-gray-200 px-3 py-2">Total capitaux assurés</td>
+                          <td className="border border-gray-200 px-3 py-2 text-right">{capitauxAssuresTotal.toFixed(3)} {affaire.currency}</td>
+                          <td className="border border-gray-200" />
+                        </tr>
+                      </tfoot>
+                    </table>
                   </div>
                 </div>
                 <div>
