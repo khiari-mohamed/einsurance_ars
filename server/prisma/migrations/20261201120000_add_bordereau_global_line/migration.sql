@@ -1,0 +1,2 @@
+ALTER TABLE "BordereauLine"
+ADD COLUMN "isGlobal" BOOLEAN NOT NULL DEFAULT false;

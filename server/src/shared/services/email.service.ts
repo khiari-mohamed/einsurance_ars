@@ -19,17 +19,25 @@ export class EmailService {
     });
   }
 
-  async send(to: string | string[], subject: string, html: string): Promise<void> {
+  async send(
+    to: string | string[],
+    subject: string,
+    html: string,
+    attachments?: nodemailer.SendMailOptions['attachments'],
+  ): Promise<boolean> {
     try {
       await this.transporter.sendMail({
         from: this.config.get<string>('app.smtpFrom'),
         to: Array.isArray(to) ? to.join(', ') : to,
         subject,
         html,
+        attachments,
       });
       this.logger.log(`Email sent to ${to}: ${subject}`);
+      return true;
     } catch (err: any) {
       this.logger.error(`Failed to send email to ${to}: ${err.message}`);
+      return false;
     }
   }
 

@@ -108,6 +108,7 @@ export interface FacultativeAffaire {
   affaireId: string;
   reassuranceType: ReassuranceType;
   assureId: string;
+  numeroPoliceCedante?: string | null;
   assure: PartnerRef;
   dateEffet: string;
   dateEcheance: string;
@@ -209,7 +210,6 @@ export interface AffairesListResponse {
 export interface AffaireReassureurInput {
   reassureurId: string;
   partPct: number;
-  prime100Pct?: number;
   tauxCommissionCedante?: number;
   isLeader?: boolean;
   commissionMode?: CommissionMode;
@@ -226,6 +226,7 @@ export interface GuaranteeLineInput {
 export interface FacultativeDataInput {
   reassuranceType: ReassuranceType;
   assureId: string;
+  numeroPoliceCedante?: string | null;
   dateEffet: string;
   dateEcheance: string;
   modeRenouvellement?: ModeRenouvellement;
@@ -233,7 +234,7 @@ export interface FacultativeDataInput {
   branche?: string;
   produit?: string;
   garantie?: string;
-  prime100Pct?: number;
+  prime100Pct: number;
   tauxPrime?: number | null;
   tauxCession: number;
   tauxCommissionCedante?: number;

@@ -28,7 +28,6 @@ interface Props {
 const emptyReassureur = (): AffaireReassureurInput => ({
   reassureurId: '',
   partPct: 0,
-  prime100Pct: 0,
   tauxCommissionCedante: 0,
   isLeader: false,
   commissionMode: CommissionMode.CALCULABLE,
@@ -110,8 +109,8 @@ function CalculationHelp({ id, activeId, onToggle, title, children }: {
 function StepIndicator({ current }: { current: number }) {
   const steps = [
     { num: 1, label: 'Affaire' },
-    { num: 2, label: 'Paramètres financiers' },
-    { num: 3, label: 'Réassureurs & récapitulatif' },
+    { num: 2, label: 'Placement & paramètres' },
+    { num: 3, label: 'Récapitulatif' },
   ];
   return (
     <div className="flex items-center gap-2 mb-6">
@@ -154,6 +153,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
   const [fac, setFac] = useState<Partial<import('../../types/affaire.types').FacultativeDataInput>>({
     reassuranceType: ReassuranceType.PROPORTIONNEL,
     assureId: '',
+    numeroPoliceCedante: '',
     dateEffet: '',
     dateEcheance: '',
   });
@@ -195,15 +195,16 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
     queryClient.getQueryData<{ id: string; raisonSociale: string; code?: string }[]>(['reassureurs']) ?? [];
   const cedanteOptions =
     queryClient.getQueryData<{ id: string; raisonSociale: string }[]>(['cedantes']) ?? [];
+  const assureOptions =
+    queryClient.getQueryData<{ id: string; raisonSociale: string }[]>(['assures']) ?? [];
   const rubriques =
     type === AffaireType.FACULTATIVE
       ? computeFacRubriques(
-          Number(fac.prime100Pct ?? reassureurs[0]?.prime100Pct ?? 0),
+          Number(fac.prime100Pct ?? 0),
           Number(fac.tauxCommissionCedante ?? reassureurs[0]?.tauxCommissionCedante ?? 0),
           reassureurs.map((r, i) => ({
             key: `row-${i}`,
             partPct: r.partPct,
-            prime100Pct: r.prime100Pct,
             tauxCommissionCedante: r.tauxCommissionCedante,
             commissionMode: r.commissionMode,
             tauxCommissionArs: r.tauxCommissionArs,
@@ -231,6 +232,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
     }
     if (type === AffaireType.FACULTATIVE) {
       if (!fac.assureId) issues.push("L'assuré est obligatoire");
+      if (!(Number(fac.prime100Pct) > 0)) issues.push('La prime 100% globale doit être positive');
       const tauxCession = Number(fac.tauxCession ?? 0);
       if (!(tauxCession > 0 && tauxCession <= 100)) {
         issues.push('Le taux de cession doit être compris entre 0 et 100');
@@ -262,9 +264,6 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
       if (r.commissionMode === CommissionMode.FORFAITAIRE && (r.commissionForfait === undefined || r.commissionForfait === null)) {
         errs.push('Montant forfaitaire requis en mode Forfaitaire');
       }
-      if (type === AffaireType.FACULTATIVE && !(Number(r.prime100Pct) > 0)) {
-        errs.push(`La prime 100% est obligatoire pour le réassureur ${seen.size}`);
-      }
       if (type === AffaireType.FACULTATIVE && (r.tauxCommissionCedante === undefined || r.tauxCommissionCedante === null)) {
         errs.push(`Le taux de commission cédante est obligatoire pour le réassureur ${seen.size}`);
       }
@@ -295,9 +294,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
         ? {
             facultativeData: {
               ...(fac as any),
-              // Deprecated affaire-level columns are populated from the first
-              // line for compatibility; calculations use line-level values.
-              prime100Pct: fac.prime100Pct ?? reassureurs[0]?.prime100Pct ?? 0,
+              prime100Pct: Number(fac.prime100Pct ?? 0),
               tauxCommissionCedante: fac.tauxCommissionCedante
                 ?? reassureurs[0]?.tauxCommissionCedante
                 ?? 0,
@@ -423,6 +420,18 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                       className={fieldClass}
                     />
                   </div>
+                  {type === AffaireType.FACULTATIVE && (
+                    <div>
+                      <label className={labelClass}>N° de police cédante <span className="font-normal text-muted-foreground/70">(optionnel)</span></label>
+                      <input
+                        type="text"
+                        value={fac.numeroPoliceCedante ?? ''}
+                        onChange={(event) => setFac({ ...fac, numeroPoliceCedante: event.target.value })}
+                        placeholder="Référence de police"
+                        className={fieldClass}
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className={labelClass}>Chargé de dossier</label>
                     <input
@@ -644,7 +653,17 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
 
               {/* — Taux — */}
               <SectionBlock title="Primes & Taux de cession">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <label className={labelClass}>Prime 100% globale *</label>
+                    <DecimalInput
+                      value={fac.prime100Pct}
+                      onChange={(value) => setFac({ ...fac, prime100Pct: value })}
+                      placeholder="Montant de prime"
+                      className={fieldClass}
+                      required
+                    />
+                  </div>
                   <div>
                     <label className={labelClass}>Taux Prime (%) <span className="font-normal text-muted-foreground/70">(optionnel)</span></label>
                     <DecimalInput value={fac.tauxPrime} onChange={(value) => setFac({ ...fac, tauxPrime: value })} className={fieldClass} />
@@ -874,14 +893,14 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
           {/* ═══════════════════════════════════════════════════════
               STEP 3 — Réassureurs
              ═══════════════════════════════════════════════════════ */}
-          {step === 3 && (
+          {step === 2 && (
             <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-[15px] font-semibold text-foreground">Table de participation des Réassureurs</h3>
+                  <h3 className="text-[15px] font-semibold text-foreground">Placements par réassureur</h3>
                   <p className="mt-1 text-[12px] text-muted-foreground">
                     {type === AffaireType.FACULTATIVE
-                      ? 'Commission calculée sur la prime cédée.'
+                      ? 'Une prime 100% commune ; les parts et taux de commission sont définis par réassureur.'
                       : 'Commission calculée sur la prime nette cédante du traité.'}
                   </p>
                 </div>
@@ -917,12 +936,6 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                         value={r.partPct || undefined}
                         onChange={(value) => updateReassureur(idx, { partPct: value ?? 0 })}
                         placeholder="Ex: 5"
-                        className={fieldClass}
-                      />
-                      <DecimalInput
-                        value={r.prime100Pct || undefined}
-                        onChange={(value) => updateReassureur(idx, { prime100Pct: value ?? 0 })}
-                        placeholder="Prime 100%"
                         className={fieldClass}
                       />
                     </div>
@@ -1000,6 +1013,23 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                       )}
                     </div>
                   </div>
+
+                  {type === AffaireType.FACULTATIVE && rubriques?.lines[idx] && (
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      <div className="rounded-lg border border-border bg-secondary/40 px-3 py-2">
+                        <p className="text-[11px] text-muted-foreground">Prime cédée pour cet ordre</p>
+                        <p className="text-[13px] font-semibold text-foreground">
+                          {rubriques.lines[idx].primeCedee.toFixed(3)} {currency}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+                        <p className="text-[11px] text-blue-800">Prime nette réassureur</p>
+                        <p className="text-[13px] font-semibold text-blue-900">
+                          {rubriques.lines[idx].primeNetteReassureur.toFixed(3)} {currency}
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </SectionBlock>
               ))}
 
@@ -1015,39 +1045,6 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                 </p>
               </div>
 
-              {/* ─── Preview table ─── */}
-              {type === AffaireType.FACULTATIVE && rubriques && (
-                <SectionBlock title="Aperçu des rubriques par réassureur">
-                  <ReassureurRubriquesTable
-                    rows={previewRows(
-                      rubriques.lines,
-                      reassureurs.map((r) => {
-                        const option = reassureurOptions.find((item) => item.id === r.reassureurId);
-                        return {
-                          label: option?.raisonSociale ?? '—',
-                          code: option?.code,
-                          isLeader: r.isLeader,
-                          commissionMode: r.commissionMode,
-                          tauxCommissionCedante: r.tauxCommissionCedante,
-                          tauxCommissionArs: r.tauxCommissionArs,
-                        };
-                      }),
-                    )}
-                    totals={rubriques.totals}
-                    compagnie={cedanteOptions.find((option) => option.id === cedanteId)?.raisonSociale ?? ''}
-                    type={typeLabels[AffaireType.FACULTATIVE]}
-                    cover=""
-                    dateEffet={fac.dateEffet}
-                    dateExpiration={fac.dateEcheance}
-                    chargeDossier={chargeDossier}
-                    currency={currency}
-                    roe={effectiveRoe(currency, roe)}
-                    prime100Pct={Number(fac.prime100Pct ?? reassureurs[0]?.prime100Pct ?? 0)}
-                    tauxCommissionCedante={Number(fac.tauxCommissionCedante ?? reassureurs[0]?.tauxCommissionCedante ?? 0)}
-                  />
-                </SectionBlock>
-              )}
-
               {/* ─── Validation errors ─── */}
               {errors.length > 0 && (
                 <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-4">
@@ -1061,6 +1058,100 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                     </div>
                   </div>
                 </div>
+              )}
+
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-5">
+              <h3 className="text-[15px] font-semibold text-foreground">Récapitulatif de l'affaire</h3>
+              <SectionBlock title="Données de l'affaire">
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-[12px]">
+                  <div><dt className="text-muted-foreground">Nom</dt><dd className="font-medium text-foreground">{nom.trim() || '—'}</dd></div>
+                  <div><dt className="text-muted-foreground">Cédante</dt><dd className="font-medium text-foreground">{cedanteOptions.find((item) => item.id === cedanteId)?.raisonSociale ?? '—'}</dd></div>
+                  <div><dt className="text-muted-foreground">Type</dt><dd className="font-medium text-foreground">{typeLabels[type]}</dd></div>
+                  <div><dt className="text-muted-foreground">Devise / ROE</dt><dd className="font-medium text-foreground">{currency} / {effectiveRoe(currency, roe) ?? 'Non renseigné'}</dd></div>
+                  {type === AffaireType.FACULTATIVE && (
+                    <>
+                      <div><dt className="text-muted-foreground">Assuré</dt><dd className="font-medium text-foreground">{assureOptions.find((item) => item.id === fac.assureId)?.raisonSociale ?? fac.assureId ?? '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">N° de police cédante</dt><dd className="font-medium text-foreground">{fac.numeroPoliceCedante?.trim() || '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">Type de réassurance</dt><dd className="font-medium text-foreground">{fac.reassuranceType ? reassuranceTypeLabels[fac.reassuranceType] : '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">Branche / pays</dt><dd className="font-medium text-foreground">{[fac.branche, fac.paysAssure].filter(Boolean).join(' / ') || '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">Garantie / couverture</dt><dd className="font-medium text-foreground">{fac.garantie?.trim() || '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">Période</dt><dd className="font-medium text-foreground">{fac.dateEffet || '—'} → {fac.dateEcheance || '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">Prime 100% / taux de prime</dt><dd className="font-medium text-foreground">{Number(fac.prime100Pct ?? 0).toFixed(3)} {currency} / {fac.tauxPrime ?? '—'}%</dd></div>
+                      <div><dt className="text-muted-foreground">Taux de cession</dt><dd className="font-medium text-foreground">{fac.tauxCession ?? 0}%</dd></div>
+                      <div><dt className="text-muted-foreground">Capitaux assurés</dt><dd className="font-medium text-foreground">{capitauxTotal.toFixed(3)} {currency}</dd></div>
+                    </>
+                  )}
+                  {type === AffaireType.TRAITE && (
+                    <>
+                      <div><dt className="text-muted-foreground">Type de réassurance</dt><dd className="font-medium text-foreground">{traite.reassuranceType ? reassuranceTypeLabels[traite.reassuranceType] : '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">Forme de couverture</dt><dd className="font-medium text-foreground">{traite.formeCouverture ? formeCouvertureLabels[traite.formeCouverture] : '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">Branche / zone</dt><dd className="font-medium text-foreground">{[traite.branche, traite.zoneGeographique].filter(Boolean).join(' / ') || '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">Période</dt><dd className="font-medium text-foreground">{traite.dateEffet || '—'} → {traite.dateEcheance || '—'}</dd></div>
+                      <div><dt className="text-muted-foreground">Prime prévisionnelle / PMD</dt><dd className="font-medium text-foreground">{traite.primePrevisionnelle ?? '—'} / {traite.pmd ?? '—'} {currency}</dd></div>
+                    </>
+                  )}
+                </dl>
+              </SectionBlock>
+
+              {type === AffaireType.FACULTATIVE && rubriques && (
+                <SectionBlock title="Résultats par réassureur">
+                  <ReassureurRubriquesTable
+                    rows={previewRows(
+                      rubriques.lines,
+                      reassureurs.map((r) => {
+                        const option = reassureurOptions.find((item) => item.id === r.reassureurId);
+                        return {
+                          label: option?.raisonSociale ?? '—',
+                          code: option?.code,
+                          isLeader: r.isLeader,
+                          tauxCommissionCedante: r.tauxCommissionCedante,
+                          commissionMode: r.commissionMode,
+                          tauxCommissionArs: r.tauxCommissionArs,
+                        };
+                      }),
+                    )}
+                    totals={rubriques.totals}
+                    compagnie={cedanteOptions.find((option) => option.id === cedanteId)?.raisonSociale ?? ''}
+                    type={typeLabels[AffaireType.FACULTATIVE]}
+                    cover={fac.garantie ?? ''}
+                    dateEffet={fac.dateEffet}
+                    dateExpiration={fac.dateEcheance}
+                    chargeDossier={chargeDossier}
+                    currency={currency}
+                    roe={effectiveRoe(currency, roe)}
+                    prime100Pct={Number(fac.prime100Pct ?? 0)}
+                    tauxCommissionCedante={Number(fac.tauxCommissionCedante ?? 0)}
+                  />
+                </SectionBlock>
+              )}
+
+              {type === AffaireType.TRAITE && (
+                <SectionBlock title="Participations des réassureurs">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-[12px]">
+                      <thead><tr className="border-b border-border text-left text-muted-foreground">
+                        <th className="px-3 py-2">Réassureur</th>
+                        <th className="px-3 py-2 text-right">Part</th>
+                        <th className="px-3 py-2">Leader</th>
+                        <th className="px-3 py-2">Commission</th>
+                      </tr></thead>
+                      <tbody className="divide-y divide-border/50">
+                        {reassureurs.map((r, index) => (
+                          <tr key={`${r.reassureurId}-${index}`}>
+                            <td className="px-3 py-2">{reassureurOptions.find((item) => item.id === r.reassureurId)?.raisonSociale ?? '—'}</td>
+                            <td className="px-3 py-2 text-right">{Number(r.partPct || 0).toFixed(4)}%</td>
+                            <td className="px-3 py-2">{r.isLeader ? 'Oui' : 'Non'}</td>
+                            <td className="px-3 py-2">{r.commissionMode === CommissionMode.FORFAITAIRE ? `Forfait ${Number(r.commissionForfait || 0).toFixed(3)} ${currency}` : `${Number(r.tauxCommissionArs || 0)}%`}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </SectionBlock>
               )}
             </div>
           )}
@@ -1080,8 +1171,11 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
           {step < 3 ? (
             <button
               type="button"
-              onClick={() => setStep(step + 1)}
-              disabled={step === 1 ? !validateStep1() : !validateStep2()}
+              onClick={() => {
+                if (step === 1 && validateStep1()) setStep(2);
+                if (step === 2 && validateStep2() && validateFinal()) setStep(3);
+              }}
+              disabled={step === 1 ? !validateStep1() : false}
               className="flex items-center gap-2 rounded-xl border border-primary-border bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Suivant

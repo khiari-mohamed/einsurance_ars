@@ -15,7 +15,8 @@ export class NonProportionalPlacementDto {
 
 export class NonProportionalLineDto {
   @ApiProperty() @IsNumber() @Min(0) priorite: number;
-  @ApiProperty() @IsNumber() @Min(0) pmd: number;
+  @ApiProperty({ description: 'Un PMD positif est obligatoire pour chaque couche XOL' })
+  @IsNumber() @Min(0.001) pmd: number;
   @ApiProperty() @IsNumber() @Min(0.0001) portee: number;
   @ApiProperty({ description: 'Expected premium income (EPI)' }) @IsNumber() @Min(0) epi: number;
   @ApiProperty() @IsNumber() @Min(0) @Max(100) tauxPrime: number;

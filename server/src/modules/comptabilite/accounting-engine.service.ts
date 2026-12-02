@@ -1,10 +1,11 @@
 import { Injectable, Logger, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { JournalEntryType } from '@prisma/client';
+import { JournalEntryStatut, JournalEntryType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FiscalPeriodService } from './fiscal-period.service';
 import { AuxiliaryAccountService } from './auxiliary-account.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { TreatyCalculatorService } from '../affaires/traites/treaty-calculator.service';
+import { millimesToString, sumMillimes, toMillimes } from '../../utils/money.util';
 
 /**
  * AccountingEngine — auto-generates BROUILLON journal entries from business events.
@@ -24,7 +25,7 @@ export class AccountingEngineService {
 
   // ── FACULTATIVE — CDC §VI.a ───────────────────────────────────────
 
-  async generateForFacultativeAffaire(affaireId: string): Promise<string> {
+  async generateForFacultativeAffaire(affaireId: string, bordereauId?: string): Promise<string> {
     const affaire = await this.prisma.affaire.findUniqueOrThrow({
       where: { id: affaireId },
       include: {
@@ -51,14 +52,14 @@ export class AccountingEngineService {
       this.prisma.planComptable.findFirst({ where: { compte: { startsWith: '401' } } }),
     ]);
 
-    const totalArsComm = affaire.reassureurs.reduce((s, r) => s + Number(r.commissionArs ?? 0), 0);
-    const totalPrimeCedee = affaire.reassureurs.reduce((s, r) => s + Number(r.primeBrute ?? 0), 0)
-      || Number(fac.primeCedee ?? 0);
-    const commissionCedante = affaire.reassureurs.reduce((s, r) => s + Number(r.commissionCedante ?? 0), 0);
+    const totalArsComm = sumMillimes(affaire.reassureurs.map((r) => toMillimes(r.commissionArs)));
+    const primesCedeeReassureurs = sumMillimes(affaire.reassureurs.map((r) => toMillimes(r.primeBrute)));
+    const totalPrimeCedee = primesCedeeReassureurs !== 0n ? primesCedeeReassureurs : toMillimes(fac.primeCedee);
+    const commissionCedante = sumMillimes(affaire.reassureurs.map((r) => toMillimes(r.commissionCedante)));
 
     const missing: string[] = [];
     if (!cedanteAccount) missing.push('411xxxxx (cédantes)');
-    if (totalArsComm > 0 && !arsCommAccount) missing.push('705xxxxx (commission courtage ARS)');
+    if (totalArsComm > 0n && !arsCommAccount) missing.push('705xxxxx (commission courtage ARS)');
     if (affaire.reassureurs.length > 0 && !reassureurAccount) missing.push('401xxxxx (réassureurs)');
     if (missing.length > 0) {
       throw new BadRequestException(
@@ -75,32 +76,32 @@ export class AccountingEngineService {
       planComptableId: cedanteAccount!.id,
       auxiliaryId: auxCedante?.id,
       cedanteId: affaire.cedanteId,
-      debit: Math.round((totalPrimeCedee - commissionCedante) * 1000) / 1000,
+      debit: millimesToString(totalPrimeCedee - commissionCedante),
       credit: null,
       libelle: `Prime cédée — ${affaire.numero}`,
       ordre: lineOrder++,
     });
 
-    if (totalArsComm > 0) {
+    if (totalArsComm > 0n) {
       lines.push({
         planComptableId: arsCommAccount!.id,
         debit: null,
-        credit: Math.round(totalArsComm * 1000) / 1000,
+        credit: millimesToString(totalArsComm),
         libelle: `Commission courtage ARS — ${affaire.numero}`,
         ordre: lineOrder++,
       });
     }
 
     for (const r of affaire.reassureurs) {
-      const primeNette = Number(r.primeNetteReassureur ?? 0);
-      if (primeNette <= 0) continue;
+      const primeNette = toMillimes(r.primeNetteReassureur);
+      if (primeNette <= 0n) continue;
       const auxRea = await this.auxiliary.createForReassureur(r.reassureurId, r.reassureur.compteComptable, r.reassureur.raisonSociale);
       lines.push({
         planComptableId: reassureurAccount!.id,
         auxiliaryId: auxRea?.id,
         reassureurId: r.reassureurId,
         debit: null,
-        credit: primeNette,
+        credit: millimesToString(primeNette),
         libelle: `Prime nette réassureur ${r.reassureur.code} — ${affaire.numero}`,
         ordre: lineOrder++,
       });
@@ -112,6 +113,7 @@ export class AccountingEngineService {
         statut: 'BROUILLON',
         type: JournalEntryType.PASSATION_CA_FACULTATIVE,
         affaireId,
+        bordereauId,
         fiscalPeriodId: period.id,
         currency: affaire.currency,
         description: `Passation CA facultative — ${affaire.numero}`,
@@ -121,6 +123,127 @@ export class AccountingEngineService {
 
     this.logger.log(`Journal entry created: ${entry.numero} for affaire ${affaire.numero}`);
     return entry.id;
+  }
+
+  async reconcileFacultativeBordereauReplacement(
+    input: {
+      affaireId: string;
+      originalBordereauId: string;
+      replacementBordereauId: string;
+      nextNumero: () => Promise<string>;
+    },
+    tx: Prisma.TransactionClient,
+  ): Promise<{ generateMissingEntry: boolean }> {
+    let existing = await tx.journalEntry.findFirst({
+      where: {
+        bordereauId: input.originalBordereauId,
+        type: JournalEntryType.PASSATION_CA_FACULTATIVE,
+      },
+      include: {
+        lines: { orderBy: { ordre: 'asc' } },
+      },
+    });
+    if (!existing) {
+      existing = await tx.journalEntry.findFirst({
+        where: {
+          affaireId: input.affaireId,
+          bordereauId: null,
+          type: JournalEntryType.PASSATION_CA_FACULTATIVE,
+        },
+        include: {
+          lines: { orderBy: { ordre: 'asc' } },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    }
+
+    if (!existing) return { generateMissingEntry: true };
+    if (existing.bordereauId && existing.bordereauId !== input.originalBordereauId) {
+      throw new ConflictException('L’écriture comptable est déjà liée à un autre bordereau');
+    }
+    if (existing.lines.length === 0) {
+      throw new BadRequestException(`L’écriture ${existing.numero} ne contient aucune ligne à transférer`);
+    }
+    const debit = sumMillimes(existing.lines.map((line) => toMillimes(line.debit.toString())));
+    const credit = sumMillimes(existing.lines.map((line) => toMillimes(line.credit.toString())));
+    if (debit !== credit) {
+      throw new BadRequestException(`L’écriture ${existing.numero} n’est pas équilibrée; le remplacement est bloqué`);
+    }
+
+    if (existing.statut === JournalEntryStatut.BROUILLON) {
+      await tx.journalEntry.update({
+        where: { id: existing.id },
+        data: {
+          bordereauId: input.replacementBordereauId,
+          description: `Passation CA facultative — remplacement ${input.replacementBordereauId}`,
+        },
+      });
+      return { generateMissingEntry: false };
+    }
+
+    // Keep the posted entry untouched and book both corrections in the current open period.
+    const period = await this.fiscalPeriod.getOrCreateCurrent();
+    if (period.isClosed) {
+      throw new ConflictException('La période comptable courante est clôturée : rouvrez-la avant de remplacer ce bordereau');
+    }
+    const reversalNumero = await input.nextNumero();
+    const replacementNumero = await input.nextNumero();
+
+    const shared = {
+      type: JournalEntryType.PASSATION_CA_FACULTATIVE,
+      affaireId: input.affaireId,
+      fiscalPeriodId: period.id,
+      currency: existing.currency,
+    };
+    const reversalLines = existing.lines.map((line) => ({
+      planComptableId: line.planComptableId,
+      auxiliaryId: line.auxiliaryId,
+      cedanteId: line.cedanteId,
+      reassureurId: line.reassureurId,
+      debit: line.credit,
+      credit: line.debit,
+      currency: line.currency,
+      montantDevise: line.montantDevise,
+      tauxChange: line.tauxChange,
+      libelle: `Extourne ${existing.numero} — ${line.libelle ?? ''}`.trim(),
+      ordre: line.ordre,
+    }));
+    const replacementLines = existing.lines.map((line) => ({
+      planComptableId: line.planComptableId,
+      auxiliaryId: line.auxiliaryId,
+      cedanteId: line.cedanteId,
+      reassureurId: line.reassureurId,
+      debit: line.debit,
+      credit: line.credit,
+      currency: line.currency,
+      montantDevise: line.montantDevise,
+      tauxChange: line.tauxChange,
+      libelle: line.libelle,
+      ordre: line.ordre,
+    }));
+
+    await tx.journalEntry.create({
+      data: {
+        ...shared,
+        numero: reversalNumero,
+        statut: JournalEntryStatut.BROUILLON,
+        bordereauId: input.originalBordereauId,
+        description: `Extourne de ${existing.numero} — remplacement du bordereau`,
+        lines: { create: reversalLines },
+      },
+    });
+    await tx.journalEntry.create({
+      data: {
+        ...shared,
+        numero: replacementNumero,
+        statut: JournalEntryStatut.BROUILLON,
+        bordereauId: input.replacementBordereauId,
+        description: `Passation CA facultative — bordereau de remplacement`,
+        lines: { create: replacementLines },
+      },
+    });
+
+    return { generateMissingEntry: false };
   }
 
   /**

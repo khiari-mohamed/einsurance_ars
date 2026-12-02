@@ -84,9 +84,7 @@ export default function NonProportionalLinesManager({
   }, [linesQuery.data, dirty, reassureurs]);
 
   const calculations = useMemo(() => rows.map((line) => {
-    const prime100 = Number(line.pmd) > 0
-      ? Number(line.pmd)
-      : Number(line.epi) * Number(line.tauxPrime) / 100;
+    const prime100 = Number(line.pmd);
     const placements = (line.placements ?? []).map((placement) => {
       const prime = prime100 * Number(placement.partPct) / 100;
       const commissionCedante = prime * Number(placement.tauxCommissionCedante ?? 0) / 100;
@@ -134,13 +132,17 @@ export default function NonProportionalLinesManager({
     });
     return { prime100, epi, pmd, byReassureur };
   }, [calculations, rows]);
+  const missingPmd = rows.some((line) => !Number.isFinite(Number(line.pmd)) || Number(line.pmd) <= 0);
 
   const save = useMutation({
-    mutationFn: () => apiAdapter.replaceNonProportionalLines(affaireId, rows.map((row, index) => ({
-      ...row,
-      ordre: index + 1,
-      placements: row.placements?.filter((placement) => placement.partPct > 0),
-    }))),
+    mutationFn: () => {
+      if (missingPmd) throw new Error('Un PMD positif est obligatoire pour chaque couche XOL.');
+      return apiAdapter.replaceNonProportionalLines(affaireId, rows.map((row, index) => ({
+        ...row,
+        ordre: index + 1,
+        placements: row.placements?.filter((placement) => placement.partPct > 0),
+      })));
+    },
     onSuccess: () => {
       setDirty(false);
       setError('');
@@ -186,7 +188,7 @@ export default function NonProportionalLinesManager({
         <div>
           <h4 className="text-[14px] font-semibold">Tableau des couches non proportionnelles</h4>
           <p className="mt-1 text-[11px] text-muted-foreground">
-            Une ligne par couche et un groupe de calculs par réassureur. Prime de base = PMD si renseigné, sinon EPI × taux de prime.
+            Une ligne par couche et un groupe de calculs par réassureur. Un PMD positif est obligatoire pour chaque couche.
           </p>
         </div>
         <div className="flex gap-2">
@@ -202,7 +204,7 @@ export default function NonProportionalLinesManager({
             <Plus size={14} /> Ajouter une couche
           </button>
           {dirty && (
-            <button type="button" onClick={() => save.mutate()} disabled={save.isPending}
+            <button type="button" onClick={() => save.mutate()} disabled={save.isPending || missingPmd}
               className="inline-flex items-center gap-1 rounded bg-primary px-3 py-2 text-[12px] text-primary-foreground disabled:opacity-50">
               <Save size={13} /> {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
             </button>
@@ -211,6 +213,11 @@ export default function NonProportionalLinesManager({
       </header>
 
       {error && <p role="alert" className="flex items-center gap-1 text-[12px] text-destructive"><AlertCircle size={13} />{error}</p>}
+      {missingPmd && (
+        <p role="alert" className="flex items-center gap-1 text-[12px] text-destructive">
+          <AlertCircle size={13} /> Chaque couche XOL doit avoir un PMD strictement positif avant l’enregistrement.
+        </p>
+      )}
 
       {reassureurs.length === 0 && (
         <p className="rounded border border-amber-300 bg-amber-50 p-3 text-[12px] text-amber-900">
@@ -264,7 +271,8 @@ export default function NonProportionalLinesManager({
                   ] as const).map(([field, label]) => (
                     <td key={field} className="px-1 py-2">
                       <label className="sr-only">{label}, couche {lineIndex + 1}</label>
-                      <input type="number" min="0" max={field === 'tauxPrime' ? 100 : undefined}
+                      <input type="number" min={field === 'pmd' ? '0.001' : '0'} max={field === 'tauxPrime' ? 100 : undefined}
+                        required={field === 'pmd'} aria-invalid={field === 'pmd' && Number(line.pmd) <= 0}
                         step="0.001" value={line[field] ?? 0}
                         onChange={(event) => updateLine(lineIndex, { [field]: Number(event.target.value) || 0 })}
                         className="w-24 rounded border border-border bg-background px-2 py-1.5 text-right" />

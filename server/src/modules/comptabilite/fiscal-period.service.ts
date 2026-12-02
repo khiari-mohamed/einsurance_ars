@@ -10,7 +10,7 @@ export class FiscalPeriodService {
     return this.prisma.fiscalPeriod.findMany({ orderBy: [{ annee: 'desc' }, { mois: 'asc' }] });
   }
 
-  async getOrCreateCurrent(): Promise<{ id: string }> {
+  async getOrCreateCurrent(): Promise<{ id: string; isClosed: boolean }> {
     const now = new Date();
     const annee = now.getFullYear();
     const mois = now.getMonth() + 1;

@@ -35,10 +35,11 @@
 </style>
 </head>
 <body>
-{{#if bordereau.supersedesId}}<div class="replacement">Annule et remplace — version {{bordereau.versionNumber}}</div>{{/if}}
+{{#if bordereau.annuleEtRemplaceNumero}}<div class="replacement">Annule et remplace {{bordereau.annuleEtRemplaceNumero}} — version {{bordereau.versionNumber}}</div>{{else}}{{#if bordereau.supersedesId}}<div class="replacement">Annule et remplace — version {{bordereau.versionNumber}}</div>{{/if}}{{/if}}
+{{#if bordereau.isAnnule}}<div class="replacement">ANNULÉ{{#if bordereau.replacedByNumero}} — remplacé par {{bordereau.replacedByNumero}}{{/if}}</div>{{/if}}
 <div class="header">
   <div><div class="brand">ARS</div><div class="subtitle">Réassurance Tunisie</div></div>
-  <div><div class="title">BORDEREAU DE SINISTRES RÉGLÉS</div><div class="ref">N° {{bordereau.numero}} — Émis le {{generatedAt}}</div></div>
+  <div><div class="title">BORDEREAU DE SINISTRES RÉGLÉS</div><div class="ref">N° {{bordereau.numero}} — Émis le {{generatedAt}}{{#if bordereau.formRef}} — {{bordereau.formRef}}{{/if}}</div></div>
   <div style="text-align:right"><div>{{default company.raisonSociale 'ARS Réassurance'}}</div><div class="subtitle">MF: {{default company.matriculeFiscal '—'}}</div></div>
 </div>
 <div class="parties">
@@ -56,7 +57,8 @@
 </div>
 <table>
   <thead><tr>
-    <th>Sinistre</th><th>Assuré</th><th>Couverture</th><th>Date des faits</th><th>Date du règlement</th><th>Part réassureur</th>
+    <th>Sinistre</th><th>Assuré</th><th>Couverture</th><th>Date des faits</th><th>Date du règlement</th>
+    <th>Sinistre réglé 100%</th><th>Part %</th><th>Part réassureur</th>
   </tr></thead>
   <tbody>
     {{#each bordereau.lines}}
@@ -66,15 +68,17 @@
       <td>{{default couverture '—'}}</td>
       <td>{{formatDate dateSinistre}}</td>
       <td>{{formatDate periodeDebut}}</td>
-      <td>{{formatNumber montantPart}}</td>
+      <td class="num">{{default montantPaye100Fmt (formatNumber montantPaye100)}}</td>
+      <td class="num">{{default partPctFmt (formatNumber partPct)}}</td>
+      <td class="num">{{default montantPartFmt (formatNumber montantPart)}}</td>
     </tr>
     {{else}}
-    <tr><td colspan="6" style="text-align:center">Aucun règlement sur cette période</td></tr>
+    <tr><td colspan="8" style="text-align:center">Aucun règlement sur cette période</td></tr>
     {{/each}}
   </tbody>
-  <tfoot><tr><td colspan="5">TOTAL À VERSER</td><td>{{formatNumber bordereau.montantTotal}} {{bordereau.currency}}</td></tr></tfoot>
+  <tfoot><tr><td colspan="7">TOTAL À VERSER</td><td>{{default bordereau.montantTotalFmt (formatNumber bordereau.montantTotal)}} {{bordereau.currency}}</td></tr></tfoot>
 </table>
-<div class="sum"><div><strong>Montant total</strong><strong>{{formatNumber bordereau.montantTotal}} {{bordereau.currency}}</strong></div></div>
+<div class="sum"><div><strong>Montant total</strong><strong>{{default bordereau.montantTotalFmt (formatNumber bordereau.montantTotal)}} {{bordereau.currency}}</strong></div></div>
 <div class="words"><div class="label">Montant en lettres</div><div>{{default bordereau.montantEnLettres '—'}}</div></div>
 <div class="place-date">Tunis, le {{generatedAt}}</div>
 <div class="signatures"><div class="signature">Signature et cachet — ARS</div><div class="signature">Signature et cachet — Réassureur</div></div>

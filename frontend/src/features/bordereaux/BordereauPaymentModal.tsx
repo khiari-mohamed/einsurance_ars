@@ -2,114 +2,168 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X, DollarSign } from 'lucide-react';
 import { bordereauxApi } from '../../api/bordereaux.api';
-import type { Bordereau, PaymentMode } from '../../types/bordereau.types';
+import type { Bordereau, PaymentMode, PayDto } from '../../types/bordereau.types';
+import { formatAmount, formatMillimes, hasTooManyDecimals, toMillimes, toWireNumber } from '../../lib/bordereau-money';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
+import DecimalInput from '../../components/ui/DecimalInput';
+import BordereauErrorBanner from './BordereauErrorBanner';
+import { PAYMENT_MODES } from './bordereau-constants';
+import { todayLocal, toErrorMessages } from './bordereau-helpers';
 
 interface Props { isOpen: boolean; onClose: () => void; bordereau: Bordereau }
 
-const PAYMENT_MODES: { value: PaymentMode; label: string }[] = [
-  { value: 'VIREMENT', label: 'Virement Bancaire' },
-  { value: 'CHEQUE', label: 'Chèque' },
-  { value: 'TRAITE', label: 'Traite' },
-  { value: 'COMPENSATION', label: 'Compensation' },
-  { value: 'AUTRE', label: 'Autre' },
-];
+const fieldCls = 'w-full border border-border bg-background rounded-lg px-4 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2';
+const ZERO = BigInt(0);
 
 export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Props) {
   const queryClient = useQueryClient();
 
-  const [formData, setFormData] = useState({
-    montant: bordereau.solde,
-    modePaiement: 'VIREMENT' as PaymentMode,
-    datePaiement: new Date().toISOString().split('T')[0],
-    referenceBancaire: '',
-    notes: '',
-  });
+  // Exact outstanding amount (millimes) — the server refuses an over-payment, so the form does too.
+  const outstanding = (() => {
+    const total = toMillimes(bordereau.montantTotal) ?? ZERO;
+    const settled = toMillimes(bordereau.montantRegle) ?? ZERO;
+    const rest = total - settled;
+    return rest > ZERO ? rest : ZERO;
+  })();
+
+  const [montant, setMontant] = useState<number | undefined>(() => (outstanding > ZERO ? Number(formatMillimes(outstanding).replace(/[^\d,-]/g, '').replace(',', '.')) : undefined));
+  const [modePaiement, setModePaiement] = useState<PaymentMode>('VIREMENT');
+  const [datePaiement, setDatePaiement] = useState(todayLocal());
+  const [referenceBancaire, setReferenceBancaire] = useState('');
+  const [notes, setNotes] = useState('');
+  const [errors, setErrors] = useState<string[]>([]);
+
+  const mode = PAYMENT_MODES.find((m) => m.value === modePaiement)!;
+  const typed = toMillimes(montant);
+  const closesBordereau = typed !== undefined && typed === outstanding && outstanding > ZERO;
+  const isPartial = typed !== undefined && typed > ZERO && typed < outstanding;
 
   const paymentMutation = useMutation({
-    mutationFn: () => bordereauxApi.pay(bordereau.id, formData),
+    mutationFn: (payload: PayDto) => bordereauxApi.pay(bordereau.id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bordereau', bordereau.id] });
       queryClient.invalidateQueries({ queryKey: ['bordereaux'] });
+      queryClient.invalidateQueries({ queryKey: ['bordereaux-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['bordereaux-overdue'] });
+      queryClient.invalidateQueries({ queryKey: ['bordereaux-due-soon'] });
       onClose();
     },
+    onError: async (err) => setErrors(await toErrorMessages(err, "Le paiement n'a pas pu être enregistré.")),
   });
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (formData.montant <= 0) { alert('Le montant doit être supérieur à 0'); return; }
-    if (formData.montant > bordereau.solde) {
-      if (!confirm(`Le montant (${formData.montant}) dépasse le solde (${bordereau.solde}). Continuer ?`)) return;
-    }
-    paymentMutation.mutate();
+    const problems: string[] = [];
+    if (typed === undefined || typed <= ZERO) problems.push('Le montant doit être supérieur à 0.');
+    else if (hasTooManyDecimals(montant, 3)) problems.push('Le montant ne peut pas avoir plus de 3 décimales.');
+    else if (typed > outstanding) problems.push(`Le paiement dépasse le solde restant (${formatAmount(formatMillimes(outstanding).replace(/\s/g, '').replace(',', '.'), bordereau.currency)}).`);
+    if (!datePaiement) problems.push('La date de paiement est requise.');
+    else if (datePaiement > todayLocal()) problems.push('La date de paiement ne peut pas être dans le futur.');
+    const ref = referenceBancaire.trim();
+    if (mode.referenceRequired && !ref) problems.push(`La référence bancaire est requise pour un paiement par ${mode.label.toLowerCase()}.`);
+    if (ref.length > 100) problems.push('La référence est limitée à 100 caractères.');
+    if (notes.length > 1000) problems.push('Les notes sont limitées à 1000 caractères.');
+    if (problems.length > 0) { setErrors(problems); return; }
+
+    setErrors([]);
+    paymentMutation.mutate({
+      montant: toWireNumber(montant)!,
+      modePaiement,
+      datePaiement,
+      ...(ref && { referenceBancaire: ref }),
+      ...(notes.trim() && { notes: notes.trim() }),
+    });
   };
 
+  const pending = paymentMutation.isPending;
+  const outstandingText = formatAmount(bordereau.soldeExact ?? bordereau.solde, bordereau.currency);
+
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <Card className="max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Enregistrer un paiement">
+      <Card className="max-h-[90vh] w-full max-w-2xl overflow-y-auto">
         <div className="p-6">
-          <div className="flex items-center justify-between mb-6">
+          <div className="mb-6 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-success/15 rounded-lg"><DollarSign className="text-success" size={24} /></div>
-              <div><h2 className="text-2xl font-bold text-foreground">Enregistrer un Paiement</h2><p className="text-muted-foreground">Bordereau {bordereau.numero}</p></div>
+              <div className="rounded-lg bg-success/15 p-2"><DollarSign className="text-success" size={24} /></div>
+              <div>
+                <h2 className="text-2xl font-bold text-foreground">Enregistrer un paiement</h2>
+                <p className="text-muted-foreground">Bordereau {bordereau.numero}</p>
+              </div>
             </div>
-            <Button variant="ghost" size="sm" onClick={onClose}><X size={20} /></Button>
+            <Button variant="ghost" size="sm" onClick={onClose} aria-label="Fermer"><X size={20} /></Button>
           </div>
 
-          <div className="bg-primary/10 border border-primary/30 rounded-lg p-4 mb-6">
+          <div className="mb-6 rounded-lg border border-primary/30 bg-primary/10 p-4">
             <div className="grid grid-cols-2 gap-4 text-sm">
-              <div><span className="text-muted-foreground">Solde actuel:</span><p className="text-xl font-bold text-primary">{Number(bordereau.solde).toLocaleString()} {bordereau.currency}</p></div>
-              {bordereau.montantRegle > 0 && (
-                <div><span className="text-muted-foreground">Déjà réglé:</span><p className="text-lg font-semibold text-success">{Number(bordereau.montantRegle).toLocaleString()} {bordereau.currency}</p></div>
+              <div>
+                <span className="text-muted-foreground">Solde actuel</span>
+                <p className="text-xl font-bold text-primary tabular-nums">{outstandingText}</p>
+              </div>
+              {(toMillimes(bordereau.montantRegle) ?? ZERO) > ZERO && (
+                <div>
+                  <span className="text-muted-foreground">Déjà réglé</span>
+                  <p className="text-lg font-semibold text-success tabular-nums">{formatAmount(bordereau.montantRegle, bordereau.currency)}</p>
+                </div>
               )}
             </div>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
-              <label className="block text-sm font-medium mb-2">Montant du Paiement <span className="text-red-500">*</span></label>
+              <label className="mb-2 block text-sm font-medium">Montant du paiement <span className="text-destructive">*</span></label>
               <div className="relative">
-                <input type="number" step="0.001" value={formData.montant} onChange={(e) => setFormData({ ...formData, montant: parseFloat(e.target.value) || 0 })} className="w-full border border-border bg-background rounded-lg px-4 py-2 pr-16 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" required min="0.001" />
+                <DecimalInput value={montant} onChange={setMontant} disabled={pending} required className={`${fieldCls} pr-16 text-right tabular-nums`} />
                 <span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground">{bordereau.currency}</span>
               </div>
-              {formData.montant < bordereau.solde && <p className="text-sm text-orange-600 mt-1">Paiement partiel. Solde restant: {(Number(bordereau.solde) - formData.montant).toLocaleString()} {bordereau.currency}</p>}
-              {formData.montant >= bordereau.solde && <p className="text-sm text-green-600 mt-1">✓ Ce paiement clôturera le bordereau (statut → Acquitté)</p>}
+              {isPartial && typed !== undefined && (
+                <p className="mt-1 text-sm text-warning">Paiement partiel — solde restant : {formatAmount(formatMillimes(outstanding - typed).replace(/\s/g, '').replace(',', '.'), bordereau.currency)}</p>
+              )}
+              {closesBordereau && <p className="mt-1 text-sm text-success">✓ Ce paiement soldera le bordereau (statut → Acquitté)</p>}
+              {typed !== undefined && typed > outstanding && <p className="mt-1 text-sm text-destructive">Le montant dépasse le solde restant.</p>}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className="mb-2 block text-sm font-medium">Mode de paiement <span className="text-destructive">*</span></label>
+                <select value={modePaiement} disabled={pending} onChange={(e) => setModePaiement(e.target.value as PaymentMode)} className={fieldCls} required>
+                  {PAYMENT_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-2 block text-sm font-medium">Date de paiement <span className="text-destructive">*</span></label>
+                <input type="date" value={datePaiement} disabled={pending} onChange={(e) => setDatePaiement(e.target.value)} className={fieldCls} required max={todayLocal()} />
+              </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">Mode de Paiement <span className="text-red-500">*</span></label>
-              <select value={formData.modePaiement} onChange={(e) => setFormData({ ...formData, modePaiement: e.target.value as PaymentMode })} className="w-full border border-border bg-background rounded-lg px-4 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" required>
-                {PAYMENT_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-              </select>
+              <label className="mb-2 block text-sm font-medium">
+                Référence bancaire {mode.referenceRequired && <span className="text-destructive">*</span>}
+              </label>
+              <input
+                type="text" value={referenceBancaire} maxLength={100} disabled={pending} required={mode.referenceRequired}
+                onChange={(e) => setReferenceBancaire(e.target.value)} className={fieldCls} placeholder="N° de virement, de chèque, de traite…"
+              />
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">Date de Paiement <span className="text-red-500">*</span></label>
-              <input type="date" value={formData.datePaiement} onChange={(e) => setFormData({ ...formData, datePaiement: e.target.value })} className="w-full border border-border bg-background rounded-lg px-4 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" required max={new Date().toISOString().split('T')[0]} />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-2">Référence Bancaire</label>
-              <input type="text" value={formData.referenceBancaire} onChange={(e) => setFormData({ ...formData, referenceBancaire: e.target.value })} className="w-full border border-border bg-background rounded-lg px-4 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" placeholder="N° de transaction, chèque, etc." />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-2">Notes</label>
-              <textarea value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="w-full border border-border bg-background rounded-lg px-4 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" rows={3} />
+              <label className="mb-2 block text-sm font-medium">Notes</label>
+              <textarea value={notes} maxLength={1000} disabled={pending} onChange={(e) => setNotes(e.target.value)} className={fieldCls} rows={3} />
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Pour joindre un justificatif (relevé bancaire, avis SWIFT), utilisez l'onglet Documents après validation du paiement.
+              Pour joindre un justificatif (relevé bancaire, avis SWIFT), utilisez l'onglet Documents après l'enregistrement du paiement.
             </p>
 
-            <div className="flex gap-3 pt-4 border-t">
-              <Button type="submit" className="flex-1" disabled={paymentMutation.isPending}>
-                {paymentMutation.isPending ? 'Enregistrement...' : 'Enregistrer le Paiement'}
+            <BordereauErrorBanner errors={errors} onDismiss={() => setErrors([])} />
+
+            <div className="flex gap-3 border-t pt-4">
+              <Button type="submit" className="flex-1" disabled={pending || outstanding === ZERO}>
+                {pending ? 'Enregistrement…' : 'Enregistrer le paiement'}
               </Button>
-              <Button type="button" variant="outline" onClick={onClose} disabled={paymentMutation.isPending}>Annuler</Button>
+              <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Annuler</Button>
             </div>
           </form>
         </div>

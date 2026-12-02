@@ -352,6 +352,7 @@ model Currency {
   id            String         @id @default(uuid())
   code          String         @unique // TND, USD, EUR, GBP, JPY...
   label         String
+  uniteCotation Int            @default(1) // BCT quote unit; stored exchange rates are normalized to one unit
   isActive      Boolean        @default(true)
   exchangeRates ExchangeRate[]
   createdAt     DateTime       @default(now())
@@ -362,7 +363,7 @@ model ExchangeRate {
   currencyId   String
   currency     Currency @relation(fields: [currencyId], references: [id])
   currencyCode String // denormalized for fast lookup
-  taux         Decimal  @db.Decimal(15, 6) // BCT rate of the day — looked up per date
+  taux         Decimal  @db.Decimal(15, 6) // TND per one unit of the foreign currency
   dateEffet    DateTime // validity date — daily or monthly
   source       String   @default("BCT")
   isMonthly    Boolean  @default(false)
@@ -803,10 +804,8 @@ model GuaranteeLine {
   ordre              Int                @default(0)
 }
 
-// XOL / non-proportional treaty layers. The current premium rule is the
-// CDC-derived implementation: annual premium = EPI × tauxPrime / 100.
-// PMD and portée are stored layer attributes; business treatment of them
-// requires a confirmed worked example before changing the calculation.
+// XOL / non-proportional treaty layers. Client confirmation requires a
+// positive PMD for every layer; the year-end adjustment rule remains open.
 model NonProportionalLine {
   id                    String                     @id @default(uuid())
   traiteId              String?
@@ -1712,6 +1711,8 @@ model BordereauLine {
   couverture     String?
   periodeDebut   DateTime?
   periodeFin     DateTime?
+  priorite       Decimal? @db.Decimal(20, 3)
+  portee         Decimal? @db.Decimal(20, 3)
 
   // Financial columns (as per the CDC reference table)
   capitaux100        Decimal? @db.Decimal(20, 3)
@@ -1735,6 +1736,8 @@ model BordereauLine {
   recLiberes   Decimal? @db.Decimal(20, 3)
   sapLiberes   Decimal? @db.Decimal(20, 3)
   interets     Decimal? @db.Decimal(20, 3)
+  installments Json?
+  isGlobal     Boolean @default(false)
 
   currency String @default("TND")
   ordre    Int    @default(0)

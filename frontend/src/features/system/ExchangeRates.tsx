@@ -6,32 +6,52 @@ import { Input } from '@/components/ui/input';
 import { exchangeRateApi } from '@/api/slips';
 import { toast } from 'sonner';
 
+interface ExchangeRate {
+  currencyCode: string;
+  taux: number;
+  dateEffet: string;
+  source: string;
+  uniteCotation: number;
+}
+
+const formatRate = (rate: number) =>
+  new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 6, maximumFractionDigits: 6 }).format(rate);
+
+const sourceLabel = (source: string) =>
+  source === 'BCT_INTERBANK_AVERAGE' ? 'Cours moyen interbancaire BCT' : source;
+
 export default function ExchangeRates() {
   const queryClient = useQueryClient();
   const [convertData, setConvertData] = useState({ montant: 0, from: 'EUR', to: 'TND' });
+  const [showConversion, setShowConversion] = useState(false);
 
-  const { data: rates } = useQuery({
+  const { data: rates, isLoading, error } = useQuery<ExchangeRate[]>({
     queryKey: ['exchange-rates'],
-    queryFn: () => Promise.all([
-      exchangeRateApi.getLatest('EUR'),
-      exchangeRateApi.getLatest('USD'),
-      exchangeRateApi.getLatest('GBP'),
-    ]),
+    queryFn: async () => {
+      const responses = await Promise.all(
+        ['EUR', 'USD', 'GBP'].map((code) => exchangeRateApi.getLatest(code)),
+      );
+      return responses.map((response) => response.data as ExchangeRate);
+    },
   });
 
   const fetchBCT = useMutation({
     mutationFn: exchangeRateApi.fetchFromBCT,
     onSuccess: () => {
-      toast.success('Taux BCT mis à jour');
+      toast.success('Cours moyens BCT mis à jour');
       queryClient.invalidateQueries({ queryKey: ['exchange-rates'] });
     },
+    onError: () => toast.error('Impossible de synchroniser les cours BCT'),
   });
 
-  const { data: conversion, refetch: convertAmount } = useQuery({
-    queryKey: ['convert', convertData],
-    queryFn: () => exchangeRateApi.convert(convertData.montant, convertData.from, convertData.to),
-    enabled: false,
-  });
+  const getRateToTnd = (code: string): number | undefined =>
+    code === 'TND' ? 1 : rates?.find((rate) => rate.currencyCode === code)?.taux;
+  const fromRate = getRateToTnd(convertData.from);
+  const toRate = getRateToTnd(convertData.to);
+  const conversionRate = fromRate !== undefined && toRate ? fromRate / toRate : undefined;
+  const convertedAmount = conversionRate === undefined
+    ? undefined
+    : Math.round(convertData.montant * conversionRate * 1000) / 1000;
 
   return (
     <div className="space-y-6">
@@ -45,22 +65,32 @@ export default function ExchangeRates() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-3 gap-4">
-            {rates?.map((rate: any) => (
-              <Card key={rate.devise}>
-                <CardContent className="pt-6">
-                  <div className="text-center">
-                    <h3 className="text-2xl font-bold">{rate.devise}</h3>
-                    <div className="mt-2 space-y-1">
-                      <p className="text-sm">Achat: <span className="font-semibold">{rate.tauxAchat}</span></p>
-                      <p className="text-sm">Vente: <span className="font-semibold">{rate.tauxVente}</span></p>
-                      <p className="text-xs text-gray-500">{new Date(rate.date).toLocaleDateString()}</p>
+          {isLoading ? (
+            <p className="text-sm text-muted-foreground">Chargement des cours...</p>
+          ) : error ? (
+            <p role="alert" className="text-sm text-destructive">Impossible de charger les cours de change.</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {rates?.map((rate) => (
+                <Card key={rate.currencyCode}>
+                  <CardContent className="pt-6">
+                    <div className="text-center">
+                      <h3 className="text-2xl font-bold">{rate.currencyCode}/TND</h3>
+                      <p className="mt-2 text-sm">
+                        Cours moyen: <span className="font-semibold">{formatRate(rate.taux)} TND / 1 {rate.currencyCode}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {sourceLabel(rate.source)} · cotation BCT pour {rate.uniteCotation} unité(s)
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Effet au {new Date(rate.dateEffet).toLocaleDateString('fr-FR')}
+                      </p>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -69,16 +99,23 @@ export default function ExchangeRates() {
           <CardTitle>Convertisseur</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
             <Input
               type="number"
+              min="0"
               placeholder="Montant"
               value={convertData.montant}
-              onChange={(e) => setConvertData({ ...convertData, montant: parseFloat(e.target.value) })}
+              onChange={(event) => {
+                setShowConversion(false);
+                setConvertData({ ...convertData, montant: Number(event.target.value) });
+              }}
             />
             <select
               value={convertData.from}
-              onChange={(e) => setConvertData({ ...convertData, from: e.target.value })}
+              onChange={(event) => {
+                setShowConversion(false);
+                setConvertData({ ...convertData, from: event.target.value });
+              }}
               className="border rounded px-3 py-2"
             >
               <option value="EUR">EUR</option>
@@ -88,7 +125,10 @@ export default function ExchangeRates() {
             </select>
             <select
               value={convertData.to}
-              onChange={(e) => setConvertData({ ...convertData, to: e.target.value })}
+              onChange={(event) => {
+                setShowConversion(false);
+                setConvertData({ ...convertData, to: event.target.value });
+              }}
               className="border rounded px-3 py-2"
             >
               <option value="TND">TND</option>
@@ -96,14 +136,19 @@ export default function ExchangeRates() {
               <option value="USD">USD</option>
               <option value="GBP">GBP</option>
             </select>
-            <Button onClick={() => convertAmount()}>Convertir</Button>
+            <Button
+              onClick={() => setShowConversion(true)}
+              disabled={isLoading || conversionRate === undefined}
+            >
+              Convertir
+            </Button>
           </div>
-          {conversion && (
-            <div className="mt-4 p-4 bg-primary/10 border border-primary/30 rounded">
+          {showConversion && convertedAmount !== undefined && conversionRate !== undefined && (
+            <div className="mt-4 rounded border border-primary/30 bg-primary/10 p-4">
               <p className="text-lg font-semibold">
-                {convertData.montant} {convertData.from} = {(conversion as any).data?.montantConverti} {convertData.to}
+                {convertData.montant} {convertData.from} = {formatRate(convertedAmount)} {convertData.to}
               </p>
-              <p className="text-sm text-gray-600">Taux: {(conversion as any).data?.tauxUtilise}</p>
+              <p className="text-sm text-muted-foreground">Taux utilisé: {formatRate(conversionRate)}</p>
             </div>
           )}
         </CardContent>

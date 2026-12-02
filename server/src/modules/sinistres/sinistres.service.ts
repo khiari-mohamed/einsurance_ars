@@ -11,6 +11,7 @@ import { CreateCashCallDto } from './dto/cash-call.dto';
 import { AdjustSapDto } from './dto/adjust-sap.dto';
 import { CreateSinistrePaymentDto, UpdateSinistrePaymentDto } from './dto/sinistre-payment.dto';
 import {
+  calculatePaymentExerciseSummary,
   calculateIncrementalXolRecovery,
   calculateProportionalClaimShare,
 } from './sinistre-calculations';
@@ -66,16 +67,24 @@ export class SinistresService {
     return this.prisma.sinistrePayment.findMany({ where: { sinistreId }, orderBy: { datePaiement: 'asc' } });
   }
 
+  async getPaymentExerciseSummary(sinistreId: string, referenceYear: number) {
+    if (!Number.isInteger(referenceYear) || referenceYear < 1980 || referenceYear > 2100) {
+      throw new BadRequestException('L’exercice de référence doit être une année valide entre 1980 et 2100');
+    }
+    const sinistre = await this.findOne(sinistreId);
+    return {
+      referenceYear,
+      ...calculatePaymentExerciseSummary(sinistre.payments, referenceYear),
+    };
+  }
+
   private async recalculatePaymentTotals(tx: any, sinistreId: string) {
     const payments = await tx.sinistrePayment.findMany({
       where: { sinistreId },
       orderBy: [{ datePaiement: 'asc' }, { createdAt: 'asc' }],
     });
-    const currentYear = new Date().getFullYear();
-    const current = payments.filter((p: any) => p.exercice === currentYear)
-      .reduce((sum: number, p: any) => sum + Number(p.montant100), 0);
-    const prior = payments.filter((p: any) => p.exercice !== currentYear)
-      .reduce((sum: number, p: any) => sum + Number(p.montant100), 0);
+    const { reglementExerciceN: current, cumulReglementAnterieurs: prior } =
+      calculatePaymentExerciseSummary(payments, new Date().getFullYear());
     const sinistre = await tx.sinistre.findUnique({
       where: { id: sinistreId },
       include: {

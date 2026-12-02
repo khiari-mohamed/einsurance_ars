@@ -1,13 +1,13 @@
 import { PdfGeneratorService } from '../reporting/pdf-generator.service';
-import { formatCapitaux, PLACEMENT_DETAILS_FALLBACK } from './bordereau-output.utils';
+import { buildBordereauViewModel, formatCapitaux, PLACEMENT_DETAILS_FALLBACK } from './bordereau-output.utils';
 
 describe('bordereau output', () => {
   it('uses the placement-details fallback only when no insured capital is available', () => {
     expect(formatCapitaux([])).toBe(PLACEMENT_DETAILS_FALLBACK);
-    expect(formatCapitaux([{ capitaux100: 1000.125 }, { capitaux100: 25.875 }])).toBe('1026.000');
+    expect(formatCapitaux([{ capitaux100: 1000.125 }, { capitaux100: 25.875 }])).toBe('1\u00a0026,000');
   });
 
-  it('renders the required payment bordereau fields and signed-document footer', () => {
+  it('renders payment period, paid loss, share and the signed-document footer', () => {
     const pdf = new PdfGeneratorService();
     const html = pdf.render('bordereau-claim-payment', {
       company: { raisonSociale: 'ARS Réassurance', matriculeFiscal: 'MF-1' },
@@ -31,21 +31,20 @@ describe('bordereau output', () => {
           couverture: 'TDS',
           dateSinistre: '2022-05-01',
           periodeDebut: '2024-03-15',
+          montantPaye100: 1695.294,
+          montantPaye100Fmt: '1 695,294',
+          partPct: 8,
+          partPctFmt: '8%',
           montantPart: 135.624,
+          montantPartFmt: '135,624',
         }],
       },
     });
 
     for (const requiredField of [
-      'LANDOR',
-      'TND',
-      'Lloyd Assurances',
-      'NCA RE',
-      '20225400149',
-      'AS PLACEMENT DETAILS',
-      'Signature et cachet',
-      'Tunis, le',
-      'Montant en lettres',
+      'LANDOR', 'TND', 'Lloyd Assurances', 'NCA RE', '20225400149',
+      'AS PLACEMENT DETAILS', '1 695,294', '8%', '135,624',
+      'Signature et cachet', 'Tunis, le', 'Montant en lettres',
     ]) {
       expect(html).toContain(requiredField);
     }
@@ -54,58 +53,148 @@ describe('bordereau output', () => {
 
   it('renders the cession summary with parties, order, coverage, deductions and net', () => {
     const pdf = new PdfGeneratorService();
+    const bordereau = buildBordereauViewModel({
+      numero: 'BCR-2024-1',
+      type: 'CESSION_REASSUREUR',
+      statut: 'BROUILLON',
+      currency: 'TND',
+      datePeriodeDebut: '2024-01-01',
+      datePeriodeFin: '2024-12-31',
+      assureDisplay: 'LANDOR',
+      cedante: { raisonSociale: 'Lloyd Assurances' },
+      reassureur: { raisonSociale: 'Aveni Re' },
+      lines: [{
+        libelle: 'LANDOR — TDS',
+        assure: 'LANDOR',
+        couverture: 'TDS',
+        capitaux100: 150000,
+        prime100: 183145.92,
+        partPct: 10,
+        primeBrute: 18314.592,
+        commissionCedante: 5494.378,
+        commissionCourtage: 1373.594,
+        primeNette: 11446.62,
+      }],
+      montantEnLettres: 'ONZE MILLE QUATRE CENT QUARANTE-SIX DINARS',
+    }, { scale: 3, now: new Date('2024-09-24T12:00:00Z') });
     const html = pdf.render('bordereau-cession', {
       company: { raisonSociale: 'ARS Réassurance', matriculeFiscal: 'MF-1', adresse: 'Tunis' },
       title: 'Bordereau de Cession — Réassureur',
       generatedAt: '24/09/2024',
-      bordereau: {
-        numero: 'BCR-2024-1',
-        type: 'CESSION_REASSUREUR',
-        statut: 'BROUILLON',
-        currency: 'TND',
-        datePeriodeDebut: '2024-01-01',
-        datePeriodeFin: '2024-12-31',
-        dateLimitePaiement: '2025-01-30',
-        capitauxDisplay: '150000.000',
-        assureDisplay: 'LANDOR',
-        orderDisplay: '10%',
-        couvertureDisplay: 'TDS',
-        commissionTotal: 6867.971,
-        primeNetteTotal: 11446.621,
-        montantTotal: 11446.621,
-        montantRegle: 0,
-        solde: 11446.621,
-        lines: [{
-          libelle: 'LANDOR — TDS',
-          prime100: 183145.92,
-          tauxCession: 10,
-          primeBrute: 18314.592,
-          commissionCedante: 5494.378,
-          commissionCourtage: 1373.594,
-          primeNette: 11446.62,
-        }],
-        cedante: { raisonSociale: 'Lloyd Assurances', code: 'LLOYD' },
-        reassureur: { raisonSociale: 'Aveni Re', compteComptable: '401' },
-        reassureurCode: 'AVENI',
-        affaire: { numero: 'AF-1', type: 'FACULTATIVE' },
-      },
+      bordereau,
     });
 
     for (const requiredField of [
-      'LANDOR',
-      'TND',
-      'Lloyd Assurances',
-      'Aveni Re',
-      '10%',
-      'TDS',
-      'Capitaux assurés',
-      'Commission totale (Cédante + Courtage)',
-      'Net à verser',
-      'Tunis, le',
-      'Signature et cachet',
+      'LANDOR', 'TND', 'Lloyd Assurances', 'Aveni Re', '10%', 'TDS',
+      '01/01/2024 — 31/12/2024',
+      'CAPITAUX ASSURES 100%', '183\u00a0145,920', '18\u00a0314,592', '6\u00a0867,972',
+      '11\u00a0446,620', 'Date : Tunis 24/09/2024', 'Signature et cachet — Réassureur',
     ]) {
       expect(html).toContain(requiredField);
     }
     expect(html).not.toContain('undefined');
+  });
+
+  it('renders XOL layer details and all scheduled installments', () => {
+    const pdf = new PdfGeneratorService();
+    const bordereau = buildBordereauViewModel({
+      numero: 'BFD-2024-1',
+      type: 'FACTURE_DEPOT_PRIME',
+      statut: 'BROUILLON',
+      currency: 'TND',
+      datePeriodeDebut: '2014-01-01',
+      datePeriodeFin: '2014-12-31',
+      montantTotal: 2184,
+      montantRegle: 0,
+      montantEnLettres: 'DEUX MILLE CENT QUATRE-VINGT-QUATRE DINARS',
+      lines: [{
+        libelle: 'STAR — Marine Cargo XOL',
+        priorite: 50000,
+        portee: 100000,
+        prime100: 112000,
+        partPct: 3,
+        primeBrute: 3360,
+        commissionCedante: 1008,
+        commissionCourtage: 168,
+        primeNette: 2184,
+        periodeDebut: '2014-01-01',
+        periodeFin: '2014-12-31',
+        installments: [
+          { numeroTranche: 1, dateEcheance: '2014-04-01', primeBrute: 1680, commissionCedante: 504, commissionCourtage: 84, primeNette: 1092 },
+          { numeroTranche: 2, dateEcheance: '2014-10-01', primeBrute: 1680, commissionCedante: 504, commissionCourtage: 84, primeNette: 1092 },
+        ],
+      }],
+    }, { scale: 3, now: new Date('2024-09-24T12:00:00Z') });
+    const html = pdf.render('bordereau-traite', {
+      company: { raisonSociale: 'ARS Réassurance' },
+      title: 'Reinsurance Premium Invoice',
+      generatedAt: '24/09/2024',
+      bordereau,
+    });
+
+    for (const requiredField of [
+      'Reinsurance Premium Invoice', 'Priority', 'Portée',
+      'STAR — Marine Cargo XOL', '50\u00a0000,000', '100\u00a0000,000',
+      'Premium payment schedule', '01/04/2014', '01/10/2014', 'NET R/I Premium',
+    ]) {
+      expect(html).toContain(requiredField);
+    }
+    expect(html).not.toContain('TREATY STATEMENT OF ACCOUNTS');
+  });
+
+  it('renders a persisted global XOL row without counting it twice in printed totals', () => {
+    const bordereau = buildBordereauViewModel({
+      type: 'FACTURE_DEPOT_PRIME',
+      statut: 'BROUILLON',
+      currency: 'TND',
+      montantTotal: 85,
+      lines: [
+        { libelle: 'XOL layer 1', prime100: 100, primeBrute: 100, commissionCedante: 10, commissionCourtage: 5, primeNette: 85 },
+        { libelle: 'TOTAL GLOBAL', isGlobal: true, prime100: 100, primeBrute: 100, commissionCedante: 10, commissionCourtage: 5, primeNette: 85 },
+      ],
+    }, { scale: 3 });
+    const html = new PdfGeneratorService().render('bordereau-traite', {
+      company: { raisonSociale: 'ARS' },
+      title: 'Reinsurance Premium Invoice',
+      generatedAt: '01/12/2026',
+      bordereau,
+    });
+
+    expect(html).toContain('TOTAL GLOBAL');
+    expect(bordereau.primeDueFmt).toBe('100,000');
+    expect(bordereau.primeNetteDisplayFmt).toBe('85,000');
+    expect(bordereau.totals.commissionCedante).toBe('10,000');
+  });
+
+  it('does not use capital fallback text for missing insured or coverage', () => {
+    const bordereau = buildBordereauViewModel({
+      type: 'CESSION_REASSUREUR',
+      statut: 'BROUILLON',
+      lines: [{ libelle: 'Line' }],
+    }, { scale: 3 });
+    expect(bordereau.assureDisplay).toBe('—');
+    expect(bordereau.couvertureDisplay).toBe('—');
+    expect(bordereau.capitauxDisplay).toBe(PLACEMENT_DETAILS_FALLBACK);
+  });
+
+  it('renders cedante-specific party and capital fields from the cession view model', () => {
+    const bordereau = buildBordereauViewModel({
+      type: 'CESSION_CEDANTE',
+      statut: 'BROUILLON',
+      currency: 'TND',
+      montantEnLettres: 'CENT DINARS',
+      lines: [{ libelle: 'TDS', capitaux100: 100000, prime100: 500, primeBrute: 200, commissionCedante: 60, primeNette: 140 }],
+    }, { scale: 3 });
+    const html = new PdfGeneratorService().render('bordereau-cession', {
+      company: { raisonSociale: 'ARS' },
+      title: 'Bordereau de Cession — Cédante',
+      generatedAt: '24/09/2024',
+      bordereau,
+    });
+
+    expect(bordereau.isCedante).toBe(true);
+    expect(bordereau.lines[0].capitauxLineDisplay).toContain('100');
+    expect(html).not.toContain('<span class="k">REASSUREUR</span>');
+    expect(html).toContain('Signature et cachet — Cédante');
   });
 });

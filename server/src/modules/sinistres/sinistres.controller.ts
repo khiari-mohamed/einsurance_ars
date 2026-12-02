@@ -105,6 +105,13 @@ export class SinistresController {
   @RequirePermissions(Permission.SINISTRES_READ)
   listPayments(@Param('id') id: string) { return this.service.listPayments(id); }
 
+  @Get(':id/payment-summary')
+  @RequirePermissions(Permission.SINISTRES_READ)
+  @ApiQuery({ name: 'referenceYear', required: true, type: Number })
+  getPaymentExerciseSummary(@Param('id') id: string, @Query('referenceYear') referenceYear: string) {
+    return this.service.getPaymentExerciseSummary(id, Number(referenceYear));
+  }
+
   @Post(':id/payments')
   @RequirePermissions(Permission.SINISTRES_UPDATE)
   addPayment(@Param('id') id: string, @Body() dto: CreateSinistrePaymentDto, @CurrentUser() user: any) {

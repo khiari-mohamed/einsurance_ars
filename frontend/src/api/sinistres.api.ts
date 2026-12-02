@@ -29,6 +29,10 @@ export const sinistresApi = {
   getEligibleAffaires: (dateSurvenance?: string, search?: string) =>
     api.get<SinistreAffaireRef[]>('/sinistres/eligible-affaires', { params: { dateSurvenance, search } }),
   getOne: (id: string) => api.get<Sinistre>(`/sinistres/${id}`),
+  getPaymentExerciseSummary: (id: string, referenceYear: number) =>
+    api.get<{ referenceYear: number; reglementExerciceN: number; cumulReglementAnterieurs: number }>(
+      `/sinistres/${id}/payment-summary`, { params: { referenceYear } },
+    ),
   create: (data: CreateSinistreDto) => api.post<Sinistre>('/sinistres', data),
   update: (id: string, data: UpdateSinistreDto) => api.put<Sinistre>(`/sinistres/${id}`, data),
   adjustSap: (id: string, data: AdjustSapDto) => api.patch<Sinistre>(`/sinistres/${id}/adjust-sap`, data),

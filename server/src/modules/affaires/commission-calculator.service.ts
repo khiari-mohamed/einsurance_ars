@@ -110,7 +110,10 @@ export class CommissionCalculatorService {
   }
 
   nonProportionalPremiumBase(input: Pick<NonProportionalLineInput, 'pmd' | 'epi' | 'tauxPrime'>): number {
-    return input.pmd > 0 ? input.pmd : input.epi * (input.tauxPrime / 100);
+    if (input.pmd <= 0) {
+      throw new BadRequestException('Un PMD positif est obligatoire pour chaque couche XOL');
+    }
+    return input.pmd;
   }
 
   calculateNonProportionalPlacement(

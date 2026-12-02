@@ -32,6 +32,7 @@ export default function SinistreDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const [referenceYear, setReferenceYear] = useState(new Date().getFullYear());
   const [activeTab, setActiveTab] = useState<'fiche' | 'payments' | 'participations' | 'sap' | 'cashcall' | 'communication' | 'documents' | 'timeline'>('fiche');
   const [rejectNote, setRejectNote] = useState('');
   const [showRejectForm, setShowRejectForm] = useState(false);
@@ -41,8 +42,17 @@ export default function SinistreDetail() {
     queryFn: () => sinistresApi.getOne(id!),
     enabled: !!id,
   });
+  const validReferenceYear = Number.isInteger(referenceYear) && referenceYear >= 1980 && referenceYear <= 2100;
+  const paymentSummaryQuery = useQuery({
+    queryKey: ['sinistre-payment-summary', id, referenceYear],
+    queryFn: async () => (await sinistresApi.getPaymentExerciseSummary(id!, referenceYear)).data,
+    enabled: !!id && validReferenceYear,
+  });
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['sinistre', id] });
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ['sinistre', id] });
+    queryClient.invalidateQueries({ queryKey: ['sinistre-payment-summary', id] });
+  };
 
   const submitMutation = useMutation({ mutationFn: () => sinistresApi.submitValidation(id!), onSuccess: invalidate });
   const approveMutation = useMutation({ mutationFn: () => sinistresApi.approve(id!), onSuccess: invalidate });
@@ -97,6 +107,30 @@ export default function SinistreDetail() {
         </span>
       </div>
 
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <label className="text-sm font-medium text-gray-700">
+          Exercice de référence N
+          <input
+            type="number"
+            min="1980"
+            max="2100"
+            step="1"
+            value={referenceYear}
+            onChange={(event) => setReferenceYear(Number(event.target.value))}
+            className="ml-2 w-28 rounded border border-border bg-background px-2 py-1.5"
+          />
+        </label>
+        <p className="text-xs text-muted-foreground">
+          Les règlements des autres exercices, y compris les exercices postérieurs à N, sont inclus dans le cumul antérieur.
+        </p>
+        {!validReferenceYear && (
+          <p role="alert" className="w-full text-sm text-destructive">Choisissez une année entre 1980 et 2100.</p>
+        )}
+        {paymentSummaryQuery.isError && (
+          <p role="alert" className="w-full text-sm text-destructive">Impossible de calculer les cumuls pour l’exercice sélectionné.</p>
+        )}
+      </div>
+
       {/* KPI strip */}
       <div className="grid grid-cols-4 gap-4 mb-6">
         <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
@@ -108,8 +142,10 @@ export default function SinistreDetail() {
           <div className="text-2xl font-bold text-blue-600">{formatCurrency(sinistre.partReassureurs ?? 0)}</div>
         </div>
         <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
-          <div className="text-sm text-gray-600">Règlement Exercice N</div>
-          <div className="text-2xl font-bold text-green-600">{formatCurrency(sinistre.reglementExerciceN ?? 0)}</div>
+          <div className="text-sm text-gray-600">Règlement Exercice N ({referenceYear})</div>
+          <div className="text-2xl font-bold text-green-600">
+            {!validReferenceYear ? '—' : paymentSummaryQuery.isLoading ? '…' : formatCurrency(paymentSummaryQuery.data?.reglementExerciceN ?? 0)}
+          </div>
         </div>
         <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
           <div className="text-sm text-gray-600">SAP Actuel</div>
@@ -176,10 +212,10 @@ export default function SinistreDetail() {
                       <div className="text-lg">{sinistre.lieu}</div>
                     </div>
                   )}
-                  {sinistre.cumulReglementAnterieurs != null && (
+                  {paymentSummaryQuery.data && (
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Cumul Règlements Antérieurs</label>
-                      <div className="text-lg">{formatCurrency(sinistre.cumulReglementAnterieurs)}</div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Cumul des autres exercices</label>
+                      <div className="text-lg">{formatCurrency(paymentSummaryQuery.data.cumulReglementAnterieurs)}</div>
                     </div>
                   )}
                   {sinistre.recoveryMethod && (

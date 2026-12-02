@@ -4,7 +4,7 @@ import { X, ZoomIn, ZoomOut, Download, RotateCw } from 'lucide-react';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  documentUrl: string;
+  documentUrl: string;  
   documentName: string;
 }
 

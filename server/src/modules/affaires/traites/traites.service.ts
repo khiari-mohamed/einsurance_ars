@@ -287,7 +287,7 @@ export class TraitesService {
     }
     const allowedReinsurers = new Set(traite.affaire.reassureurs.map((r) => r.reassureurId));
     const calculated = lines.map((line, index) => {
-      if (line.portee <= 0 || line.epi < 0 || line.pmd < 0) {
+      if (line.portee <= 0 || line.epi < 0 || line.pmd <= 0) {
         throw new BadRequestException(`Valeurs invalides pour la ligne ${index + 1}`);
       }
       const placements = line.placements ?? [];

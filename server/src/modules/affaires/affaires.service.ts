@@ -116,6 +116,9 @@ export class AffairesService {
     this.assertNoDuplicateReassureurs(dto.reassureurs);
 
     if (dto.type === AffaireType.FACULTATIVE) {
+      if (!(Number(dto.facultativeData!.prime100Pct) > 0)) {
+        throw new BadRequestException('La prime 100% globale est obligatoire et doit être positive');
+      }
       this.validateFacultativeReinsurerInputs(dto.reassureurs);
     }
 
@@ -140,7 +143,9 @@ export class AffairesService {
     let reassureurData: any[] = dto.reassureurs.map((r) => ({
       reassureurId: r.reassureurId,
       partPct: r.partPct,
-      prime100Pct: r.prime100Pct,
+      prime100Pct: dto.type === AffaireType.FACULTATIVE
+        ? Number(dto.facultativeData!.prime100Pct)
+        : r.prime100Pct,
       tauxCommissionCedante: r.tauxCommissionCedante,
       isLeader: r.isLeader ?? false,
       commissionMode: r.commissionMode ?? CommissionMode.CALCULABLE,
@@ -151,7 +156,7 @@ export class AffairesService {
     // Compute commission amounts if facultative
     if (dto.type === AffaireType.FACULTATIVE && dto.facultativeData) {
       const fac = dto.facultativeData;
-      const legacyPrime100 = Number(fac.prime100Pct ?? dto.reassureurs[0]?.prime100Pct ?? 0);
+      const legacyPrime100 = Number(fac.prime100Pct);
       const legacyTauxCedante = Number(
         fac.tauxCommissionCedante ?? dto.reassureurs[0]?.tauxCommissionCedante ?? 0,
       );
@@ -160,7 +165,7 @@ export class AffairesService {
         reassureurs: dto.reassureurs.map((r) => ({
           reassureurId: r.reassureurId,
           partPct: r.partPct,
-          prime100Pct: r.prime100Pct,
+          prime100Pct: legacyPrime100,
           tauxCommissionCedante: r.tauxCommissionCedante ?? legacyTauxCedante,
           commissionMode: r.commissionMode ?? CommissionMode.CALCULABLE,
           tauxCommissionArs: r.tauxCommissionArs,
@@ -235,9 +240,8 @@ export class AffairesService {
                   branche: dto.facultativeData.branche,
                   produit: dto.facultativeData.produit,
                   garantie: dto.facultativeData.garantie,
-                  prime100Pct: dto.facultativeData.prime100Pct
-                    ?? dto.reassureurs[0]?.prime100Pct
-                    ?? 0,
+                  numeroPoliceCedante: dto.facultativeData.numeroPoliceCedante,
+                  prime100Pct: dto.facultativeData.prime100Pct,
                   tauxPrime: dto.facultativeData.tauxPrime,
                   tauxCession: dto.facultativeData.tauxCession,
                   // FIX (Affaires pass — precision consistency): rounded
@@ -245,14 +249,14 @@ export class AffairesService {
                   // in FacultativeService — previously stored raw
                   // floating-point.
                   primeCedee: this.round3(
-                    Number(dto.facultativeData.prime100Pct ?? dto.reassureurs[0]?.prime100Pct ?? 0)
+                    Number(dto.facultativeData.prime100Pct)
                       * (dto.facultativeData.tauxCession / 100),
                   ),
                   tauxCommissionCedante: dto.facultativeData.tauxCommissionCedante,
                   commissionCedante: (dto.facultativeData.tauxCommissionCedante
                     ?? dto.reassureurs[0]?.tauxCommissionCedante)
                     ? this.round3(
-                        Number(dto.facultativeData.prime100Pct ?? dto.reassureurs[0]?.prime100Pct ?? 0) *
+                        Number(dto.facultativeData.prime100Pct) *
                           (dto.facultativeData.tauxCession / 100) *
                           (Number(dto.facultativeData.tauxCommissionCedante
                             ?? dto.reassureurs[0]?.tauxCommissionCedante) / 100),
@@ -370,6 +374,10 @@ export class AffairesService {
       );
     }
 
+    if (dto.facultativeData?.prime100Pct !== undefined && !(Number(dto.facultativeData.prime100Pct) > 0)) {
+      throw new BadRequestException('La prime 100% globale doit être positive');
+    }
+
     // Facultative: shares total tauxCession (also re-checked when only the rate changes); treaty: 100
     const effectiveTauxCession =
       dto.facultativeData?.tauxCession ?? Number(affaire.facultativeData?.tauxCession ?? 0);
@@ -389,6 +397,10 @@ export class AffairesService {
         this.validateFacultativeReinsurerInputs(dto.reassureurs);
       }
     }
+    const effectivePrime100Pct =
+      affaire.type === AffaireType.FACULTATIVE
+        ? Number(dto.facultativeData?.prime100Pct ?? affaire.facultativeData?.prime100Pct ?? 0)
+        : undefined;
     const updated = await this.prisma.$transaction(async (tx) => {
       if (dto.reassureurs) {
         await tx.affaireReassureur.deleteMany({ where: { affaireId: id } });
@@ -408,7 +420,9 @@ export class AffairesService {
               create: dto.reassureurs.map((r) => ({
                 reassureurId: r.reassureurId,
                 partPct: r.partPct,
-                  prime100Pct: r.prime100Pct,
+                prime100Pct: affaire.type === AffaireType.FACULTATIVE
+                  ? effectivePrime100Pct
+                  : r.prime100Pct,
                   tauxCommissionCedante: r.tauxCommissionCedante,
                   isLeader: r.isLeader ?? false,
                 commissionMode: r.commissionMode ?? CommissionMode.CALCULABLE,
@@ -429,6 +443,9 @@ export class AffairesService {
                 ...(dto.facultativeData.branche !== undefined && { branche: dto.facultativeData.branche }),
                 ...(dto.facultativeData.produit !== undefined && { produit: dto.facultativeData.produit }),
                 ...(dto.facultativeData.garantie !== undefined && { garantie: dto.facultativeData.garantie }),
+                ...(dto.facultativeData.numeroPoliceCedante !== undefined && {
+                  numeroPoliceCedante: dto.facultativeData.numeroPoliceCedante,
+                }),
                 ...(dto.facultativeData.guaranteeLines !== undefined && {
                   guaranteeLines: { deleteMany: {}, create: dto.facultativeData.guaranteeLines },
                 }),
@@ -635,7 +652,7 @@ export class AffairesService {
       reassureurs: affaire.reassureurs.map((r) => ({
         reassureurId: r.reassureurId,
         partPct: Number(r.partPct),
-        prime100Pct: r.prime100Pct == null ? undefined : Number(r.prime100Pct),
+        prime100Pct: Number(fac.prime100Pct),
         tauxCommissionCedante: r.tauxCommissionCedante == null
           ? undefined
           : Number(r.tauxCommissionCedante),
@@ -650,6 +667,7 @@ export class AffairesService {
         this.prisma.affaireReassureur.updateMany({
           where: { affaireId, reassureurId: res.reassureurId },
           data: {
+            prime100Pct: Number(fac.prime100Pct),
             primeBrute: res.primeBrute,
             commissionArs: res.commissionArs,
             commissionCedante: res.commissionCedante,
@@ -760,11 +778,6 @@ export class AffairesService {
     reassureurs: CreateAffaireDto['reassureurs'],
   ): void {
     for (const [index, reassureur] of reassureurs.entries()) {
-      if (!(Number(reassureur.prime100Pct) > 0)) {
-        throw new BadRequestException(
-          `La prime 100% est obligatoire pour le réassureur ${index + 1}`,
-        );
-      }
       if (reassureur.tauxCommissionCedante === undefined || reassureur.tauxCommissionCedante === null) {
         throw new BadRequestException(
           `Le taux de commission cédante est obligatoire pour le réassureur ${index + 1}`,

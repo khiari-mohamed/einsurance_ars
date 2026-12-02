@@ -19,7 +19,7 @@ export const exchangeRateApi = {
   getLatest: (devise: string) => api.get(`/exchange-rates/latest/${devise}`),
   convert: (montant: number, from: string, to: string) => 
     api.post('/exchange-rates/convert', { montant, deviseSource: from, deviseCible: to }),
-  fetchFromBCT: () => api.post('/exchange-rates/fetch-bct'),
+  fetchFromBCT: () => api.post('/exchange-rates/sync/bct'),
   getHistorical: (devise: string, startDate: string, endDate: string) => 
     api.get(`/exchange-rates/historical/${devise}`, { params: { startDate, endDate } }),
 };

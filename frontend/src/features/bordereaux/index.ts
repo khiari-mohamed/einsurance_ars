@@ -6,3 +6,5 @@ export { default as BordereauEditModal } from './BordereauEditModal';
 export { default as BordereauGenerateModal } from './BordereauGenerateModal';
 export { default as BordereauDocuments } from './BordereauDocuments';
 export { default as BordereauPaymentModal } from './BordereauPaymentModal';
+export { default as BordereauLinesEditor } from './BordereauLinesEditor';
+export { default as BordereauLinesTable } from './BordereauLinesTable';

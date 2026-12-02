@@ -16,7 +16,7 @@ export class AffaireReassureurDto {
   @ApiProperty() @IsString() reassureurId: string;
   @ApiProperty({ description: 'Participation % — total = taux de cession en facultative, 100% en traité' })
   @IsNumber() @Min(0.0001) @Max(100) partPct: number;
-  @ApiPropertyOptional({ description: 'Prime 100% propre à ce réassureur' })
+  @ApiPropertyOptional({ description: 'Ancienne valeur par réassureur, ignorée au profit de la prime 100% globale' })
   @IsOptional() @IsNumber() @Min(0) prime100Pct?: number;
   @ApiPropertyOptional({ description: 'Taux de commission cédante propre à ce réassureur' })
   @IsOptional() @IsNumber() @Min(0) @Max(100) tauxCommissionCedante?: number;
@@ -53,6 +53,8 @@ export class PmdInstalmentDto {
 export class FacultativeDataDto {
   @ApiProperty({ enum: ReassuranceType }) @IsEnum(ReassuranceType) reassuranceType: ReassuranceType;
   @ApiProperty() @IsString() assureId: string;
+  @ApiPropertyOptional({ nullable: true, description: 'Numéro de police cédante facultatif' })
+  @IsOptional() @Transform(emptyToNull) @IsString() numeroPoliceCedante?: string | null;
   @ApiProperty({ example: '2024-01-01' })
   @IsDateString({}, { message: "La date d'effet est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
   dateEffet: string;
@@ -66,8 +68,8 @@ export class FacultativeDataDto {
   @ApiPropertyOptional({ description: 'Garantie/couverture unique de l’affaire' })
   @IsOptional() @IsString() garantie?: string;
 
-  @ApiPropertyOptional({ description: 'Ancienne valeur affaire, conservée pour compatibilité des affaires existantes' })
-  @IsOptional() @IsNumber() @Min(0) prime100Pct?: number;
+  @ApiProperty({ description: 'Prime 100% globale de l’affaire, commune à tous les réassureurs' })
+  @IsNumber() @Min(0.0001) prime100Pct: number;
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @Transform(emptyToNull) @IsNumber() @Min(0) @Max(999.9999) tauxPrime?: number | null;
   @ApiProperty() @IsNumber() @Min(0) @Max(100) tauxCession: number;
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(100) tauxCommissionCedante?: number;

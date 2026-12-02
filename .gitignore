@@ -83,3 +83,4 @@ docs/_build/
 # Documentation folder (contains PDFs and internal docs)
 md/*
 !md/AFFAIRES_SCHEMA_MIGRATION_RUNBOOK.md
+!md/REUNION_AFFAIRE_BILAN_CLIENT_2026-11-22.md

@@ -1,7 +1,21 @@
 import {
+  calculatePaymentExerciseSummary,
   calculateIncrementalXolRecovery,
   calculateProportionalClaimShare,
 } from './sinistre-calculations';
+
+describe('calculatePaymentExerciseSummary', () => {
+  it('uses the selected reference year and counts later exercises in the other-exercises total', () => {
+    expect(calculatePaymentExerciseSummary([
+      { exercice: 2024, montant100: '100.125' },
+      { exercice: 2025, montant100: '250.500' },
+      { exercice: 2027, montant100: '10.375' },
+    ], 2025)).toEqual({
+      reglementExerciceN: 250.5,
+      cumulReglementAnterieurs: 110.5,
+    });
+  });
+});
 
 describe('calculateIncrementalXolRecovery', () => {
   it('applies priority and limit cumulatively across separate claim payments', () => {

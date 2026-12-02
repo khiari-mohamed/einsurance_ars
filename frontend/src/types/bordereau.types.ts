@@ -1,6 +1,8 @@
-// Mirrors the real backend enums exactly (Prisma BordereauType / BordereauStatut / PaymentMode).
-// The previous version of this file used invented lowercase strings that
-// didn't correspond to anything the backend actually returns.
+// Mirrors the real backend enums and response shapes (Prisma BordereauType / BordereauStatut / PaymentMode).
+//
+// MONEY: the API serialises Prisma Decimals as STRINGS ("11446.620"). Fields are still typed `number`
+// for compatibility with the other modules that import this file, but at runtime they may be numeric
+// strings — never do arithmetic on them. Use formatAmount()/toMillimes() from lib/bordereau-money.ts.
 
 export type BordereauType =
   | 'CESSION_CEDANTE'
@@ -20,7 +22,8 @@ export type BordereauStatus =
   | 'VALIDE'
   | 'EMIS'
   | 'ACQUITTE'
-  | 'ARCHIVE';
+  | 'ARCHIVE'
+  | 'ANNULE';
 
 export type PaymentMode = 'VIREMENT' | 'CHEQUE' | 'TRAITE' | 'COMPENSATION' | 'AUTRE';
 
@@ -34,9 +37,34 @@ export type BordereauDocumentType =
   | 'correspondence'
   | 'other';
 
+/** Document type that unlocks archiving (the server checks this exact, case-sensitive value). */
+export const SIGNED_COPY_DOCUMENT_TYPE: BordereauDocumentType = 'bordereau_signe';
+/** System-generated snapshot of the issued PDF — read-only, cannot be uploaded or deleted by users. */
+export const ISSUED_DOCUMENT_TYPE = 'BORDEREAU_EMIS';
+
+export interface BordereauInstallment {
+  numeroTranche: number;
+  dateEcheance: string;
+  primeBrute: number;
+  commissionCedante: number;
+  commissionCourtage: number;
+  primeNette: number;
+}
+
 export interface BordereauLine {
   id?: string;
   libelle: string;
+  // facultative claim lines
+  numeroSinistre?: string;
+  assure?: string;
+  branche?: string;
+  dateSinistre?: string;
+  montantPaye100?: number;
+  partPct?: number;
+  montantPart?: number;
+  // cession / invoice lines
+  priorite?: number;
+  portee?: number;
   couverture?: string;
   periodeDebut?: string;
   periodeFin?: string;
@@ -57,13 +85,19 @@ export interface BordereauLine {
   recLiberes?: number;
   sapLiberes?: number;
   interets?: number;
+  installments?: BordereauInstallment[] | null;
+  /** Persisted per-reinsurer XOL summary line (client decision Q7): printed, but excluded from every total. */
+  isGlobal?: boolean;
   ordre?: number;
 }
+
+/** Line as accepted by POST/PUT (whitelisted: the server rejects unknown properties). */
+export type BordereauLineInput = Omit<BordereauLine, 'id'>;
 
 export interface BordereauPayment {
   id: string;
   bordereauId: string;
-  montant: number;
+  montant: number; // numeric string at runtime
   modePaiement: PaymentMode;
   datePaiement: string;
   referenceBancaire?: string;
@@ -96,8 +130,14 @@ export interface Bordereau {
   numero: string;
   type: BordereauType;
   statut: BordereauStatus;
+  versionNumber?: number;
+  supersedesId?: string;
+  supersedes?: { id: string; numero: string; versionNumber: number } | null;
+  replacements?: Array<{ id: string; numero: string; statut: BordereauStatus; versionNumber: number }>;
+  annulledAt?: string;
 
   affaireId?: string;
+  anneeSurvenance?: number | null;
   affaire?: { numero: string; type: string };
   situationId?: string;
 
@@ -117,7 +157,8 @@ export interface Bordereau {
   montantTotal: number;
   montantEnLettres?: string;
   montantRegle: number;
-  solde: number;         // derived server-side
+  solde: number;         // derived server-side (number)
+  soldeExact?: string;   // derived server-side, exact 3-decimal string — prefer this for display
   isOverdue: boolean;    // derived server-side
 
   // NEW — only populated for the 7 traité-family types, see backend for convention
@@ -145,18 +186,20 @@ export interface CreateBordereauDto {
   situationId?: string;
   cedanteId?: string;
   reassureurCode?: string;
+  anneeSurvenance?: number;
   datePeriodeDebut?: string;
   datePeriodeFin?: string;
   dateLimitePaiement?: string;
   currency?: string;
   notes?: string;
-  lines?: BordereauLine[];
+  lines?: BordereauLineInput[];
 }
 
 export type UpdateBordereauDto = Partial<CreateBordereauDto>;
 
 export interface GenerateBordereauDto {
-  affaireId: string;
+  affaireId?: string;
+  cedanteId?: string;
   type: BordereauType;
   reassureurId?: string;
   datePeriodeDebut?: string;
@@ -165,22 +208,47 @@ export interface GenerateBordereauDto {
 }
 
 export interface RejectDto {
-  reason: string;
+  reason: string; // 5–1000 characters
 }
+
+export interface ReasonDto {
+  reason: string; // 5–1000 characters
+}
+
+export const REASON_MIN_LENGTH = 5;
+export const REASON_MAX_LENGTH = 1000;
+export const MAX_RECIPIENTS = 10;
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export interface SendDto {
   recipients: string[];
 }
 
 export interface PayDto {
-  montant: number;
+  montant: number; // 0.001 – 999 999 999 999.999, max 3 decimals
   modePaiement: PaymentMode;
   datePaiement: string;
   referenceBancaire?: string;
   notes?: string;
 }
 
+export interface CurrencyTotals {
+  currency: string;
+  totalMontant: string;
+  totalRegle: string;
+  totalSolde: string;
+}
+
+/** Response of PATCH :id/send — the status change is committed even when `emailSent` is false. */
+export type SendResult = Bordereau & { emailSent: boolean };
+
+export interface BulkResult {
+  success: string[];
+  failed: Array<{ id: string; error: string }>;
+}
+
 export interface BordereauStatistics {
+  byCurrency?: CurrencyTotals[]; // exact, one entry per currency (flat totals below are TND only)
   total: number;
   byType: Record<string, number>;
   byStatus: Record<string, number>;
@@ -192,6 +260,7 @@ export interface BordereauStatistics {
 
 export interface AgingBucket { count: number; amount: number }
 export interface AgingReport {
+  byCurrency?: Record<string, Omit<AgingReport, 'byCurrency'>>;
   current: AgingBucket;
   days_1_30: AgingBucket;
   days_31_60: AgingBucket;
@@ -205,6 +274,7 @@ export interface VolumeMetrics {
   by_status: Record<string, number>;
   avg_processing_time: number;
   total_amount: number;
+  by_currency?: Array<{ currency: string; total_amount: string }>;
 }
 
 export interface BordereauFilters {

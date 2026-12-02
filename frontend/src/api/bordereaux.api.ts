@@ -3,6 +3,7 @@ import type {
   Bordereau, CreateBordereauDto, UpdateBordereauDto, GenerateBordereauDto,
   RejectDto, SendDto, PayDto, BordereauStatistics, BordereauFilters,
   AgingReport, VolumeMetrics, BordereauDocumentLink, BordereauHistoryEntry,
+  BordereauPayment, SendResult, BulkResult,
 } from '../types/bordereau.types';
 
 export const bordereauxApi = {
@@ -12,7 +13,7 @@ export const bordereauxApi = {
 
   getOne: (id: string) => api.get<Bordereau>(`/bordereaux/${id}`),
 
-  getByNumero: (numero: string) => api.get<Bordereau>(`/bordereaux/numero/${numero}`),
+  getByNumero: (numero: string) => api.get<Bordereau>(`/bordereaux/numero/${encodeURIComponent(numero)}`),
 
   create: (data: CreateBordereauDto) => api.post<Bordereau>('/bordereaux', data),
 
@@ -20,16 +21,21 @@ export const bordereauxApi = {
 
   delete: (id: string) => api.delete<{ deleted: boolean }>(`/bordereaux/${id}`),
 
-  // ── Generation (real backend supports: CESSION_CEDANTE, CESSION_REASSUREUR, SINISTRE_FACULTATIVE) ──
+  /** "Annule et remplace": cancels the issued document and returns the NEW draft (next number, version + 1). */
+  replace: (id: string, reason: string) => api.post<Bordereau>(`/bordereaux/${id}/replace`, { reason }),
+  /** Cancels a validated/issued document without replacement. */
+  cancel: (id: string, reason: string) => api.patch<Bordereau>(`/bordereaux/${id}/cancel`, { reason }),
+
+  // ── Generation (CESSION_CEDANTE, CESSION_REASSUREUR, FACTURE_DEPOT_PRIME (XOL), SINISTRE_FACULTATIVE) ──
   generate: (data: GenerateBordereauDto) => api.post<Bordereau[]>('/bordereaux/generate', data),
 
   // ── Workflow ──────────────────────────────────────────────────────
   submitForValidation: (id: string) => api.patch<Bordereau>(`/bordereaux/${id}/submit-validation`),
   validate: (id: string) => api.patch<Bordereau>(`/bordereaux/${id}/validate`),
   reject: (id: string, data: RejectDto) => api.patch<Bordereau>(`/bordereaux/${id}/reject`, data),
-  send: (id: string, data: SendDto) => api.patch<Bordereau>(`/bordereaux/${id}/send`, data),
-  sendReminder: (id: string) => api.post<{ sent: boolean }>(`/bordereaux/${id}/send-reminder`),
-  pay: (id: string, data: PayDto) => api.post<{ payment: any; bordereau: Bordereau }>(`/bordereaux/${id}/pay`, data),
+  send: (id: string, data: SendDto) => api.patch<SendResult>(`/bordereaux/${id}/send`, data),
+  sendReminder: (id: string) => api.post<{ sent?: boolean }>(`/bordereaux/${id}/send-reminder`),
+  pay: (id: string, data: PayDto) => api.post<{ payment: BordereauPayment; bordereau: Bordereau }>(`/bordereaux/${id}/pay`, data),
   archive: (id: string) => api.patch<Bordereau>(`/bordereaux/${id}/archive`),
 
   // ── History ───────────────────────────────────────────────────────
@@ -64,13 +70,13 @@ export const bordereauxApi = {
 
   // ── Bulk ──────────────────────────────────────────────────────────
   bulkValidate: (bordereauIds: string[]) =>
-    api.post<{ success: string[]; failed: Array<{ id: string; error: string }> }>('/bordereaux/bulk-validate', { bordereauIds }),
+    api.post<BulkResult>('/bordereaux/bulk-validate', { bordereauIds }),
 
   bulkArchive: (bordereauIds: string[]) =>
-    api.post<{ success: string[]; failed: Array<{ id: string; error: string }> }>('/bordereaux/bulk-archive', { bordereauIds }),
+    api.post<BulkResult>('/bordereaux/bulk-archive', { bordereauIds }),
 
   bulkSend: (bordereauIds: string[], recipients: string[]) =>
-    api.post<{ success: string[]; failed: Array<{ id: string; error: string }> }>('/bordereaux/bulk-send', { bordereauIds, recipients }),
+    api.post<BulkResult>('/bordereaux/bulk-send', { bordereauIds, recipients }),
 
   // ── Statistics & Reports ─────────────────────────────────────────
   getStatistics: (params?: { cedanteId?: string; reassureurCode?: string; startDate?: string; endDate?: string }) =>

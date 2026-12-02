@@ -87,7 +87,6 @@ export default function AffaireDetail() {
           affaire.reassureurs.map((r, index) => ({
             key: r.id || `row-${index}`,
             partPct: Number(r.partPct),
-            prime100Pct: r.prime100Pct == null ? undefined : Number(r.prime100Pct),
             tauxCommissionCedante: r.tauxCommissionCedante == null ? undefined : Number(r.tauxCommissionCedante),
             commissionMode: r.commissionMode,
             tauxCommissionArs: r.tauxCommissionArs == null ? undefined : Number(r.tauxCommissionArs),
@@ -273,6 +272,7 @@ export default function AffaireDetail() {
                       {affaire.type === AffaireType.FACULTATIVE && affaire.facultativeData && (
                         <>
                           <div><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Type de réassurance</p><p className="text-[13px] text-foreground">{reassuranceTypeLabels[affaire.facultativeData.reassuranceType]}</p></div>
+                          {affaire.facultativeData.numeroPoliceCedante && <div><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">N° de police cédante</p><p className="text-[13px] text-foreground">{affaire.facultativeData.numeroPoliceCedante}</p></div>}
                           {affaire.facultativeData.branche && <div><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Branche</p><p className="text-[13px] text-foreground">{affaire.facultativeData.branche}</p></div>}
                           {affaire.facultativeData.garantie && <div><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Garantie / Couverture</p><p className="text-[13px] text-foreground">{affaire.facultativeData.garantie}</p></div>}
                           <div><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Période</p><p className="text-[13px] text-foreground">{formatDate(affaire.facultativeData.dateEffet)} → {formatDate(affaire.facultativeData.dateEcheance)}</p></div>
@@ -373,6 +373,7 @@ export default function AffaireDetail() {
                             label: r.reassureur?.raisonSociale || '—',
                             code: r.reassureur?.code,
                             isLeader: r.isLeader,
+                            tauxCommissionCedante: r.tauxCommissionCedante == null ? undefined : Number(r.tauxCommissionCedante),
                             commissionMode: r.commissionMode,
                             tauxCommissionArs: r.tauxCommissionArs == null ? undefined : Number(r.tauxCommissionArs),
                           })),

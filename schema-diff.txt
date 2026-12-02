@@ -1,0 +1,38 @@
+﻿diff --git a/server/prisma/schema.prisma b/server/prisma/schema.prisma
+index 48c5eb2..35fa575 100644
+--- a/server/prisma/schema.prisma
++++ b/server/prisma/schema.prisma
+@@ -352,6 +352,7 @@ model Currency {
+   id            String         @id @default(uuid())
+   code          String         @unique // TND, USD, EUR, GBP, JPY...
+   label         String
++  uniteCotation Int            @default(1) // BCT quote unit; stored exchange rates are normalized to one unit
+   isActive      Boolean        @default(true)
+   exchangeRates ExchangeRate[]
+   createdAt     DateTime       @default(now())
+@@ -362,7 +363,7 @@ model ExchangeRate {
+   currencyId   String
+   currency     Currency @relation(fields: [currencyId], references: [id])
+   currencyCode String // denormalized for fast lookup
+-  taux         Decimal  @db.Decimal(15, 6) // BCT rate of the day — looked up per date
++  taux         Decimal  @db.Decimal(15, 6) // TND per one unit of the foreign currency
+   dateEffet    DateTime // validity date — daily or monthly
+   source       String   @default("BCT")
+   isMonthly    Boolean  @default(false)
+@@ -1712,6 +1713,8 @@ model BordereauLine {
+   couverture     String?
+   periodeDebut   DateTime?
+   periodeFin     DateTime?
++  priorite       Decimal? @db.Decimal(20, 3)
++  portee         Decimal? @db.Decimal(20, 3)
+ 
+   // Financial columns (as per the CDC reference table)
+   capitaux100        Decimal? @db.Decimal(20, 3)
+@@ -1735,6 +1738,7 @@ model BordereauLine {
+   recLiberes   Decimal? @db.Decimal(20, 3)
+   sapLiberes   Decimal? @db.Decimal(20, 3)
+   interets     Decimal? @db.Decimal(20, 3)
++  installments Json?
+ 
+   currency String @default("TND")
+   ordre    Int    @default(0)

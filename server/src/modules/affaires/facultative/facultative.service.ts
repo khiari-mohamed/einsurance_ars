@@ -449,6 +449,9 @@ export class FacultativeService {
     const allowedReinsurers = new Set(fac.affaire.reassureurs.map((r) => r.reassureurId));
     const calculated = lines.map((line, index) => {
       const placements = line.placements ?? [];
+      if (line.pmd <= 0) {
+        throw new BadRequestException(`Le PMD doit être positif pour la ligne XOL ${index + 1}`);
+      }
       if (placements.reduce((sum, placement) => sum + placement.partPct, 0) > 100.001) {
         throw new BadRequestException(`La somme des parts d'ordre dépasse 100% à la ligne ${index + 1}`);
       }

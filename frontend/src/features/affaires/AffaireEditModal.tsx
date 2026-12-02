@@ -37,7 +37,9 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
     affaire.facultativeData
       ? {
           ...affaire.facultativeData,
-          prime100Pct: Number(affaire.facultativeData.prime100Pct),
+          prime100Pct: Number(affaire.facultativeData.prime100Pct) > 0
+            ? Number(affaire.facultativeData.prime100Pct)
+            : Number(affaire.reassureurs[0]?.prime100Pct ?? 0),
           tauxCession: Number(affaire.facultativeData.tauxCession),
           tauxPrime: num(affaire.facultativeData.tauxPrime),
           tauxCommissionCedante: num(affaire.facultativeData.tauxCommissionCedante),
@@ -70,7 +72,6 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
     affaire.reassureurs.map((r) => ({
       reassureurId: r.reassureurId,
       partPct: Number(r.partPct),
-      prime100Pct: num(r.prime100Pct),
       tauxCommissionCedante: num(r.tauxCommissionCedante),
       isLeader: r.isLeader,
       commissionMode: r.commissionMode,
@@ -116,7 +117,6 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
           reassureurs.map((r, index) => ({
             key: `row-${index}`,
             partPct: r.partPct,
-            prime100Pct: r.prime100Pct,
             tauxCommissionCedante: r.tauxCommissionCedante,
             commissionMode: r.commissionMode,
             tauxCommissionArs: r.tauxCommissionArs,
@@ -149,9 +149,6 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
       if (r.commissionMode === CommissionMode.FORFAITAIRE && (r.commissionForfait === undefined || r.commissionForfait === null)) {
         errs.push('Montant forfaitaire requis en mode Forfaitaire');
       }
-      if (affaire.type === AffaireType.FACULTATIVE && !(Number(r.prime100Pct) > 0)) {
-        errs.push(`La prime 100% est obligatoire pour le réassureur ${seen.size}`);
-      }
       if (affaire.type === AffaireType.FACULTATIVE && (r.tauxCommissionCedante === undefined || r.tauxCommissionCedante === null)) {
         errs.push(`Le taux de commission cédante est obligatoire pour le réassureur ${seen.size}`);
       }
@@ -161,6 +158,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
     if (!dateEffet) errs.push("La date d'effet est obligatoire");
     if (!dateEcheance) errs.push("La date d'échéance est obligatoire");
     if (affaire.type === AffaireType.FACULTATIVE && fac) {
+      if (!(Number(fac.prime100Pct) > 0)) errs.push('La prime 100% globale doit être positive');
       if (!(Number(fac.tauxCession) > 0 && Number(fac.tauxCession) <= 100)) {
         errs.push('Le taux de cession doit être compris entre 0 et 100');
       }
@@ -191,12 +189,13 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
               assureId: fac.assureId,
               dateEffet: fac.dateEffet,
               dateEcheance: fac.dateEcheance,
+              numeroPoliceCedante: fac.numeroPoliceCedante,
               modeRenouvellement: fac.modeRenouvellement,
               paysAssure: fac.paysAssure,
               branche: fac.branche,
               produit: fac.produit,
               garantie: fac.garantie,
-              prime100Pct: fac.prime100Pct ?? reassureurs[0]?.prime100Pct ?? 0,
+              prime100Pct: Number(fac.prime100Pct),
               tauxPrime: fac.tauxPrime === undefined ? null : fac.tauxPrime,
               tauxCession: fac.tauxCession,
               tauxCommissionCedante: fac.tauxCommissionCedante,
@@ -343,6 +342,15 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                   <input type="date" value={fac.dateEffet.split('T')[0]} onChange={(e) => setFac({ ...fac, dateEffet: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
+                  <label className="block text-[12px] font-medium text-gray-700 mb-1.5">N° de police cédante (optionnel)</label>
+                  <input
+                    type="text"
+                    value={fac.numeroPoliceCedante ?? ''}
+                    onChange={(event) => setFac({ ...fac, numeroPoliceCedante: event.target.value })}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Date Échéance</label>
                   <input type="date" value={fac.dateEcheance.split('T')[0]} onChange={(e) => setFac({ ...fac, dateEcheance: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
@@ -460,6 +468,10 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                   )}
                   <label className="mt-2 block text-[12px] font-medium text-blue-800">Commission de courtage (calculée automatiquement)</label>
                   <input type="text" readOnly value={(rubriques?.totals.commissionArs ?? 0).toFixed(3)} className="w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900" />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Prime 100% globale</label>
+                  <DecimalInput value={fac.prime100Pct} onChange={(value) => setFac({ ...fac, prime100Pct: value ?? 0 })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Taux Prime (%) <span className="font-normal text-gray-400">(optionnel)</span></label>
@@ -590,9 +602,6 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                     />
                   </div>
                   <DecimalInput value={r.partPct || undefined} onChange={(value) => updateReassureur(idx, { partPct: value ?? 0 })} placeholder={affaire.type === AffaireType.FACULTATIVE ? 'Part placée %' : 'Part %'} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                  {affaire.type === AffaireType.FACULTATIVE && (
-                    <DecimalInput value={r.prime100Pct || undefined} onChange={(value) => updateReassureur(idx, { prime100Pct: value ?? 0 })} placeholder="Prime 100%" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                  )}
                   <button type="button" onClick={() => removeReassureur(idx)} className="px-2 text-red-600 hover:bg-red-50 rounded">×</button>
                 </div>
                 {affaire.type === AffaireType.FACULTATIVE && (
@@ -632,6 +641,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                         label: selected?.raisonSociale ?? existing?.raisonSociale ?? '—',
                         code: selected?.code ?? existing?.code,
                         isLeader: r.isLeader,
+                        tauxCommissionCedante: r.tauxCommissionCedante,
                         commissionMode: r.commissionMode,
                         tauxCommissionArs: r.tauxCommissionArs,
                       };
@@ -640,13 +650,13 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                   totals={rubriques.totals}
                   compagnie={affaire.cedante.raisonSociale}
                   type={typeLabels[AffaireType.FACULTATIVE]}
-                  cover=""
+                  cover={fac.garantie ?? ''}
                   dateEffet={fac.dateEffet}
                   dateExpiration={fac.dateEcheance}
                   chargeDossier={chargeDossier}
                   currency={currency}
                   roe={effectiveRoe(currency, roe)}
-                  prime100Pct={Number(fac.prime100Pct ?? reassureurs[0]?.prime100Pct ?? 0)}
+                  prime100Pct={Number(fac.prime100Pct ?? 0)}
                   tauxCommissionCedante={Number(fac.tauxCommissionCedante ?? reassureurs[0]?.tauxCommissionCedante ?? 0)}
                 />
               </div>

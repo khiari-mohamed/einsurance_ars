@@ -16,8 +16,17 @@ export class ExchangeRatesService {
   createCurrency(dto: CreateCurrencyDto) {
     return this.prisma.currency.upsert({
       where: { code: dto.code },
-      update: { label: dto.label, isActive: dto.isActive ?? true },
-      create: { code: dto.code, label: dto.label, isActive: dto.isActive ?? true },
+      update: {
+        label: dto.label,
+        ...(dto.uniteCotation !== undefined && { uniteCotation: dto.uniteCotation }),
+        isActive: dto.isActive ?? true,
+      },
+      create: {
+        code: dto.code,
+        label: dto.label,
+        uniteCotation: dto.uniteCotation ?? 1,
+        isActive: dto.isActive ?? true,
+      },
     });
   }
 
@@ -42,11 +51,15 @@ export class ExchangeRatesService {
     const rate = await this.prisma.exchangeRate.findFirst({
       where: { currencyCode },
       orderBy: { dateEffet: 'desc' },
+      include: { currency: { select: { uniteCotation: true } } },
     });
     if (!rate) throw new NotFoundException(`Aucun cours trouvé pour ${currencyCode}`);
     return {
       taux: Number(rate.taux),
       dateEffet: rate.dateEffet,
+      currencyCode: rate.currencyCode,
+      source: rate.source,
+      uniteCotation: rate.currency.uniteCotation,
     };
   }
 
@@ -61,12 +74,15 @@ export class ExchangeRatesService {
   }
 
   async createRate(dto: CreateRateDto) {
-    let currency = await this.prisma.currency.findUnique({ where: { code: dto.currencyCode } });
-    if (!currency) {
-      currency = await this.prisma.currency.create({
-        data: { code: dto.currencyCode, label: dto.currencyCode },
-      });
-    }
+    const currency = await this.prisma.currency.upsert({
+      where: { code: dto.currencyCode },
+      update: dto.uniteCotation === undefined ? {} : { uniteCotation: dto.uniteCotation },
+      create: {
+        code: dto.currencyCode,
+        label: dto.currencyCode,
+        uniteCotation: dto.uniteCotation ?? 1,
+      },
+    });
     const dateEffet = new Date(dto.dateEffet);
     dateEffet.setUTCHours(0, 0, 0, 0);  // Normalize to UTC midnight
     return this.prisma.exchangeRate.upsert({
@@ -78,12 +94,14 @@ export class ExchangeRatesService {
       },
       update: {
         taux: dto.taux,
+        ...(dto.source !== undefined && { source: dto.source }),
         isMonthly: dto.isMonthly ?? false,
       },
       create: {
         currencyId: currency.id,
         currencyCode: dto.currencyCode,
         taux: dto.taux,
+        source: dto.source ?? 'BCT',
         dateEffet,
         isMonthly: dto.isMonthly ?? false,
       },

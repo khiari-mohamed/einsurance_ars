@@ -7,6 +7,7 @@ export interface RubriqueRow {
   code?: string;
   isLeader?: boolean;
   partPct: number;
+  tauxCommissionCedante?: number;
   commissionMode?: CommissionMode;
   tauxCommissionArs?: number;
   primeCedee: number;
@@ -19,13 +20,21 @@ export interface RubriqueRow {
 /** Combine computed lines (live preview) with display metadata. */
 export function previewRows(
   lines: RubriqueLine[],
-  meta: { label: string; code?: string; isLeader?: boolean; commissionMode?: CommissionMode; tauxCommissionArs?: number }[],
+  meta: {
+    label: string;
+    code?: string;
+    isLeader?: boolean;
+    tauxCommissionCedante?: number;
+    commissionMode?: CommissionMode;
+    tauxCommissionArs?: number;
+  }[],
 ): RubriqueRow[] {
   return lines.map((l, i) => ({
     key: l.key,
     label: meta[i]?.label || `Réassureur ${i + 1}`,
     code: meta[i]?.code,
     isLeader: meta[i]?.isLeader,
+    tauxCommissionCedante: meta[i]?.tauxCommissionCedante,
     commissionMode: meta[i]?.commissionMode,
     tauxCommissionArs: meta[i]?.tauxCommissionArs,
     partPct: l.partPct,
@@ -69,6 +78,9 @@ export default function ReassureurRubriquesTable({
   );
   const sameRate = rows.length > 0 && rates.every((x) => x !== undefined && x === rates[0]);
   const totalRate = sameRate ? pct(rates[0]) : 'Divers';
+  const cedanteRates = rows.map((r) => r.tauxCommissionCedante ?? tauxCommissionCedante);
+  const sameCedanteRate = cedanteRates.every((rate) => rate === cedanteRates[0]);
+  const totalCedanteRate = sameCedanteRate ? pct(cedanteRates[0]) : 'Divers';
 
   const th = 'px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap';
   const td = 'px-3 py-2 text-right text-[12px] text-foreground whitespace-nowrap tabular-nums';
@@ -125,7 +137,7 @@ export default function ReassureurRubriquesTable({
               <td className={td}>{dt(prime100Pct)}</td>
               <td className={td}>{fmt(r.primeCedee)}</td>
               <td className={td}>{dt(r.primeCedee)}</td>
-              <td className={td}>{pct(tauxCommissionCedante)}</td>
+              <td className={td}>{pct(r.tauxCommissionCedante ?? tauxCommissionCedante)}</td>
               <td className={td}>
                 {r.commissionMode === CommissionMode.FORFAITAIRE ? 'Forfait' : pct(r.tauxCommissionArs ?? 0)}
               </td>
@@ -154,7 +166,7 @@ export default function ReassureurRubriquesTable({
             <td className={td}>{dt(prime100Pct)}</td>
             <td className={td}>{fmt(totals.primeCedee)}</td>
             <td className={td}>{dt(totals.primeCedee)}</td>
-            <td className={td}>{pct(tauxCommissionCedante)}</td>
+            <td className={td}>{totalCedanteRate}</td>
             <td className={td}>{totalRate}</td>
             <td className={td}>{fmt(totals.commissionCedante)}</td>
             <td className={td}>{dt(totals.commissionCedante)}</td>

@@ -1,4 +1,5 @@
 import { Injectable, ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export type SequenceEntity =
@@ -72,7 +73,7 @@ const PAD_LENGTH = 4;
 export class SequenceService {
   constructor(private prisma: PrismaService) {}
 
-  async next(entityType: SequenceEntity): Promise<string> {
+  async next(entityType: SequenceEntity, tx?: Prisma.TransactionClient): Promise<string> {
     const prefix = PREFIXES[entityType];
     if (!prefix) {
       throw new ConflictException(
@@ -80,16 +81,43 @@ export class SequenceService {
       );
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      return tx.sequence.upsert({
+    const upsert = (db: Prisma.TransactionClient | PrismaService) =>
+      db.sequence.upsert({
         where: { entityType },
         update: { lastValue: { increment: 1 }, prefix },
         create: { entityType, lastValue: 1, prefix },
       });
-    });
+    const result = tx ? await upsert(tx) : await this.prisma.$transaction(upsert);
 
     const padded = String(result.lastValue).padStart(PAD_LENGTH, '0');
     return `${result.prefix}-${padded}`;
+  }
+
+  async nextYearly(
+    entityType: SequenceEntity,
+    year: number,
+    tx?: Prisma.TransactionClient,
+  ): Promise<string> {
+    const prefix = PREFIXES[entityType];
+    if (!prefix) {
+      throw new ConflictException(
+        `Invalid entity type: "${entityType}". Allowed types: ${Object.keys(PREFIXES).join(', ')}`,
+      );
+    }
+    if (!Number.isInteger(year) || year < 1980 || year > 2100) {
+      throw new ConflictException(`Invalid sequence year: "${year}"`);
+    }
+
+    const entityYear = `${entityType}:${year}`;
+    const upsert = (db: Prisma.TransactionClient | PrismaService) =>
+      db.sequence.upsert({
+        where: { entityType: entityYear },
+        update: { lastValue: { increment: 1 }, prefix },
+        create: { entityType: entityYear, lastValue: 1, prefix },
+      });
+    const result = tx ? await upsert(tx) : await this.prisma.$transaction(upsert);
+    const padded = String(result.lastValue).padStart(PAD_LENGTH, '0');
+    return `${result.prefix}-${year}-${padded}`;
   }
 
   async currentValue(entityType: SequenceEntity): Promise<number> {
