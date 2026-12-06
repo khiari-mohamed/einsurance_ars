@@ -66,7 +66,7 @@ export default function TraitesList() {
     <div className="p-4 lg:p-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
         <div>
-          <h1 className="font-display text-[24px] font-semibold text-foreground">Traités</h1>
+          <h1 className="font-display text-[24px] font-bold text-foreground">Traités</h1>
           <p className="text-[13px] text-muted-foreground mt-1">
             {total} traité{total !== 1 ? 's' : ''}
             {stats && <> • {stats.totalTraitesActifs} actif{stats.totalTraitesActifs !== 1 ? 's' : ''} (placés)</>}
@@ -74,7 +74,7 @@ export default function TraitesList() {
         </div>
         <button
           onClick={() => setIsCreateModalOpen(true)}
-          className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-lg hover:bg-primary/90 transition-colors text-[13px] font-medium"
+          className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-full hover:bg-primary/90 transition-colors text-[13px] font-medium"
         >
           <Plus size={18} />
           Nouveau Traité
@@ -84,7 +84,7 @@ export default function TraitesList() {
       {renewals && renewals.length > 0 && !showRenewals && (
         <button
           onClick={() => setShowRenewals(true)}
-          className="w-full mb-4 flex items-center gap-3 p-3 bg-amber-50 border border-amber-200 rounded-lg text-left hover:bg-amber-100 transition-colors"
+          className="w-full mb-4 flex items-center gap-3 p-3 bg-amber-50 border border-amber-200 rounded-2xl text-left hover:bg-amber-100 transition-colors"
         >
           <Clock size={18} className="text-amber-600 shrink-0" />
           <span className="text-[13px] text-amber-800">
@@ -94,9 +94,9 @@ export default function TraitesList() {
       )}
 
       {showRenewals && (
-        <div className="mb-4 flex items-center justify-between p-3 bg-amber-50 border border-amber-200 rounded-lg">
+        <div className="mb-4 flex items-center justify-between p-3 bg-amber-50 border border-amber-200 rounded-2xl">
           <span className="text-[13px] font-medium text-amber-800">Vue: renouvellements à venir (60 jours)</span>
-          <button onClick={() => setShowRenewals(false)} className="p-1 rounded hover:bg-amber-100 text-amber-700">
+          <button onClick={() => setShowRenewals(false)} className="p-1 rounded-full hover:bg-amber-100 text-amber-700">
             <X size={16} />
           </button>
         </div>
@@ -105,7 +105,7 @@ export default function TraitesList() {
       {stats && stats.byType.length > 0 && !showRenewals && (
         <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
           {stats.byType.map((b) => (
-            <div key={b.type} className="shrink-0 px-3 py-2 bg-card border border-border rounded-lg">
+            <div key={b.type} className="shrink-0 px-3 py-2 bg-card border border-border rounded-2xl">
               <p className="text-[11px] text-muted-foreground">{reassuranceTypeLabels[b.type]}</p>
               <p className="text-[13px] font-semibold text-foreground">
                 {formatCurrency(b.totalPrimePrevisionnelle, 'TND')} <span className="text-[11px] font-normal text-muted-foreground">({b.count})</span>
@@ -125,14 +125,14 @@ export default function TraitesList() {
                 placeholder="Rechercher par numéro, référence, branche, cédante..."
                 value={searchTerm}
                 onChange={(e) => updateFilter('search', e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 border border-border bg-background rounded-lg text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                className="w-full pl-10 pr-4 py-2.5 border border-border bg-background rounded-2xl text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
               />
             </div>
             <div className="flex gap-3">
               <select
                 value={statutFilter}
                 onChange={(e) => updateFilter('statut', e.target.value)}
-                className="px-3 py-2 border border-border bg-background rounded-lg text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                className="px-3 py-2 border border-border bg-background rounded-2xl text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
               >
                 <option value="">Tous les statuts</option>
                 {Object.entries(statutLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -140,7 +140,7 @@ export default function TraitesList() {
               <select
                 value={periodiciteFilter}
                 onChange={(e) => updateFilter('periodicite', e.target.value)}
-                className="px-3 py-2 border border-border bg-background rounded-lg text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                className="px-3 py-2 border border-border bg-background rounded-2xl text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
               >
                 <option value="">Toutes périodicités</option>
                 {Object.entries(periodiciteLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -170,7 +170,7 @@ export default function TraitesList() {
                       <td className="px-4 py-3 text-[13px] text-gray-900">{r.affaire?.cedante?.raisonSociale}</td>
                       <td className="px-4 py-3 text-[13px] text-amber-700 font-medium">{new Date(r.dateEcheance).toLocaleDateString('fr-FR')}</td>
                       <td className="px-4 py-3 text-right">
-                        <button onClick={() => navigate(`/affaires/${r.affaireId}`)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-600 transition-colors">
+                        <button onClick={() => navigate(`/affaires/${r.affaireId}`)} className="p-1.5 rounded-full hover:bg-gray-100 text-gray-600 transition-colors">
                           <Eye size={16} />
                         </button>
                       </td>
@@ -226,7 +226,7 @@ export default function TraitesList() {
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => navigate(`/affaires/${item.affaireId}`)}
-                        className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-600 transition-colors"
+                        className="p-1.5 rounded-full hover:bg-gray-100 text-gray-600 transition-colors"
                         title="Voir détails"
                       >
                         <Eye size={16} />
@@ -243,14 +243,14 @@ export default function TraitesList() {
                 <button
                   onClick={() => updateFilter('page', String(Math.max(1, page - 1)))}
                   disabled={page <= 1}
-                  className="px-3 py-1.5 text-[12px] rounded-lg border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                  className="px-3 py-1.5 text-[12px] rounded-full border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
                 >
                   Précédent
                 </button>
                 <button
                   onClick={() => updateFilter('page', String(Math.min(totalPages, page + 1)))}
                   disabled={page >= totalPages}
-                  className="px-3 py-1.5 text-[12px] rounded-lg border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                  className="px-3 py-1.5 text-[12px] rounded-full border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
                 >
                   Suivant
                 </button>

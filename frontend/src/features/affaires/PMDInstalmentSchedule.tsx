@@ -135,7 +135,7 @@ export default function PMDInstalmentSchedule({
         </div>
         <button
           onClick={addInstalment}
-          className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90"
+          className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90"
         >
           <Plus size={16} />
           Ajouter Échéance
@@ -144,13 +144,13 @@ export default function PMDInstalmentSchedule({
 
       <div className="space-y-4">
         {instalments.map((inst, index) => (
-          <div key={index} className="p-4 border border-border rounded-lg bg-muted/50">
+          <div key={index} className="p-4 border border-border rounded-2xl bg-muted/50">
             <div className="flex items-center justify-between mb-3">
               <h4 className="font-semibold">Échéance #{inst.numero}</h4>
               {instalments.length > 1 && (
                 <button
                   onClick={() => removeInstalment(index)}
-                  className="p-1 text-destructive hover:bg-destructive/10 rounded"
+                  className="p-1 text-destructive hover:bg-destructive/10 rounded-full"
                 >
                   <Trash2 size={16} />
                 </button>
@@ -164,7 +164,7 @@ export default function PMDInstalmentSchedule({
                   type="number"
                   value={inst.montant}
                   onChange={(e) => updateInstalment(index, 'montant', parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 border border-border bg-background rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                  className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                 />
               </div>
               <div>
@@ -174,7 +174,7 @@ export default function PMDInstalmentSchedule({
                   step="0.01"
                   value={inst.pourcentage.toFixed(2)}
                   onChange={(e) => updateInstalment(index, 'pourcentage', parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 border border-border bg-background rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                  className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                 />
               </div>
               <div>
@@ -183,7 +183,7 @@ export default function PMDInstalmentSchedule({
                   type="date"
                   value={inst.dateEcheance}
                   onChange={(e) => updateInstalment(index, 'dateEcheance', e.target.value)}
-                  className="w-full px-3 py-2 border border-border bg-background rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                  className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                 />
               </div>
               <div>
@@ -191,7 +191,7 @@ export default function PMDInstalmentSchedule({
                 <select
                   value={inst.statut}
                   onChange={(e) => updateInstalment(index, 'statut', e.target.value)}
-                  className="w-full px-3 py-2 border border-border bg-background rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                  className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                 >
                   <option value="en_attente">En Attente</option>
                   <option value="paye">Payé</option>
@@ -203,7 +203,7 @@ export default function PMDInstalmentSchedule({
         ))}
       </div>
 
-      <div className="mt-6 p-4 bg-primary/10 rounded-lg border border-primary/30">
+      <div className="mt-6 p-4 bg-primary/10 rounded-2xl border border-primary/30">
         <div className="grid grid-cols-3 gap-4">
           <div>
             <p className="text-sm text-muted-foreground mb-1">Total Montant</p>
@@ -236,7 +236,7 @@ export default function PMDInstalmentSchedule({
         <button
           onClick={handleSave}
           disabled={!isValid || saving}
-          className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <DollarSign size={16} />
           {saving ? 'Enregistrement...' : "Enregistrer l'Échéancier"}

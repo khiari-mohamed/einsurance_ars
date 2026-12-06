@@ -23,7 +23,7 @@ export default function ComptabiliteDashboard() {
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="font-display text-3xl font-semibold text-foreground">Comptabilité</h1>
+      <h1 className="font-display text-3xl font-bold text-foreground">Comptabilité</h1>
 
       <div className="grid grid-cols-4 gap-4">
         <Card>
@@ -52,7 +52,7 @@ export default function ComptabiliteDashboard() {
           <CardHeader><CardTitle>Écritures en attente de validation</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             {brouillon.data.slice(0, 10).map((e) => (
-              <div key={e.id} className="flex justify-between items-center p-3 bg-warning/10 border border-warning/25 rounded-lg text-sm">
+              <div key={e.id} className="flex justify-between items-center p-3 bg-warning/10 border border-warning/25 rounded-2xl text-sm">
                 <div><span className="font-mono font-medium">{e.numero}</span> — {e.description}</div>
                 <Badge variant="outline">{e.type}</Badge>
               </div>

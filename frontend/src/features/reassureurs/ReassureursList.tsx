@@ -161,20 +161,20 @@ export default function ReassureursList() {
       />
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div>
-          <h1 className="font-display text-[24px] font-semibold text-foreground">Réassureurs</h1>
+          <h1 className="font-display text-[24px] font-bold text-foreground">Réassureurs</h1>
           <p className="text-[13px] text-muted-foreground mt-1">Gestion des réassureurs partenaires</p>
         </div>
         <div className="flex items-center gap-3">
           <button
             onClick={() => setIsImportModalOpen(true)}
-            className="flex items-center gap-2 bg-card border border-border text-secondary-foreground px-4 py-2.5 rounded-xl hover:bg-secondary/60 transition-colors text-[13px] font-medium"
+            className="flex items-center gap-2 bg-card border border-border text-secondary-foreground px-4 py-2.5 rounded-full hover:bg-secondary/60 transition-colors text-[13px] font-medium"
           >
             <Upload size={18} />
             Importer Excel
           </button>
           <button
             onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-xl hover:bg-primary/90 transition-colors text-[13px] font-medium"
+            className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-full hover:bg-primary/90 transition-colors text-[13px] font-medium"
           >
             <Plus size={18} />
             Nouveau réassureur
@@ -182,7 +182,7 @@ export default function ReassureursList() {
         </div>
       </div>
 
-      <div className="bg-card rounded-2xl shadow-sm border border-border">
+      <div className="bg-card rounded-3xl shadow-card border border-border">
         <div className="p-4 border-b border-border flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/70" size={18} />
@@ -191,15 +191,15 @@ export default function ReassureursList() {
               placeholder="Rechercher par raison sociale, code, compte comptable, identifiant unique ou pays..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className="w-full pl-10 pr-4 py-2.5 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
-          <div className="flex gap-1 bg-secondary rounded-lg p-1 self-start sm:self-auto">
+          <div className="flex gap-1 bg-secondary rounded-full p-1 self-start sm:self-auto">
             {(['ACTIVE', 'INACTIVE', 'ALL'] as Statut[]).map((s) => (
               <button
                 key={s}
                 onClick={() => setStatut(s)}
-                className={`px-3 py-1.5 text-[12px] font-medium rounded-md transition-colors ${
+                className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors ${
                   statut === s ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -217,7 +217,7 @@ export default function ReassureursList() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setIsBulkEditModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-card border border-primary/30 text-primary rounded-lg hover:bg-primary/10 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-card border border-primary/30 text-primary rounded-full hover:bg-primary/10 transition-colors"
               >
                 <Edit2 size={14} />
                 Modifier en masse
@@ -225,7 +225,7 @@ export default function ReassureursList() {
               <button
                 onClick={handleBulkDeactivate}
                 disabled={bulkDeleteMutation.isPending}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-card border border-destructive/30 text-destructive rounded-lg hover:bg-destructive/10 transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-card border border-destructive/30 text-destructive rounded-full hover:bg-destructive/10 transition-colors disabled:opacity-50"
               >
                 <Trash2 size={14} />
                 {bulkDeleteMutation.isPending ? 'Désactivation...' : 'Désactiver la sélection'}
@@ -263,7 +263,7 @@ export default function ReassureursList() {
                           if (el) el.indeterminate = someSelected && !allSelected;
                         }}
                         onChange={toggleSelectAll}
-                        className="rounded border-border text-primary focus:ring-primary"
+                        className="rounded-md border-border text-primary focus:ring-primary"
                       />
                     </th>
                     <th className="px-4 py-3 text-left text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Code</th>
@@ -284,7 +284,7 @@ export default function ReassureursList() {
                           type="checkbox"
                           checked={selectedIds.has(reassureur.id)}
                           onChange={() => toggleSelectOne(reassureur.id)}
-                          className="rounded border-border text-primary focus:ring-primary"
+                          className="rounded-md border-border text-primary focus:ring-primary"
                         />
                       </td>
                       <td className="px-4 py-3 text-[13px] font-medium text-foreground">{reassureur.code}</td>
@@ -316,14 +316,14 @@ export default function ReassureursList() {
                         <div className="flex items-center justify-end gap-2">
                           <button
                             onClick={() => navigate(`/reassureurs/${reassureur.id}`)}
-                            className="p-1.5 rounded-lg hover:bg-secondary/60 text-muted-foreground transition-colors"
+                            className="p-1.5 rounded-full hover:bg-secondary/60 text-muted-foreground transition-colors"
                             title="Voir détails"
                           >
                             <Eye size={16} />
                           </button>
                           <button
                             onClick={() => handleEdit(reassureur)}
-                            className="p-1.5 rounded-lg hover:bg-primary/10 text-primary transition-colors"
+                            className="p-1.5 rounded-full hover:bg-primary/10 text-primary transition-colors"
                             title="Modifier"
                           >
                             <Edit2 size={16} />
@@ -331,7 +331,7 @@ export default function ReassureursList() {
                           {reassureur.isActive !== false && (
                             <button
                               onClick={() => handleDeactivate(reassureur.id)}
-                              className="p-1.5 rounded-lg hover:bg-destructive/10 text-destructive transition-colors"
+                              className="p-1.5 rounded-full hover:bg-destructive/10 text-destructive transition-colors"
                               title="Désactiver"
                             >
                               <Trash2 size={16} />
@@ -354,7 +354,7 @@ export default function ReassureursList() {
                         type="checkbox"
                         checked={selectedIds.has(reassureur.id)}
                         onChange={() => toggleSelectOne(reassureur.id)}
-                        className="mt-1 rounded border-border text-primary focus:ring-primary"
+                        className="mt-1 rounded-md border-border text-primary focus:ring-primary"
                       />
                       <div className="flex-1">
                         <p className="text-[11px] text-muted-foreground uppercase font-medium mb-1">Code</p>
@@ -362,14 +362,14 @@ export default function ReassureursList() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => navigate(`/reassureurs/${reassureur.id}`)} className="p-2 rounded-lg hover:bg-secondary/60 text-muted-foreground transition-colors">
+                      <button onClick={() => navigate(`/reassureurs/${reassureur.id}`)} className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground transition-colors">
                         <Eye size={18} />
                       </button>
-                      <button onClick={() => handleEdit(reassureur)} className="p-2 rounded-lg hover:bg-primary/10 text-primary transition-colors">
+                      <button onClick={() => handleEdit(reassureur)} className="p-2 rounded-full hover:bg-primary/10 text-primary transition-colors">
                         <Edit2 size={18} />
                       </button>
                       {reassureur.isActive !== false && (
-                        <button onClick={() => handleDeactivate(reassureur.id)} className="p-2 rounded-lg hover:bg-destructive/10 text-destructive transition-colors">
+                        <button onClick={() => handleDeactivate(reassureur.id)} className="p-2 rounded-full hover:bg-destructive/10 text-destructive transition-colors">
                           <Trash2 size={18} />
                         </button>
                       )}
@@ -418,14 +418,14 @@ export default function ReassureursList() {
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page <= 1}
-                  className="p-1.5 rounded-lg border border-border text-muted-foreground disabled:opacity-40 disabled:cursor-not-allowed hover:bg-secondary/60"
+                  className="p-1.5 rounded-full border border-border text-muted-foreground disabled:opacity-40 disabled:cursor-not-allowed hover:bg-secondary/60"
                 >
                   <ChevronLeft size={16} />
                 </button>
                 <button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page >= totalPages}
-                  className="p-1.5 rounded-lg border border-border text-muted-foreground disabled:opacity-40 disabled:cursor-not-allowed hover:bg-secondary/60"
+                  className="p-1.5 rounded-full border border-border text-muted-foreground disabled:opacity-40 disabled:cursor-not-allowed hover:bg-secondary/60"
                 >
                   <ChevronRight size={16} />
                 </button>
@@ -536,19 +536,19 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card rounded-2xl shadow-sm w-full max-w-3xl max-h-[90vh] overflow-hidden border border-border">
+      <div className="bg-card rounded-3xl shadow-card w-full max-w-3xl max-h-[90vh] overflow-hidden border border-border">
         <div className="flex items-center justify-between p-6 border-b border-border">
-          <h2 className="font-display text-[18px] font-semibold text-foreground">
+          <h2 className="font-display text-[18px] font-bold text-foreground">
             {reassureur ? 'Modifier le réassureur' : 'Nouveau réassureur'}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
           {errors.submit && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-lg text-[13px] text-destructive">
+            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-2xl text-[13px] text-destructive">
               {errors.submit}
             </div>
           )}
@@ -564,7 +564,7 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
                 value={formData.raisonSociale || ''}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -580,7 +580,7 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
                 required
                 disabled={isEdit && isAccountLocked}
                 placeholder="401xxxxx"
-                className={`w-full px-3 py-2 border ${errors.compteComptable ? 'border-destructive' : 'border-border'} bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 ${isEdit && isAccountLocked ? 'bg-muted text-muted-foreground' : ''}`}
+                className={`w-full px-3 py-2 border ${errors.compteComptable ? 'border-destructive' : 'border-border'} bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 ${isEdit && isAccountLocked ? 'bg-muted text-muted-foreground' : ''}`}
               />
               {errors.compteComptable && <p className="mt-1 text-[11px] text-destructive">{errors.compteComptable}</p>}
               {isEdit && isAccountLocked && <p className="mt-1 text-[11px] text-muted-foreground/70">Verrouillé après création</p>}
@@ -593,7 +593,7 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
                 name="formeJuridique"
                 value={formData.formeJuridique || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -606,7 +606,7 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
                     name="resident"
                     checked={formData.resident === true}
                     onChange={handleChange}
-                    className="w-4 h-4 text-primary rounded border-border focus:ring-primary"
+                    className="w-4 h-4 text-primary rounded-md border-border focus:ring-primary"
                   />
                   <span className="text-[13px] text-secondary-foreground">Oui</span>
                 </label>
@@ -625,7 +625,7 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
                 value={formData.identifiantUnique || ''}
                 onChange={handleChange}
                 placeholder="1234567A"
-                className={`w-full px-3 py-2 border ${errors.identifiantUnique ? 'border-destructive' : 'border-border'} bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20`}
+                className={`w-full px-3 py-2 border ${errors.identifiantUnique ? 'border-destructive' : 'border-border'} bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20`}
               />
               {errors.identifiantUnique && <p className="mt-1 text-[11px] text-destructive">{errors.identifiantUnique}</p>}
               {formData.resident && !errors.identifiantUnique && (
@@ -640,7 +640,7 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
                 name="rne"
                 value={formData.rne || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
               <p className="mt-1 text-[11px] text-muted-foreground/70">Ancien format — remplacé par Identifiant Unique</p>
             </div>
@@ -652,7 +652,7 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
                 name="adresse"
                 value={formData.adresse || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -663,7 +663,7 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
                 name="pays"
                 value={formData.pays || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -674,19 +674,19 @@ function ReassureurModal({ reassureur, onClose }: ReassureurModalProps) {
                 name="capital"
                 value={formData.capital || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-3 mt-6 pt-6 border-t border-border">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-lg transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-full transition-colors">
               Annuler
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {mutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
             </button>
@@ -879,30 +879,30 @@ function ReassureurImportModal({ onClose }: ImportModalProps) {
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card rounded-2xl shadow-sm w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col border border-border">
+      <div className="bg-card rounded-3xl shadow-card w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col border border-border">
         <div className="flex items-center justify-between p-6 border-b border-border">
-          <h2 className="font-display text-[18px] font-semibold text-foreground">Importer des réassureurs (Excel)</h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
+          <h2 className="font-display text-[18px] font-bold text-foreground">Importer des réassureurs (Excel)</h2>
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <div className="p-6 overflow-y-auto flex-1">
           {parseError && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-lg text-[13px] text-destructive">
+            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-2xl text-[13px] text-destructive">
               {parseError}
             </div>
           )}
 
           {step === 'upload' && (
             <div>
-              <div className="border-2 border-dashed border-border rounded-xl p-8 text-center">
+              <div className="border-2 border-dashed border-border rounded-2xl p-8 text-center">
                 <Upload className="mx-auto text-muted-foreground/70 mb-3" size={32} />
                 <p className="text-[13px] text-muted-foreground mb-1">Sélectionnez un fichier Excel ou CSV</p>
                 <p className="text-[11px] text-muted-foreground/70 mb-4">
                   Colonnes attendues : Raison Sociale (obligatoire), Compte Comptable (obligatoire), Identifiant Unique, Résident, RNE, Forme Juridique, Adresse, Pays, Capital
                 </p>
-                <label className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg text-[13px] font-medium cursor-pointer hover:bg-primary/90 transition-colors">
+                <label className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-full text-[13px] font-medium cursor-pointer hover:bg-primary/90 transition-colors">
                   <Upload size={16} />
                   Choisir un fichier
                   <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFile} className="hidden" />
@@ -940,7 +940,7 @@ function ReassureurImportModal({ onClose }: ImportModalProps) {
                 )}
               </div>
 
-              <div className="border border-border rounded-lg overflow-hidden">
+              <div className="border border-border rounded-2xl overflow-hidden">
                 <div className="max-h-80 overflow-y-auto">
                   <table className="w-full">
                     <thead className="bg-secondary/40 border-b border-border sticky top-0">
@@ -988,7 +988,7 @@ function ReassureurImportModal({ onClose }: ImportModalProps) {
                 )}
               </div>
               {result.failed > 0 && (
-                <div className="border border-border rounded-lg overflow-hidden">
+                <div className="border border-border rounded-2xl overflow-hidden">
                   <div className="max-h-64 overflow-y-auto divide-y divide-border">
                     {result.results
                       .filter((r: any) => !r.success)
@@ -1007,19 +1007,19 @@ function ReassureurImportModal({ onClose }: ImportModalProps) {
 
         <div className="flex items-center justify-end gap-3 p-6 border-t border-border">
           {step === 'result' ? (
-            <button onClick={onClose} className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+            <button onClick={onClose} className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors">
               Fermer
             </button>
           ) : (
             <>
-              <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-lg transition-colors">
+              <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-full transition-colors">
                 Annuler
               </button>
               {step === 'preview' && (
                 <button
                   onClick={handleConfirmImport}
                   disabled={validRows.length === 0 || importMutation.isPending}
-                  className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
                 >
                   {importMutation.isPending ? 'Import en cours...' : `Importer ${validRows.length} réassureur(s)`}
                 </button>
@@ -1078,20 +1078,20 @@ function ReassureurBulkEditModal({ ids, onClose, onDone }: BulkEditModalProps) {
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card rounded-2xl shadow-sm w-full max-w-lg overflow-hidden border border-border">
+      <div className="bg-card rounded-3xl shadow-card w-full max-w-lg overflow-hidden border border-border">
         <div className="flex items-center justify-between p-6 border-b border-border">
           <div>
-            <h2 className="font-display text-[18px] font-semibold text-foreground">Modification en masse</h2>
+            <h2 className="font-display text-[18px] font-bold text-foreground">Modification en masse</h2>
             <p className="text-[12px] text-muted-foreground mt-0.5">{ids.length} réassureur(s) sélectionné(s)</p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6">
           {error && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-lg text-[13px] text-destructive">
+            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-2xl text-[13px] text-destructive">
               {error}
             </div>
           )}
@@ -1106,7 +1106,7 @@ function ReassureurBulkEditModal({ ids, onClose, onDone }: BulkEditModalProps) {
                 type="checkbox"
                 checked={applyPays}
                 onChange={(e) => setApplyPays(e.target.checked)}
-                className="mt-2.5 rounded border-border text-primary focus:ring-primary"
+                className="mt-2.5 rounded-md border-border text-primary focus:ring-primary"
               />
               <div className="flex-1">
                 <label className="block text-[12px] font-medium text-secondary-foreground mb-1.5">Pays</label>
@@ -1115,7 +1115,7 @@ function ReassureurBulkEditModal({ ids, onClose, onDone }: BulkEditModalProps) {
                   value={pays}
                   onChange={(e) => setPays(e.target.value)}
                   disabled={!applyPays}
-                  className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-muted disabled:text-muted-foreground/70"
+                  className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-muted disabled:text-muted-foreground/70"
                 />
               </div>
             </div>
@@ -1125,7 +1125,7 @@ function ReassureurBulkEditModal({ ids, onClose, onDone }: BulkEditModalProps) {
                 type="checkbox"
                 checked={applyForme}
                 onChange={(e) => setApplyForme(e.target.checked)}
-                className="mt-2.5 rounded border-border text-primary focus:ring-primary"
+                className="mt-2.5 rounded-md border-border text-primary focus:ring-primary"
               />
               <div className="flex-1">
                 <label className="block text-[12px] font-medium text-secondary-foreground mb-1.5">Forme Juridique</label>
@@ -1134,14 +1134,14 @@ function ReassureurBulkEditModal({ ids, onClose, onDone }: BulkEditModalProps) {
                   value={formeJuridique}
                   onChange={(e) => setFormeJuridique(e.target.value)}
                   disabled={!applyForme}
-                  className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-muted disabled:text-muted-foreground/70"
+                  className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-muted disabled:text-muted-foreground/70"
                 />
               </div>
             </div>
 
             <div>
               <label className="block text-[12px] font-medium text-secondary-foreground mb-1.5">Statut</label>
-              <div className="flex gap-1 bg-secondary rounded-lg p-1">
+              <div className="flex gap-1 bg-secondary rounded-full p-1">
                 {(
                   [
                     { key: 'NONE', label: 'Ne pas changer' },
@@ -1153,7 +1153,7 @@ function ReassureurBulkEditModal({ ids, onClose, onDone }: BulkEditModalProps) {
                     key={opt.key}
                     type="button"
                     onClick={() => setStatutAction(opt.key)}
-                    className={`flex-1 px-3 py-1.5 text-[12px] font-medium rounded-md transition-colors ${
+                    className={`flex-1 px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors ${
                       statutAction === opt.key ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -1165,13 +1165,13 @@ function ReassureurBulkEditModal({ ids, onClose, onDone }: BulkEditModalProps) {
           </div>
 
           <div className="flex items-center justify-end gap-3 mt-6 pt-6 border-t border-border">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-lg transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-full transition-colors">
               Annuler
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {mutation.isPending ? 'Application...' : `Appliquer à ${ids.length} réassureur(s)`}
             </button>

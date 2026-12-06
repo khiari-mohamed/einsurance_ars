@@ -18,7 +18,7 @@ interface Props {
   showErrors?: boolean;
 }
 
-const inputCls = 'w-full rounded border border-border bg-background px-2 py-1 text-sm disabled:opacity-60';
+const inputCls = 'w-full rounded-2xl border border-border bg-background px-2 py-1 text-sm disabled:opacity-60';
 const labelCls = 'mb-0.5 block text-xs text-muted-foreground';
 
 function Money({ label, value, onChange, disabled, hint }: {
@@ -36,7 +36,7 @@ function ReadOnly({ label, value, emphasise }: { label: string; value: string; e
   return (
     <div>
       <label className={labelCls}>{label}</label>
-      <div className={`rounded border border-dashed border-border bg-muted/40 px-2 py-1 text-right text-sm tabular-nums ${emphasise ? 'font-semibold' : ''}`}>{value}</div>
+      <div className={`rounded-xl border border-dashed border-border bg-muted/40 px-2 py-1 text-right text-sm tabular-nums ${emphasise ? 'font-semibold' : ''}`}>{value}</div>
     </div>
   );
 }
@@ -88,7 +88,7 @@ export default function BordereauLinesEditor({ type, currency, lines, onChange, 
         </Button>
       </div>
 
-      <div className="divide-y rounded-lg border border-border">
+      <div className="divide-y rounded-2xl border border-border">
         {lines.map((line, i) => {
           const calc = calcLineOf(type, line);
           const figure = computeLineFigure(type, calc);
@@ -173,7 +173,7 @@ export default function BordereauLinesEditor({ type, currency, lines, onChange, 
                       : <Money label="Prime nette (sans prime brute)" value={line.num.primeNette} onChange={(v) => setNum(i, 'primeNette', v)} disabled={disabled} />}
                   </div>
 
-                  <div className="rounded-md border border-border/70 bg-muted/20 p-2">
+                  <div className="rounded-2xl border border-border/70 bg-muted/20 p-2">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold uppercase text-muted-foreground">Calendrier de paiement (tranches)</span>
                       <div className="flex gap-2">
@@ -261,7 +261,7 @@ export default function BordereauLinesEditor({ type, currency, lines, onChange, 
       </div>
 
       {errors.length > 0 && (
-        <ul role="alert" className="mt-3 list-disc space-y-0.5 rounded-lg border border-warning/30 bg-warning/10 p-3 pl-7 text-xs text-foreground">
+        <ul role="alert" className="mt-3 list-disc space-y-0.5 rounded-2xl border border-warning/30 bg-warning/10 p-3 pl-7 text-xs text-foreground">
           {errors.map((e, n) => <li key={n}>{e}</li>)}
         </ul>
       )}

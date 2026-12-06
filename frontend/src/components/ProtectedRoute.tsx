@@ -23,7 +23,7 @@ export default function ProtectedRoute({ children, requiredRoute }: ProtectedRou
           <p className="text-sm text-gray-500">Vous n'avez pas les permissions nécessaires pour accéder à cette page.</p>
           <button
             onClick={() => window.history.back()}
-            className="mt-6 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="mt-6 px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors"
           >
             Retour
           </button>

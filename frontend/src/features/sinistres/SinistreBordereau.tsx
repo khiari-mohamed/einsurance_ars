@@ -33,7 +33,7 @@ export default function SinistreBordereau() {
         </p>
         <button
           onClick={() => navigate('/bordereaux')}
-          className="inline-flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-lg hover:bg-blue-700"
+          className="inline-flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-full hover:bg-blue-700"
         >
           Aller au module Bordereaux
           <ArrowRight size={18} />

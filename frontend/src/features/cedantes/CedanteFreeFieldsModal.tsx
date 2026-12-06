@@ -69,17 +69,17 @@ export default function CedanteFreeFieldsModal({ cedanteId, freeFields, onClose 
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card rounded-2xl shadow-sm w-full max-w-lg max-h-[90vh] overflow-hidden border border-border">
+      <div className="bg-card rounded-3xl shadow-card w-full max-w-lg max-h-[90vh] overflow-hidden border border-border">
         <div className="flex items-center justify-between p-6 border-b border-border">
-          <h2 className="font-display text-[18px] font-semibold text-foreground">Champs libres</h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
+          <h2 className="font-display text-[18px] font-bold text-foreground">Champs libres</h2>
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
           {error && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-lg text-[13px] text-destructive">
+            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-2xl text-[13px] text-destructive">
               {error}
             </div>
           )}
@@ -96,19 +96,19 @@ export default function CedanteFreeFieldsModal({ cedanteId, freeFields, onClose 
                   placeholder="Nom du champ"
                   value={row.key}
                   onChange={(e) => updateRow(index, 'key', e.target.value)}
-                  className="flex-1 px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  className="flex-1 px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
                 <input
                   type="text"
                   placeholder="Valeur"
                   value={row.value}
                   onChange={(e) => updateRow(index, 'value', e.target.value)}
-                  className="flex-1 px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  className="flex-1 px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
                 <button
                   type="button"
                   onClick={() => removeRow(index)}
-                  className="p-2 rounded-lg hover:bg-destructive/10 text-destructive shrink-0"
+                  className="p-2 rounded-full hover:bg-destructive/10 text-destructive shrink-0"
                   title="Supprimer ce champ"
                 >
                   <Trash2 size={16} />
@@ -127,13 +127,13 @@ export default function CedanteFreeFieldsModal({ cedanteId, freeFields, onClose 
           </button>
 
           <div className="flex items-center justify-end gap-3 mt-6 pt-6 border-t border-border">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-lg transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-full transition-colors">
               Annuler
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {mutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
             </button>

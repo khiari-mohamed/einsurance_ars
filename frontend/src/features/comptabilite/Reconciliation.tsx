@@ -57,16 +57,16 @@ export default function Reconciliation() {
   return (
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="font-display text-2xl font-semibold text-foreground">Réconciliation Bancaire</h1>
+        <h1 className="font-display text-2xl font-bold text-foreground">Réconciliation Bancaire</h1>
         <div className="flex gap-4">
-          <div className="bg-warning/10 border border-warning/25 px-4 py-2 rounded-lg flex items-center gap-2">
+          <div className="bg-warning/10 border border-warning/25 px-4 py-2 rounded-2xl flex items-center gap-2">
             <AlertCircle className="text-warning" size={20} />
             <div><p className="text-xs text-muted-foreground">Mouvements non rapprochés</p><p className="text-lg font-bold text-warning">{movements.length}</p></div>
           </div>
           <button
             onClick={() => reconcileMutation.mutate()}
             disabled={!canConfirm || reconcileMutation.isPending}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-40"
+            className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 disabled:opacity-40"
           >
             <Link2 size={18} />
             {reconcileMutation.isPending ? 'Rapprochement...' : 'Rapprocher la sélection'}
@@ -158,7 +158,7 @@ export default function Reconciliation() {
       </div>
 
       {canConfirm && (
-        <div className="mt-4 p-3 bg-primary/10 border border-primary/30 rounded-lg flex items-center gap-2 text-sm text-foreground">
+        <div className="mt-4 p-3 bg-primary/10 border border-primary/30 rounded-2xl flex items-center gap-2 text-sm text-foreground">
           <CheckCircle size={16} /> Sélection prête — cliquez "Rapprocher la sélection" pour confirmer.
         </div>
       )}

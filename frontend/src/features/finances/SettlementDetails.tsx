@@ -49,10 +49,10 @@ export default function SettlementDetails({ settlementId }: Props) {
         <CardHeader><CardTitle>Montants</CardTitle></CardHeader>
         <CardContent>
           <div className="grid grid-cols-4 gap-4">
-            <div className="p-4 bg-blue-50 rounded-lg"><p className="text-sm text-gray-600">Montant</p><p className="text-2xl font-bold text-blue-600">{formatCurrency(settlement.montant, settlement.currency)}</p></div>
-            <div className="p-4 bg-green-50 rounded-lg"><p className="text-sm text-gray-600">Équivalent TND</p><p className="text-2xl font-bold text-green-600">{formatCurrency(settlement.montantTnd ?? settlement.montant, 'TND')}</p></div>
-            {settlement.tauxRealisation != null && <div className="p-4 bg-gray-50 rounded-lg"><p className="text-sm text-gray-600">Taux réalisation</p><p className="text-lg font-semibold">{settlement.tauxRealisation}</p></div>}
-            {settlement.tauxReglement != null && <div className="p-4 bg-gray-50 rounded-lg"><p className="text-sm text-gray-600">Taux règlement</p><p className="text-lg font-semibold">{settlement.tauxReglement}</p></div>}
+            <div className="p-4 bg-blue-50 rounded-2xl"><p className="text-sm text-gray-600">Montant</p><p className="text-2xl font-bold text-blue-600">{formatCurrency(settlement.montant, settlement.currency)}</p></div>
+            <div className="p-4 bg-green-50 rounded-2xl"><p className="text-sm text-gray-600">Équivalent TND</p><p className="text-2xl font-bold text-green-600">{formatCurrency(settlement.montantTnd ?? settlement.montant, 'TND')}</p></div>
+            {settlement.tauxRealisation != null && <div className="p-4 bg-gray-50 rounded-2xl"><p className="text-sm text-gray-600">Taux réalisation</p><p className="text-lg font-semibold">{settlement.tauxRealisation}</p></div>}
+            {settlement.tauxReglement != null && <div className="p-4 bg-gray-50 rounded-2xl"><p className="text-sm text-gray-600">Taux règlement</p><p className="text-lg font-semibold">{settlement.tauxReglement}</p></div>}
           </div>
           <div className="mt-4 flex items-center gap-3">
             {settlement.validatedAt ? (
@@ -72,10 +72,10 @@ export default function SettlementDetails({ settlementId }: Props) {
           <CardHeader><CardTitle>Mouvements liés</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             {settlement.encaissements?.map((e) => (
-              <div key={e.id} className="flex justify-between p-2 bg-green-50 rounded text-sm"><span className="font-mono">{e.reference}</span><span className="font-semibold">{formatCurrency(e.montant, e.currency)}</span></div>
+              <div key={e.id} className="flex justify-between p-2 bg-green-50 rounded-xl text-sm"><span className="font-mono">{e.reference}</span><span className="font-semibold">{formatCurrency(e.montant, e.currency)}</span></div>
             ))}
             {settlement.decaissements?.map((d) => (
-              <div key={d.id} className="flex justify-between p-2 bg-red-50 rounded text-sm"><span className="font-mono">{d.reference}</span><span className="font-semibold">{formatCurrency(d.montant, d.currency)}</span></div>
+              <div key={d.id} className="flex justify-between p-2 bg-red-50 rounded-xl text-sm"><span className="font-mono">{d.reference}</span><span className="font-semibold">{formatCurrency(d.montant, d.currency)}</span></div>
             ))}
           </CardContent>
         </Card>

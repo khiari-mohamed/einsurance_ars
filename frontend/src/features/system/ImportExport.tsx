@@ -106,7 +106,7 @@ export default function ImportExport() {
                   type="file"
                   accept=".xlsx,.xls"
                   onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                  className="border rounded px-3 py-2 flex-1"
+                  className="border rounded-2xl px-3 py-2 flex-1"
                 />
                 <Button
                   onClick={() => selectedFile && importMutation.mutate(selectedFile)}

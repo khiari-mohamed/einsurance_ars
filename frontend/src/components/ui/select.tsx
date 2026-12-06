@@ -30,12 +30,12 @@ export function SelectTrigger({ children, className, disabled }: { children: Rea
       onClick={() => !disabled && context.setOpen(!context.open)}
       disabled={disabled}
       className={cn(
-        'flex h-10 w-full items-center justify-between rounded-xl border border-border bg-secondary px-3 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground/70 transition-colors focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-10 w-full items-center justify-between rounded-2xl border border-border bg-secondary px-4 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground/70 transition-colors hover:border-primary/30 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50',
         className
       )}
     >
       {children}
-      <ChevronDown className="h-4 w-4 text-muted-foreground/70" />
+      <ChevronDown className={cn('h-4 w-4 text-muted-foreground/70 transition-transform', context.open && 'rotate-180')} />
     </button>
   );
 }
@@ -53,7 +53,7 @@ export function SelectContent({ children, className }: { children: React.ReactNo
   return (
     <>
       <div className="fixed inset-0 z-40" onClick={() => context.setOpen(false)} />
-      <div className={cn('absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-border bg-card py-1 shadow-lg', className)}>
+      <div className={cn('absolute z-50 mt-2 max-h-60 w-full overflow-auto rounded-2xl border border-border bg-popover p-1 shadow-pop', className)}>
         {children}
       </div>
     </>
@@ -67,8 +67,8 @@ export function SelectItem({ value, children, className }: { value: string; chil
     <div
       onClick={() => context.onValueChange(value)}
       className={cn(
-        'relative flex cursor-pointer select-none items-center px-3 py-2 text-sm text-foreground outline-none transition-colors hover:bg-secondary/60 focus:bg-secondary/60',
-        context.value === value && 'bg-primary/10 font-medium text-accent-foreground',
+        'relative flex cursor-pointer select-none items-center rounded-xl px-3 py-2 text-sm text-foreground outline-none transition-colors hover:bg-secondary focus:bg-secondary',
+        context.value === value && 'bg-accent font-semibold text-accent-foreground',
         className
       )}
     >

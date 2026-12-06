@@ -77,7 +77,7 @@ export default function BudgetVsActualDashboard() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-foreground">Budget vs Actual</h2>
+          <h2 className="font-display text-2xl font-bold tracking-[-0.02em] text-foreground">Budget vs Actual</h2>
           <p className="text-muted-foreground">Annual performance tracking</p>
         </div>
         <div className="flex gap-2">
@@ -100,7 +100,7 @@ export default function BudgetVsActualDashboard() {
             <div className="text-sm text-muted-foreground">Total Budget</div>
             <Target className="w-5 h-5 text-primary" />
           </div>
-          <div className="font-display text-2xl font-semibold text-foreground">
+          <div className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-foreground">
             {budget?.totalBudget.toLocaleString()} TND
           </div>
         </Card>
@@ -110,7 +110,7 @@ export default function BudgetVsActualDashboard() {
             <div className="text-sm text-muted-foreground">Actual Revenue</div>
             <DollarSign className="w-5 h-5 text-success" />
           </div>
-          <div className="font-display text-2xl font-semibold text-foreground">
+          <div className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-foreground">
             {actual?.totalRevenue.toLocaleString()} TND
           </div>
         </Card>
@@ -122,7 +122,7 @@ export default function BudgetVsActualDashboard() {
               className: `w-5 h-5 ${getVarianceColor(totalVariance)}`,
             })}
           </div>
-          <div className={`font-display text-2xl font-semibold ${getVarianceColor(totalVariance)}`}>
+          <div className={`font-display text-2xl font-bold tabular-nums tracking-[-0.02em] ${getVarianceColor(totalVariance)}`}>
             {totalVariance >= 0 ? '+' : ''}{totalVariance.toFixed(1)}%
           </div>
         </Card>
@@ -130,7 +130,7 @@ export default function BudgetVsActualDashboard() {
 
       {/* By Cedant */}
       <Card className="p-6">
-        <h3 className="font-display text-lg font-semibold mb-4 text-foreground">Performance by Cedant</h3>
+        <h3 className="font-display text-lg font-bold tracking-[-0.02em] mb-4 text-foreground">Performance by Cedant</h3>
         <div className="space-y-3">
           {budget && actual && Object.keys(budget.budgetByCedant).map((cedant) => {
             const budgetAmount = budget.budgetByCedant[cedant] || 0;
@@ -150,13 +150,13 @@ export default function BudgetVsActualDashboard() {
                   <span>Budget: {budgetAmount.toLocaleString()} TND</span>
                   <span>Actual: {actualAmount.toLocaleString()} TND</span>
                 </div>
-                <div className="w-full h-2 bg-secondary rounded-full overflow-hidden">
+                <div className="w-full h-2.5 bg-secondary rounded-full overflow-hidden">
                   <div
-                    className={`h-full ${achievement >= 100 ? 'bg-success' : achievement >= 75 ? 'bg-warning' : 'bg-destructive'}`}
+                    className={`h-full rounded-full ${achievement >= 100 ? 'bg-success' : achievement >= 75 ? 'bg-warning' : 'bg-destructive'}`}
                     style={{ width: `${Math.min(achievement, 100)}%` }}
                   />
                 </div>
-                <div className="text-xs text-muted-foreground mt-1">
+                <div className="text-xs tabular-nums text-muted-foreground mt-1.5">
                   {achievement.toFixed(0)}% achieved
                 </div>
               </div>
@@ -167,7 +167,7 @@ export default function BudgetVsActualDashboard() {
 
       {/* By Branch */}
       <Card className="p-6">
-        <h3 className="font-display text-lg font-semibold mb-4 text-foreground">Performance by Branch</h3>
+        <h3 className="font-display text-lg font-bold tracking-[-0.02em] mb-4 text-foreground">Performance by Branch</h3>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
           {budget && actual && Object.keys(budget.budgetByBranch).map((branch) => {
             const budgetAmount = budget.budgetByBranch[branch] || 0;
@@ -175,7 +175,7 @@ export default function BudgetVsActualDashboard() {
             const variance = calculateVariance(actualAmount, budgetAmount);
 
             return (
-              <div key={branch} className="border border-border rounded-lg p-4">
+              <div key={branch} className="rounded-2xl border border-border bg-secondary/40 p-4 transition-all hover:-translate-y-0.5 hover:shadow-card">
                 <div className="text-sm font-semibold mb-2 text-foreground">{branch}</div>
                 <div className="text-xs text-muted-foreground mb-1">
                   Budget: {budgetAmount.toLocaleString()}

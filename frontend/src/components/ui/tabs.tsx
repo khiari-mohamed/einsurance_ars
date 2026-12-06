@@ -13,7 +13,7 @@ export function Tabs({ value, onValueChange, children, className }: { value: str
 
 export function TabsList({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('inline-flex h-10 items-center justify-center rounded-xl bg-secondary p-1 text-muted-foreground', className)}>
+    <div className={cn('inline-flex h-11 items-center justify-center rounded-full border border-border bg-secondary p-1 text-muted-foreground', className)}>
       {children}
     </div>
   );
@@ -27,8 +27,8 @@ export function TabsTrigger({ value, children, className }: { value: string; chi
     <button
       onClick={() => context.onValueChange(value)}
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
-        isActive ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+        'inline-flex h-9 items-center justify-center whitespace-nowrap rounded-full px-4 text-sm font-semibold ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+        isActive ? 'bg-rail text-rail-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
         className
       )}
     >
@@ -42,7 +42,7 @@ export function TabsContent({ value, children, className }: { value: string; chi
   if (!context) throw new Error('TabsContent must be used within Tabs');
   if (context.value !== value) return null;
   return (
-    <div className={cn('mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2', className)}>
+    <div className={cn('mt-3 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2', className)}>
       {children}
     </div>
   );

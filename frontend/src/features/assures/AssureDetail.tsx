@@ -52,7 +52,7 @@ const ITEMS_PER_PAGE = 6;
 // app if the accent color is ever changed via the theme's chart tokens.
 const CHART_COLORS = [
   'hsl(var(--chart-1))',
-  'hsl(var(--chart-5))',
+  'hsl(var(--chart-4))',
   'hsl(var(--chart-3))',
   'hsl(var(--chart-2))',
   'hsl(var(--chart-4))',
@@ -410,16 +410,16 @@ export default function AssureDetail() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate('/assures')}
-            className="p-2 rounded-lg hover:bg-secondary transition-colors"
+            className="p-2 rounded-full hover:bg-secondary transition-colors"
           >
             <ArrowLeft size={20} className="text-foreground" />
           </button>
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-primary to-[hsl(var(--chart-5))] flex items-center justify-center text-primary-foreground font-semibold text-[15px]">
+            <div className="w-11 h-11 rounded-full bg-gradient-to-br from-primary to-[hsl(var(--chart-4))] flex items-center justify-center text-primary-foreground font-semibold text-[15px]">
               {assure.raisonSociale?.slice(0, 2).toUpperCase() || 'AS'}
             </div>
             <div>
-              <h1 className="font-display text-[24px] font-semibold text-foreground">{assure.raisonSociale}</h1>
+              <h1 className="font-display text-[24px] font-bold text-foreground">{assure.raisonSociale}</h1>
               <div className="flex items-center gap-3 mt-1">
                 <p className="text-[13px] text-muted-foreground">Code: {assure.code}</p>
                 {assure.oldCode && (
@@ -438,7 +438,7 @@ export default function AssureDetail() {
           {canOverrideCode && (
             <button
               onClick={() => setIsOverrideModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-warning hover:bg-warning/10 rounded-lg transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-warning hover:bg-warning/10 rounded-full transition-colors"
             >
               <Edit2 size={16} />
               Modifier le code
@@ -447,7 +447,7 @@ export default function AssureDetail() {
           {assure.isActive !== false && (
             <button
               onClick={handleDeactivate}
-              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-destructive hover:bg-destructive/10 rounded-full transition-colors"
             >
               <Trash2 size={16} />
               Désactiver
@@ -465,10 +465,10 @@ export default function AssureDetail() {
           bg="bg-primary/10"
         />
         <StatCard
-          icon={<BarChart3 size={18} className="text-[hsl(var(--chart-5))]" />}
+          icon={<BarChart3 size={18} className="text-[hsl(var(--chart-4))]" />}
           label="Facultatives"
           value={categoryChartData.find((d) => d.name === 'Facultative')?.value ?? 0}
-          bg="bg-[hsl(var(--chart-5)/0.10)]"
+          bg="bg-[hsl(var(--chart-4)/0.10)]"
         />
         <StatCard
           icon={<BarChart3 size={18} className="text-[hsl(var(--chart-3))]" />}
@@ -487,7 +487,7 @@ export default function AssureDetail() {
       {contracts.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           <div className="bg-card border border-border rounded-2xl p-6">
-            <h2 className="font-display text-[14px] font-semibold text-foreground mb-4 flex items-center gap-2">
+            <h2 className="font-display text-[14px] font-bold text-foreground mb-4 flex items-center gap-2">
               <PieChartIcon size={16} />
               Répartition par catégorie
             </h2>
@@ -519,7 +519,7 @@ export default function AssureDetail() {
           </div>
 
           <div className="bg-card border border-border rounded-2xl p-6">
-            <h2 className="font-display text-[14px] font-semibold text-foreground mb-4 flex items-center gap-2">
+            <h2 className="font-display text-[14px] font-bold text-foreground mb-4 flex items-center gap-2">
               <BarChart3 size={16} />
               Contrats par année d'effet
             </h2>
@@ -548,7 +548,7 @@ export default function AssureDetail() {
         <div className="lg:col-span-2 space-y-6">
           {/* Informations générales */}
           <div className="bg-card border border-border rounded-2xl p-6">
-            <h2 className="font-display text-[16px] font-semibold text-foreground mb-4 flex items-center gap-2">
+            <h2 className="font-display text-[16px] font-bold text-foreground mb-4 flex items-center gap-2">
               <Building2 size={18} />
               Informations générales
             </h2>
@@ -576,7 +576,7 @@ export default function AssureDetail() {
           {/* Contacts */}
           <div className="bg-card border border-border rounded-2xl p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-[16px] font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-[16px] font-bold text-foreground flex items-center gap-2">
                 <Phone size={18} />
                 Contacts
               </h2>
@@ -585,7 +585,7 @@ export default function AssureDetail() {
                   setEditingContact(null);
                   setIsContactModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-full transition-colors"
               >
                 <Plus size={16} />
                 Ajouter
@@ -594,7 +594,7 @@ export default function AssureDetail() {
             {assure.contacts && assure.contacts.length > 0 ? (
               <div className="space-y-3">
                 {assure.contacts.map((contact: AssureContact) => (
-                  <div key={contact.id} className="p-3 border border-border rounded-lg hover:bg-secondary/40 transition-colors">
+                  <div key={contact.id} className="p-3 border border-border rounded-2xl hover:bg-secondary/40 transition-colors">
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         <p className="text-[13px] font-medium text-foreground">
@@ -615,13 +615,13 @@ export default function AssureDetail() {
                             setEditingContact(contact);
                             setIsContactModalOpen(true);
                           }}
-                          className="p-1 rounded hover:bg-primary/10 text-primary"
+                          className="p-1 rounded-full hover:bg-primary/10 text-primary"
                         >
                           <Edit2 size={14} />
                         </button>
                         <button
                           onClick={() => handleDeleteContact(contact.id)}
-                          className="p-1 rounded hover:bg-destructive/10 text-destructive"
+                          className="p-1 rounded-full hover:bg-destructive/10 text-destructive"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -656,7 +656,7 @@ export default function AssureDetail() {
 
           {assure.freeFields?.notes && (
             <div className="bg-card border border-border rounded-2xl p-6">
-              <h2 className="font-display text-[16px] font-semibold text-foreground mb-4 flex items-center gap-2">
+              <h2 className="font-display text-[16px] font-bold text-foreground mb-4 flex items-center gap-2">
                 <FileText size={18} />
                 Notes
               </h2>
@@ -669,7 +669,7 @@ export default function AssureDetail() {
         <div className="space-y-6">
           {/* Status Card */}
           <div className="bg-card border border-border rounded-2xl p-6">
-            <h2 className="font-display text-[16px] font-semibold text-foreground mb-4">Statut</h2>
+            <h2 className="font-display text-[16px] font-bold text-foreground mb-4">Statut</h2>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[13px] text-muted-foreground">Actif</span>
@@ -689,13 +689,13 @@ export default function AssureDetail() {
           {/* Documents */}
           <div className="bg-card border border-border rounded-2xl p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-[16px] font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-[16px] font-bold text-foreground flex items-center gap-2">
                 <FileText size={18} />
                 Documents
               </h2>
               <button
                 onClick={() => setIsDocumentUploadOpen(true)}
-                className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
+                className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors"
               >
                 <Plus size={16} />
                 Ajouter
@@ -709,7 +709,7 @@ export default function AssureDetail() {
                   return (
                     <div
                       key={doc.id}
-                      className="flex items-center justify-between p-2.5 border border-border rounded-lg hover:bg-secondary/40 transition-colors"
+                      className="flex items-center justify-between p-2.5 border border-border rounded-full hover:bg-secondary/40 transition-colors"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <Icon size={16} className="text-muted-foreground shrink-0" />
@@ -725,7 +725,7 @@ export default function AssureDetail() {
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           onClick={() => setViewerDocument(doc)}
-                          className="p-1.5 rounded hover:bg-primary/10 text-primary"
+                          className="p-1.5 rounded-full hover:bg-primary/10 text-primary"
                           title="Aperçu"
                         >
                           <Eye size={14} />
@@ -746,7 +746,7 @@ export default function AssureDetail() {
                               URL.revokeObjectURL(url);
                             } catch { /* ignore */ }
                           }}
-                          className="p-1.5 rounded hover:bg-secondary text-muted-foreground"
+                          className="p-1.5 rounded-full hover:bg-secondary text-muted-foreground"
                           title="Télécharger"
                         >
                           <Download size={14} />
@@ -766,7 +766,7 @@ export default function AssureDetail() {
       {/* Contrats — full width: search, filters, table, pagination, export */}
       <div className="bg-card border border-border rounded-2xl p-6 mt-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <h2 className="font-display text-[16px] font-semibold text-foreground flex items-center gap-2">
+          <h2 className="font-display text-[16px] font-bold text-foreground flex items-center gap-2">
             <FileCheck size={18} />
             Contrats
             <span className="text-[12px] font-normal text-muted-foreground">
@@ -776,7 +776,7 @@ export default function AssureDetail() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowFilters((v) => !v)}
-              className={`relative flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium rounded-lg transition-colors ${
+              className={`relative flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium rounded-full transition-colors ${
                 showFilters ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary'
               }`}
             >
@@ -791,7 +791,7 @@ export default function AssureDetail() {
             <button
               onClick={handleExportExcel}
               disabled={filteredContracts.length === 0}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-success bg-success/10 hover:bg-success/20 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-success bg-success/10 hover:bg-success/20 rounded-full transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <FileSpreadsheet size={14} />
               Export Excel
@@ -807,7 +807,7 @@ export default function AssureDetail() {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Rechercher un contrat (référence, cédante, police...)"
-            className="w-full pl-9 pr-9 py-2 border border-input bg-background text-foreground rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+            className="w-full pl-9 pr-9 py-2 border border-input bg-background text-foreground rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
           />
           {searchTerm && (
             <button
@@ -821,13 +821,13 @@ export default function AssureDetail() {
 
         {/* Filter panel */}
         {showFilters && (
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 p-4 mb-4 bg-secondary/40 rounded-lg">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 p-4 mb-4 bg-secondary/40 rounded-2xl">
             <div>
               <label className="block text-[11px] font-medium text-muted-foreground mb-1">Catégorie</label>
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value as ContractTypeFilter)}
-                className="w-full px-2.5 py-1.5 border border-input rounded-lg text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="w-full px-2.5 py-1.5 border border-input rounded-2xl text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="ALL">Toutes</option>
                 <option value="FACULTATIVE">Facultative</option>
@@ -839,7 +839,7 @@ export default function AssureDetail() {
               <select
                 value={reassuranceFilter}
                 onChange={(e) => setReassuranceFilter(e.target.value as ReassuranceFilter)}
-                className="w-full px-2.5 py-1.5 border border-input rounded-lg text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="w-full px-2.5 py-1.5 border border-input rounded-2xl text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="ALL">Toutes</option>
                 <option value="PROPORTIONNEL">Proportionnel</option>
@@ -851,7 +851,7 @@ export default function AssureDetail() {
               <select
                 value={cedanteFilter}
                 onChange={(e) => setCedanteFilter(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-input rounded-lg text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="w-full px-2.5 py-1.5 border border-input rounded-2xl text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="ALL">Toutes</option>
                 {cedanteOptions.map((name) => (
@@ -867,7 +867,7 @@ export default function AssureDetail() {
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-input rounded-lg text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="w-full px-2.5 py-1.5 border border-input rounded-2xl text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
             <div>
@@ -876,7 +876,7 @@ export default function AssureDetail() {
                 type="date"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-input rounded-lg text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="w-full px-2.5 py-1.5 border border-input rounded-2xl text-[12px] bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
             {activeFilterCount > 0 && (
@@ -941,14 +941,14 @@ export default function AssureDetail() {
               <button
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 disabled={safePage === 1}
-                className="p-1.5 rounded-lg border border-border hover:bg-secondary/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="p-1.5 rounded-full border border-border hover:bg-secondary/40 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <ChevronLeft size={14} className="text-muted-foreground" />
               </button>
               <button
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 disabled={safePage === totalPages}
-                className="p-1.5 rounded-lg border border-border hover:bg-secondary/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="p-1.5 rounded-full border border-border hover:bg-secondary/40 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <ChevronRight size={14} className="text-muted-foreground" />
               </button>
@@ -973,9 +973,9 @@ export default function AssureDetail() {
       {/* Override Code Modal */}
       {isOverrideModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card border border-border rounded-2xl shadow-[0_20px_60px_-20px_rgba(0,0,0,0.65)] w-full max-w-md">
+          <div className="bg-card border border-border rounded-3xl shadow-[0_20px_60px_-20px_rgba(0,0,0,0.65)] w-full max-w-md">
             <div className="p-6 border-b border-border">
-              <h2 className="font-display text-[18px] font-semibold text-foreground">Modifier le code</h2>
+              <h2 className="font-display text-[18px] font-bold text-foreground">Modifier le code</h2>
               <p className="text-[13px] text-muted-foreground mt-1">Format: CLI-XXXX (ex: CLI-0042)</p>
             </div>
             <div className="p-6">
@@ -985,7 +985,7 @@ export default function AssureDetail() {
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value.toUpperCase())}
                 placeholder="CLI-0001"
-                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
               />
               <p className="text-[11px] text-warning mt-2 flex items-center gap-1.5">
                 <AlertTriangle size={13} className="flex-shrink-0" />
@@ -998,14 +998,14 @@ export default function AssureDetail() {
                   setIsOverrideModalOpen(false);
                   setNewCode('');
                 }}
-                className="px-4 py-2 text-[13px] font-medium text-foreground hover:bg-secondary rounded-lg transition-colors"
+                className="px-4 py-2 text-[13px] font-medium text-foreground hover:bg-secondary rounded-full transition-colors"
               >
                 Annuler
               </button>
               <button
                 onClick={handleOverrideCode}
                 disabled={overrideCodeMutation.isPending}
-                className="px-4 py-2 text-[13px] font-medium bg-warning text-warning-foreground rounded-lg hover:bg-warning/90 transition-colors disabled:opacity-50"
+                className="px-4 py-2 text-[13px] font-medium bg-warning text-warning-foreground rounded-full hover:bg-warning/90 transition-colors disabled:opacity-50"
               >
                 {overrideCodeMutation.isPending ? 'Modification...' : 'Confirmer'}
               </button>
@@ -1072,9 +1072,9 @@ interface StatCardProps {
 function StatCard({ icon, label, value, bg }: StatCardProps) {
   return (
     <div className="bg-card border border-border rounded-2xl p-4 flex items-center gap-3">
-      <div className={`w-10 h-10 rounded-xl ${bg} flex items-center justify-center shrink-0`}>{icon}</div>
+      <div className={`w-10 h-10 rounded-2xl ${bg} flex items-center justify-center shrink-0`}>{icon}</div>
       <div>
-        <p className="font-display text-[20px] font-semibold text-foreground leading-none">{value}</p>
+        <p className="font-display text-[20px] font-bold text-foreground leading-none">{value}</p>
         <p className="text-[11px] text-muted-foreground mt-1">{label}</p>
       </div>
     </div>
@@ -1135,7 +1135,7 @@ function DocumentViewerModal({ document: doc, onClose }: DocumentViewerModalProp
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-border rounded-2xl shadow-[0_20px_60px_-20px_rgba(0,0,0,0.65)] w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden">
+      <div className="bg-card border border-border rounded-3xl shadow-[0_20px_60px_-20px_rgba(0,0,0,0.65)] w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between p-4 border-b border-border shrink-0">
           <div className="min-w-0">
             <p className="text-[14px] font-semibold text-foreground truncate">{displayName}</p>
@@ -1152,12 +1152,12 @@ function DocumentViewerModal({ document: doc, onClose }: DocumentViewerModalProp
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => triggerDownload(displayName)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-foreground hover:bg-secondary rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-foreground hover:bg-secondary rounded-full transition-colors"
             >
               <Download size={14} />
               Télécharger
             </button>
-            <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground">
+            <button onClick={onClose} className="p-1.5 rounded-full hover:bg-secondary text-muted-foreground">
               <X size={18} />
             </button>
           </div>
@@ -1177,7 +1177,7 @@ function DocumentViewerModal({ document: doc, onClose }: DocumentViewerModalProp
               <p className="text-[13px] text-destructive">Impossible de charger le document.</p>
               <button
                 onClick={() => triggerDownload(displayName)}
-                className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg transition-colors"
+                className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-full transition-colors"
               >
                 <Download size={14} />
                 Télécharger à la place
@@ -1188,10 +1188,10 @@ function DocumentViewerModal({ document: doc, onClose }: DocumentViewerModalProp
           {!loading && !error && blobUrl && (
             <>
               {kind === 'pdf' && (
-                <iframe src={blobUrl} title={displayName} className="w-full h-full rounded-lg border border-border bg-card" />
+                <iframe src={blobUrl} title={displayName} className="w-full h-full rounded-2xl border border-border bg-card" />
               )}
               {kind === 'image' && (
-                <img src={blobUrl} alt={displayName} className="max-w-full max-h-full object-contain rounded-lg" />
+                <img src={blobUrl} alt={displayName} className="max-w-full max-h-full object-contain rounded-2xl" />
               )}
               {(kind === 'office' || kind === 'other') && (
                 <div className="flex flex-col items-center gap-3">
@@ -1203,7 +1203,7 @@ function DocumentViewerModal({ document: doc, onClose }: DocumentViewerModalProp
                   </p>
                   <button
                     onClick={() => triggerDownload(displayName)}
-                    className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg transition-colors"
+                    className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-full transition-colors"
                   >
                     <Download size={14} />
                     Télécharger le fichier

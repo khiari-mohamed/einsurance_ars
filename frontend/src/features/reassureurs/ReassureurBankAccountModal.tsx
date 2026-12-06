@@ -41,7 +41,7 @@ function CurrencySelect({ value, onChange, hasError }: { value: string; onChange
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => { setOpen((v) => !v); setSearch(''); }}
-        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border ${
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-2xl border ${
           hasError ? 'border-destructive' : 'border-border'
         } bg-secondary text-[13px] outline-none transition focus:ring-2 focus:ring-primary/20`}>
         <span className={selected ? 'text-foreground' : 'text-muted-foreground/70'}>
@@ -50,11 +50,11 @@ function CurrencySelect({ value, onChange, hasError }: { value: string; onChange
         <ChevronDown size={14} className={`text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute z-50 mt-1 w-full rounded-xl border border-border bg-card shadow-lg overflow-hidden">
+        <div className="absolute z-50 mt-1 w-full rounded-3xl border border-border bg-card shadow-pop overflow-hidden">
           <div className="p-2 border-b border-border">
             <input autoFocus type="text" value={search} onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher (code ou nom)..."
-              className="w-full px-2 py-1.5 text-[12px] rounded-lg border border-border bg-secondary text-foreground outline-none transition focus:ring-2 focus:ring-primary/20" />
+              className="w-full px-2 py-1.5 text-[12px] rounded-2xl border border-border bg-secondary text-foreground outline-none transition focus:ring-2 focus:ring-primary/20" />
           </div>
           <ul className="max-h-48 overflow-y-auto">
             {filtered.length === 0 ? (
@@ -185,19 +185,19 @@ export default function ReassureurBankAccountModal({
 
   return (
     <div className="fixed inset-0 bg-background/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="rounded-2xl border border-border bg-card shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden">
+      <div className="rounded-3xl border border-border bg-card shadow-pop w-full max-w-2xl max-h-[90vh] overflow-hidden">
         <div className="flex items-center justify-between p-6 border-b border-border">
-          <h2 className="font-display text-lg font-semibold text-foreground">
+          <h2 className="font-display text-lg font-bold text-foreground">
             {bankAccount ? 'Modifier le compte bancaire' : 'Nouveau compte bancaire'}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-secondary/60 text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
           {errors.submit && (
-            <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/25 text-[13px] text-destructive">
+            <div className="mb-4 p-3 rounded-2xl bg-destructive/10 border border-destructive/25 text-[13px] text-destructive">
               {errors.submit}
             </div>
           )}
@@ -213,7 +213,7 @@ export default function ReassureurBankAccountModal({
                 value={formData.banque}
                 onChange={handleChange}
                 required
-                className={`w-full px-3 py-2 rounded-xl border ${errors.banque ? 'border-destructive' : 'border-border'} bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
+                className={`w-full px-3 py-2 rounded-2xl border ${errors.banque ? 'border-destructive' : 'border-border'} bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
               />
               {errors.banque && <p className="mt-1 text-[11px] text-destructive">{errors.banque}</p>}
             </div>
@@ -225,7 +225,7 @@ export default function ReassureurBankAccountModal({
                 name="agence"
                 value={formData.agence}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -239,7 +239,7 @@ export default function ReassureurBankAccountModal({
                 value={formData.rib}
                 onChange={handleChange}
                 required
-                className={`w-full px-3 py-2 rounded-xl border ${errors.rib ? 'border-destructive' : 'border-border'} bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
+                className={`w-full px-3 py-2 rounded-2xl border ${errors.rib ? 'border-destructive' : 'border-border'} bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
               />
               {errors.rib && <p className="mt-1 text-[11px] text-destructive">{errors.rib}</p>}
             </div>
@@ -251,7 +251,7 @@ export default function ReassureurBankAccountModal({
                 name="iban"
                 value={formData.iban}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -266,7 +266,7 @@ export default function ReassureurBankAccountModal({
                 value={formData.swift}
                 onChange={handleChange}
                 placeholder="ex: BNPAFRPPXXX"
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
               {/* FIX: non-blocking warning, matches getSwiftWarning()'s documented
                   intent — informs, never prevents submission (Question 5.6.3 is
@@ -299,7 +299,7 @@ export default function ReassureurBankAccountModal({
                   name="isDefault"
                   checked={formData.isDefault}
                   onChange={handleChange}
-                  className="w-4 h-4 text-primary border-border rounded focus:ring-2 focus:ring-primary/20"
+                  className="w-4 h-4 text-primary border-border rounded-md focus:ring-2 focus:ring-primary/20"
                 />
                 <span className="text-[13px] font-medium text-muted-foreground">Compte principal</span>
               </label>
@@ -307,13 +307,13 @@ export default function ReassureurBankAccountModal({
           </div>
 
           <div className="flex items-center justify-end gap-3 mt-6 pt-6 border-t border-border">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-xl transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-full transition-colors">
               Annuler
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {mutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
             </button>

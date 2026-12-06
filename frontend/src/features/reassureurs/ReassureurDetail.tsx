@@ -247,12 +247,12 @@ export default function ReassureurDetail() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate('/reassureurs')}
-            className="p-2 rounded-xl hover:bg-secondary/60 text-muted-foreground transition-colors"
+            className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground transition-colors"
           >
             <ArrowLeft size={20} />
           </button>
           <div>
-            <h1 className="font-display text-2xl font-semibold text-foreground">{reassureur.raisonSociale}</h1>
+            <h1 className="font-display text-2xl font-bold text-foreground">{reassureur.raisonSociale}</h1>
             <div className="flex items-center gap-3 mt-1">
               <p className="text-[13px] text-muted-foreground">Code: {reassureur.code}</p>
               {reassureur.oldCode && (
@@ -270,7 +270,7 @@ export default function ReassureurDetail() {
           {isAdmin && (
             <button
               onClick={() => setIsOverrideModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-warning hover:bg-warning/10 rounded-xl transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-warning hover:bg-warning/10 rounded-full transition-colors"
             >
               <Edit2 size={16} />
               Modifier le code
@@ -279,7 +279,7 @@ export default function ReassureurDetail() {
           {reassureur.isActive !== false && (
             <button
               onClick={handleDeactivate}
-              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-destructive hover:bg-destructive/10 rounded-xl transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-destructive hover:bg-destructive/10 rounded-full transition-colors"
             >
               <Trash2 size={16} />
               Désactiver
@@ -292,8 +292,8 @@ export default function ReassureurDetail() {
         {/* Left Column */}
         <div className="lg:col-span-2 space-y-6">
           {/* Informations Générales */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
-            <h2 className="font-display text-base font-semibold text-foreground mb-4 flex items-center gap-2">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
+            <h2 className="font-display text-base font-bold text-foreground mb-4 flex items-center gap-2">
               <Building2 size={18} className="text-muted-foreground" />
               Informations générales
             </h2>
@@ -326,9 +326,9 @@ export default function ReassureurDetail() {
           </div>
 
           {/* Contacts */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-base font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
                 <Phone size={18} className="text-muted-foreground" />
                 Contacts
               </h2>
@@ -337,7 +337,7 @@ export default function ReassureurDetail() {
                   setEditingContact(null);
                   setIsContactModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-xl transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-full transition-colors"
               >
                 <Plus size={16} />
                 Ajouter
@@ -346,7 +346,7 @@ export default function ReassureurDetail() {
             {reassureur.contacts && reassureur.contacts.length > 0 ? (
               <div className="space-y-3">
                 {reassureur.contacts.map((contact: ReassureurContact) => (
-                  <div key={contact.id} className="p-3 border border-border/50 rounded-xl hover:bg-secondary/40 transition-colors">
+                  <div key={contact.id} className="p-3 border border-border/50 rounded-2xl hover:bg-secondary/40 transition-colors">
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         {/* FIX: `contact.isDefault` badge removed — the shared Contact
@@ -365,13 +365,13 @@ export default function ReassureurDetail() {
                             setEditingContact(contact);
                             setIsContactModalOpen(true);
                           }}
-                          className="p-1 rounded hover:bg-primary/10 text-primary"
+                          className="p-1 rounded-full hover:bg-primary/10 text-primary"
                         >
                           <Edit2 size={14} />
                         </button>
                         <button
                           onClick={() => handleDeleteContact(contact.id)}
-                          className="p-1 rounded hover:bg-destructive/10 text-destructive"
+                          className="p-1 rounded-full hover:bg-destructive/10 text-destructive"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -404,9 +404,9 @@ export default function ReassureurDetail() {
           </div>
 
           {/* Bank Accounts */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-base font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
                 <CreditCard size={18} className="text-muted-foreground" />
                 Coordonnées bancaires
               </h2>
@@ -419,7 +419,7 @@ export default function ReassureurDetail() {
                   setEditingBankAccount(null);
                   setIsBankModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-xl transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-full transition-colors"
               >
                 <Plus size={16} />
                 Ajouter
@@ -430,7 +430,7 @@ export default function ReassureurDetail() {
                 {reassureur.bankAccounts.map((bank: ReassureurBankAccount) => {
                   const swiftWarning = getSwiftWarning(bank.swift, reassureur.resident);
                   return (
-                    <div key={bank.id} className="p-3 border border-border/50 rounded-xl hover:bg-secondary/40 transition-colors">
+                    <div key={bank.id} className="p-3 border border-border/50 rounded-2xl hover:bg-secondary/40 transition-colors">
                       <div className="flex items-start justify-between">
                         <div className="flex-1">
                           <p className="text-[13px] font-medium text-foreground">
@@ -464,13 +464,13 @@ export default function ReassureurDetail() {
                               setEditingBankAccount(bank);
                               setIsBankModalOpen(true);
                             }}
-                            className="p-1 rounded hover:bg-primary/10 text-primary"
+                            className="p-1 rounded-full hover:bg-primary/10 text-primary"
                           >
                             <Edit2 size={14} />
                           </button>
                           <button
                             onClick={() => handleDeleteBankAccount(bank.id)}
-                            className="p-1 rounded hover:bg-destructive/10 text-destructive"
+                            className="p-1 rounded-full hover:bg-destructive/10 text-destructive"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -485,15 +485,15 @@ export default function ReassureurDetail() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-base font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
                 <FileText size={18} className="text-muted-foreground" />
                 Conventions
               </h2>
               <button
                 onClick={() => setIsConventionModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-xl transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-full transition-colors"
               >
                 <Plus size={16} />
                 Ajouter
@@ -502,7 +502,7 @@ export default function ReassureurDetail() {
             {conventions.length > 0 ? (
               <div className="space-y-3">
                 {conventions.map((convention) => (
-                  <div key={convention.id} className="p-3 border border-border/50 rounded-xl hover:bg-secondary/40 transition-colors">
+                  <div key={convention.id} className="p-3 border border-border/50 rounded-2xl hover:bg-secondary/40 transition-colors">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-[13px] font-medium text-foreground truncate">{convention.document.originalName || convention.document.nom || 'Convention'}</p>
@@ -517,7 +517,7 @@ export default function ReassureurDetail() {
                       </div>
                       <button
                         onClick={() => handleDeactivateConvention(convention.id)}
-                        className="p-1.5 rounded hover:bg-destructive/10 text-destructive shrink-0 ml-2"
+                        className="p-1.5 rounded-full hover:bg-destructive/10 text-destructive shrink-0 ml-2"
                         title="Désactiver cette convention"
                       >
                         <Trash2 size={14} />
@@ -536,15 +536,15 @@ export default function ReassureurDetail() {
             onView={(doc) => setViewerDoc(doc)}
           />
 
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-base font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-base font-bold text-foreground flex items-center gap-2">
                 <Sliders size={18} className="text-muted-foreground" />
                 Champs libres
               </h2>
               <button
                 onClick={() => setIsFreeFieldsModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-xl transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-full transition-colors"
               >
                 <Edit2 size={14} />
                 Modifier
@@ -565,8 +565,8 @@ export default function ReassureurDetail() {
         {/* Right Column */}
         <div className="space-y-6">
           {/* Status Card */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
-            <h2 className="font-display text-base font-semibold text-foreground mb-4">Statut</h2>
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
+            <h2 className="font-display text-base font-bold text-foreground mb-4">Statut</h2>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[13px] text-muted-foreground">Actif</span>
@@ -590,8 +590,8 @@ export default function ReassureurDetail() {
           </div>
 
           {/* Participations (Contrats) */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
-            <h2 className="font-display text-base font-semibold text-foreground mb-4 flex items-center gap-2">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
+            <h2 className="font-display text-base font-bold text-foreground mb-4 flex items-center gap-2">
               <FileCheck size={18} className="text-muted-foreground" />
               Participations
             </h2>
@@ -611,7 +611,7 @@ export default function ReassureurDetail() {
                     <div
                       key={participation.id}
                       onClick={() => affaire?.id && navigate(`/affaires/${affaire.id}`)}
-                      className="p-3 border border-border/50 rounded-xl hover:bg-secondary/40 transition-colors cursor-pointer"
+                      className="p-3 border border-border/50 rounded-2xl hover:bg-secondary/40 transition-colors cursor-pointer"
                     >
                       <p className="text-[13px] font-medium text-foreground">
                         {affaire?.numero || 'Affaire'}
@@ -717,9 +717,9 @@ export default function ReassureurDetail() {
       {/* Override Code Modal */}
       {isOverrideModalOpen && (
         <div className="fixed inset-0 bg-background/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="rounded-2xl border border-border bg-card shadow-xl w-full max-w-md">
+          <div className="rounded-3xl border border-border bg-card shadow-pop w-full max-w-md">
             <div className="p-6 border-b border-border">
-              <h2 className="font-display text-lg font-semibold text-foreground">Modifier le code</h2>
+              <h2 className="font-display text-lg font-bold text-foreground">Modifier le code</h2>
               <p className="text-[13px] text-muted-foreground mt-1">Format: REA-XXXX (ex: REA-0042)</p>
             </div>
             <div className="p-6">
@@ -729,7 +729,7 @@ export default function ReassureurDetail() {
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value.toUpperCase())}
                 placeholder="REA-0001"
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
               <p className="text-[11px] text-warning mt-2">
                 ⚠️ Cette action est irréversible et sera enregistrée dans l'historique d'audit.
@@ -741,14 +741,14 @@ export default function ReassureurDetail() {
                   setIsOverrideModalOpen(false);
                   setNewCode('');
                 }}
-                className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-xl transition-colors"
+                className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-full transition-colors"
               >
                 Annuler
               </button>
               <button
                 onClick={handleOverrideCode}
                 disabled={overrideCodeMutation.isPending}
-                className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-50"
+                className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
               >
                 {overrideCodeMutation.isPending ? 'Modification...' : 'Confirmer'}
               </button>
@@ -815,8 +815,8 @@ function GedDocumentsSection({ documents, onView }: GedDocumentsSectionProps) {
   };
 
   return (
-    <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
-      <h2 className="font-display text-base font-semibold text-foreground mb-4 flex items-center gap-2">
+    <div className="rounded-3xl border border-border bg-card shadow-card p-6">
+      <h2 className="font-display text-base font-bold text-foreground mb-4 flex items-center gap-2">
         <Folder size={18} className="text-muted-foreground" />
         Documents (GED)
       </h2>
@@ -830,7 +830,7 @@ function GedDocumentsSection({ documents, onView }: GedDocumentsSectionProps) {
               const name = doc?.originalName || doc?.nom || 'document';
               const docId = doc?.id;
               return (
-                <div key={link.id} className="flex items-center justify-between p-3 border border-border/50 rounded-xl hover:bg-secondary/40 transition-colors">
+                <div key={link.id} className="flex items-center justify-between p-3 border border-border/50 rounded-2xl hover:bg-secondary/40 transition-colors">
                   <div className="flex items-center gap-2 min-w-0">
                     <FileIcon size={14} className="text-muted-foreground/70 shrink-0" />
                     <div className="min-w-0">
@@ -848,14 +848,14 @@ function GedDocumentsSection({ documents, onView }: GedDocumentsSectionProps) {
                       <>
                         <button
                           onClick={() => onView({ id: docId, name, mimeType: doc?.mimeType ?? undefined })}
-                          className="p-1.5 rounded hover:bg-primary/10 text-primary"
+                          className="p-1.5 rounded-full hover:bg-primary/10 text-primary"
                           title="Voir"
                         >
                           <Eye size={14} />
                         </button>
                         <button
                           onClick={() => handleDownload(docId, name)}
-                          className="p-1.5 rounded hover:bg-secondary/60 text-muted-foreground"
+                          className="p-1.5 rounded-full hover:bg-secondary/60 text-muted-foreground"
                           title="T l charger"
                         >
                           <Download size={14} />
@@ -874,14 +874,14 @@ function GedDocumentsSection({ documents, onView }: GedDocumentsSectionProps) {
                 <button
                   onClick={() => setPage((prev) => Math.max(1, prev - 1))}
                   disabled={safePage === 1}
-                  className="p-1 rounded-lg border border-border hover:bg-secondary/40 disabled:opacity-40"
+                  className="p-1 rounded-full border border-border hover:bg-secondary/40 disabled:opacity-40"
                 >
                   <ChevronLeft size={13} />
                 </button>
                 <button
                   onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
                   disabled={safePage === totalPages}
-                  className="p-1 rounded-lg border border-border hover:bg-secondary/40 disabled:opacity-40"
+                  className="p-1 rounded-full border border-border hover:bg-secondary/40 disabled:opacity-40"
                 >
                   <ChevronRight size={13} />
                 </button>
@@ -976,18 +976,18 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
 
   return (
     <div className="fixed inset-0 bg-background/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="rounded-2xl border border-border bg-card shadow-xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
+      <div className="rounded-3xl border border-border bg-card shadow-pop w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between p-4 border-b border-border shrink-0">
           <p className="text-[14px] font-semibold text-foreground truncate">{docName}</p>
           <div className="flex items-center gap-2 shrink-0 ml-4">
             <button
               onClick={handleDownload}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-xl transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-full transition-colors"
             >
               <Download size={14} />
               T l charger
             </button>
-            <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-secondary/60 text-muted-foreground">
+            <button onClick={onClose} className="p-1.5 rounded-full hover:bg-secondary/60 text-muted-foreground">
               <X size={18} />
             </button>
           </div>
@@ -1020,7 +1020,7 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
             <div className="flex flex-col items-center gap-3">
               <FileIcon size={48} className="text-muted-foreground/40" />
               <p className="text-[13px] text-destructive">Impossible de charger le document.</p>
-              <button onClick={handleDownload} className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-xl">
+              <button onClick={handleDownload} className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-full">
                 <Download size={14} /> T l charger   la place
               </button>
             </div>
@@ -1028,13 +1028,13 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
           {!loading && !error && (
             <>
               {isPdf && blobUrl && (
-                <iframe src={blobUrl} title={docName} className="w-full h-full rounded-xl border border-border bg-card" />
+                <iframe src={blobUrl} title={docName} className="w-full h-full rounded-2xl border border-border bg-card" />
               )}
               {isImage && blobUrl && (
-                <img src={blobUrl} alt={docName} className="max-w-full max-h-full object-contain rounded-xl" />
+                <img src={blobUrl} alt={docName} className="max-w-full max-h-full object-contain rounded-2xl" />
               )}
               {isWord && wordHtml && (
-                <div className="w-full h-full overflow-auto bg-card rounded-xl border border-border p-8">
+                <div className="w-full h-full overflow-auto bg-card rounded-2xl border border-border p-8">
                   <div
                     className="prose prose-sm max-w-none prose-invert:dark"
                     dangerouslySetInnerHTML={{ __html: wordHtml }}
@@ -1042,7 +1042,7 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
                 </div>
               )}
               {isExcel && excelSheets && (
-                <div className="w-full h-full overflow-auto bg-card rounded-xl border border-border">
+                <div className="w-full h-full overflow-auto bg-card rounded-2xl border border-border">
                   <div
                     className="p-4 text-[12px] text-foreground [&_table]:border-collapse [&_table]:w-full [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:bg-secondary [&_th]:font-medium"
                     dangerouslySetInnerHTML={{ __html: excelSheets[activeSheet]?.html ?? '' }}
@@ -1053,7 +1053,7 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
                 <div className="flex flex-col items-center gap-3">
                   <FileIcon size={48} className="text-muted-foreground/40" />
                   <p className="text-[13px] text-muted-foreground">Aper u non disponible pour ce type de fichier.</p>
-                  <button onClick={handleDownload} className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-xl">
+                  <button onClick={handleDownload} className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-full">
                     <Download size={14} /> T l charger le fichier
                   </button>
                 </div>

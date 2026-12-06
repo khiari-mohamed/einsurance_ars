@@ -76,7 +76,7 @@ export default function AffairesList() {
       <div className="mb-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
           <div>
-            <h1 className="font-display text-2xl font-semibold text-foreground">Affaires</h1>
+            <h1 className="font-display text-2xl font-bold text-foreground">Affaires</h1>
             <p className="text-[13px] text-muted-foreground mt-1">
               {total} affaire{total !== 1 ? 's' : ''}
               {statutCounts && (
@@ -86,17 +86,17 @@ export default function AffairesList() {
           </div>
           <button
             onClick={() => setIsCreateModalOpen(true)}
-            className="flex items-center gap-2 rounded-xl border border-primary-border bg-primary px-4 py-2.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="flex items-center gap-2 rounded-full border border-primary-border bg-primary px-4 py-2.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <Plus size={18} />
             Nouvelle Affaire
           </button>
         </div>
 
-        <div className="inline-flex rounded-lg bg-secondary p-0.5">
+        <div className="inline-flex rounded-full bg-secondary p-0.5">
           <button
             onClick={() => updateFilter('type', '')}
-            className={`px-4 py-2 text-[13px] font-medium rounded-md transition-colors ${
+            className={`px-4 py-2 text-[13px] font-medium rounded-full transition-colors ${
               !typeFilter ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -104,7 +104,7 @@ export default function AffairesList() {
           </button>
           <button
             onClick={() => updateFilter('type', AffaireType.FACULTATIVE)}
-            className={`px-4 py-2 text-[13px] font-medium rounded-md transition-colors ${
+            className={`px-4 py-2 text-[13px] font-medium rounded-full transition-colors ${
               typeFilter === AffaireType.FACULTATIVE ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -112,7 +112,7 @@ export default function AffairesList() {
           </button>
           <button
             onClick={() => updateFilter('type', AffaireType.TRAITE)}
-            className={`px-4 py-2 text-[13px] font-medium rounded-md transition-colors ${
+            className={`px-4 py-2 text-[13px] font-medium rounded-full transition-colors ${
               typeFilter === AffaireType.TRAITE ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -121,7 +121,7 @@ export default function AffairesList() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-border bg-card shadow-sm">
+      <div className="rounded-3xl border border-border bg-card shadow-card">
         <div className="p-4 border-b border-border space-y-3">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/70" size={18} />
@@ -130,14 +130,14 @@ export default function AffairesList() {
               placeholder="Rechercher par numéro, assuré, cédante, référence traité..."
               value={searchTerm}
               onChange={(e) => updateFilter('search', e.target.value)}
-              className="w-full rounded-xl border border-border bg-secondary py-2.5 pl-10 pr-4 text-[13px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background"
+              className="w-full rounded-2xl border border-border bg-secondary py-2.5 pl-10 pr-4 text-[13px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background"
             />
           </div>
           <div className="flex gap-3">
             <select
               value={statutFilter}
               onChange={(e) => updateFilter('statut', e.target.value)}
-              className="rounded-xl border border-border bg-secondary px-3 py-2 text-[13px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background"
+              className="rounded-2xl border border-border bg-secondary px-3 py-2 text-[13px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background"
             >
               <option value="">Tous les statuts</option>
               {Object.entries(statutLabels).map(([value, label]) => (
@@ -177,7 +177,7 @@ export default function AffairesList() {
                       <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                         affaire.type === AffaireType.FACULTATIVE
                           ? 'bg-[hsl(var(--chart-4)/0.15)] text-[hsl(var(--chart-4))] border-[hsl(var(--chart-4)/0.3)]'
-                          : 'bg-[hsl(var(--chart-5)/0.15)] text-[hsl(var(--chart-5))] border-[hsl(var(--chart-5)/0.3)]'
+                          : 'bg-[hsl(var(--chart-4)/0.15)] text-[hsl(var(--chart-4))] border-[hsl(var(--chart-4)/0.3)]'
                       }`}>
                         {typeLabels[affaire.type]}
                       </span>
@@ -202,7 +202,7 @@ export default function AffairesList() {
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => navigate(`/affaires/${affaire.id}`)}
-                        className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                        className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                         title="Voir détails"
                       >
                         <Eye size={16} />
@@ -219,14 +219,14 @@ export default function AffairesList() {
                 <button
                   onClick={() => updateFilter('page', String(Math.max(1, page - 1)))}
                   disabled={page <= 1}
-                  className="rounded-xl border border-border px-3 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-secondary/60 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-full border border-border px-3 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-secondary/60 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Précédent
                 </button>
                 <button
                   onClick={() => updateFilter('page', String(Math.min(totalPages, page + 1)))}
                   disabled={page >= totalPages}
-                  className="rounded-xl border border-border px-3 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-secondary/60 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-full border border-border px-3 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-secondary/60 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Suivant
                 </button>

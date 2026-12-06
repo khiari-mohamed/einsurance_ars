@@ -63,15 +63,15 @@ export function ExportControls({ dashboardRef, data }: ExportControlsProps) {
 
   return (
     <div className="flex items-center space-x-2">
-      <button onClick={exportExcel} className="inline-flex items-center gap-1.5 px-3 py-1 bg-success/15 text-success border border-success/20 rounded-lg text-sm hover:bg-success/25 transition-colors">
+      <button onClick={exportExcel} className="inline-flex items-center gap-1.5 px-4 py-1.5 font-semibold bg-success/15 text-success border border-success/20 rounded-full text-sm hover:bg-success/25 transition-all active:scale-95">
         <FileSpreadsheet size={14} strokeWidth={1.75} />
         Excel
       </button>
-      <button onClick={exportPDF} disabled={exporting} className="inline-flex items-center gap-1.5 px-3 py-1 bg-destructive/15 text-destructive border border-destructive/20 rounded-lg text-sm hover:bg-destructive/25 transition-colors disabled:opacity-50">
+      <button onClick={exportPDF} disabled={exporting} className="inline-flex items-center gap-1.5 px-4 py-1.5 font-semibold bg-destructive/15 text-destructive border border-destructive/20 rounded-full text-sm hover:bg-destructive/25 transition-all active:scale-95 disabled:opacity-50">
         <FileDown size={14} strokeWidth={1.75} className={exporting ? 'animate-pulse' : ''} />
         {exporting ? 'Exporting...' : 'PDF'}
       </button>
-      <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-3 py-1 bg-primary/15 text-primary border border-primary/20 rounded-lg text-sm hover:bg-primary/25 transition-colors">
+      <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-4 py-1.5 font-semibold bg-primary/15 text-primary border border-primary/20 rounded-full text-sm hover:bg-primary/25 transition-all active:scale-95">
         <Printer size={14} strokeWidth={1.75} />
         Print
       </button>

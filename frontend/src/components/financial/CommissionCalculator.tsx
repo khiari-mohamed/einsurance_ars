@@ -17,20 +17,20 @@ export default function CommissionCalculator() {
   const primeNetteReassureur = primeBrute - commissionARS - commissionCedante;
 
   return (
-    <div className="bg-white p-6 rounded-lg shadow">
+    <div className="bg-white p-6 rounded-2xl shadow">
       <h3 className="text-lg font-semibold mb-4">Calculateur de Commissions</h3>
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium mb-1">Prime Brute (part réassureur)</label>
-          <input type="number" value={primeBrute} onChange={(e) => setPrimeBrute(Number(e.target.value))} className="w-full px-4 py-2 border rounded" />
+          <input type="number" value={primeBrute} onChange={(e) => setPrimeBrute(Number(e.target.value))} className="w-full px-4 py-2 border rounded-2xl" />
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Taux Commission Cédante (%)</label>
-          <input type="number" value={tauxCedante} onChange={(e) => setTauxCedante(Number(e.target.value))} className="w-full px-4 py-2 border rounded" />
+          <input type="number" value={tauxCedante} onChange={(e) => setTauxCedante(Number(e.target.value))} className="w-full px-4 py-2 border rounded-2xl" />
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Taux Commission ARS (%)</label>
-          <input type="number" value={tauxARS} onChange={(e) => setTauxARS(Number(e.target.value))} className="w-full px-4 py-2 border rounded" />
+          <input type="number" value={tauxARS} onChange={(e) => setTauxARS(Number(e.target.value))} className="w-full px-4 py-2 border rounded-2xl" />
         </div>
         <div className="pt-4 border-t space-y-2">
           <div className="flex justify-between"><span className="font-medium">Commission Cédante:</span><span className="text-blue-600 font-bold">{commissionCedante.toFixed(3)} TND</span></div>

@@ -199,7 +199,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.informationsGenerales.nom}
                     onChange={(e) => setData({ ...data, informationsGenerales: { ...data.informationsGenerales, nom: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div>
@@ -208,7 +208,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.informationsGenerales.raisonSociale}
                     onChange={(e) => setData({ ...data, informationsGenerales: { ...data.informationsGenerales, raisonSociale: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div className="col-span-2">
@@ -217,7 +217,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.informationsGenerales.adresse}
                     onChange={(e) => setData({ ...data, informationsGenerales: { ...data.informationsGenerales, adresse: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div>
@@ -226,7 +226,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.informationsGenerales.ville}
                     onChange={(e) => setData({ ...data, informationsGenerales: { ...data.informationsGenerales, ville: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div>
@@ -235,7 +235,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.informationsGenerales.codePostal}
                     onChange={(e) => setData({ ...data, informationsGenerales: { ...data.informationsGenerales, codePostal: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div>
@@ -244,7 +244,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.informationsGenerales.pays}
                     onChange={(e) => setData({ ...data, informationsGenerales: { ...data.informationsGenerales, pays: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div>
@@ -253,7 +253,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.informationsGenerales.telephone}
                     onChange={(e) => setData({ ...data, informationsGenerales: { ...data.informationsGenerales, telephone: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div>
@@ -262,7 +262,7 @@ export default function CompanySettingsTabs() {
                     type="email"
                     value={data.informationsGenerales.email}
                     onChange={(e) => setData({ ...data, informationsGenerales: { ...data.informationsGenerales, email: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div>
@@ -271,7 +271,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.informationsGenerales.siteWeb}
                     onChange={(e) => setData({ ...data, informationsGenerales: { ...data.informationsGenerales, siteWeb: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
               </div>
@@ -288,7 +288,7 @@ export default function CompanySettingsTabs() {
                   <select
                     value={data.juridiques.formeJuridique}
                     onChange={(e) => setData({ ...data, juridiques: { ...data.juridiques, formeJuridique: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   >
                     <option value="">Sélectionner...</option>
                     <option value="SARL">SARL</option>
@@ -303,7 +303,7 @@ export default function CompanySettingsTabs() {
                     type="number"
                     value={data.juridiques.capitalSocial}
                     onChange={(e) => setData({ ...data, juridiques: { ...data.juridiques, capitalSocial: parseFloat(e.target.value) } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div>
@@ -312,7 +312,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.juridiques.rne}
                     onChange={(e) => setData({ ...data, juridiques: { ...data.juridiques, rne: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                     required
                   />
                 </div>
@@ -322,7 +322,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.juridiques.representantLegal}
                     onChange={(e) => setData({ ...data, juridiques: { ...data.juridiques, representantLegal: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div className="col-span-2">
@@ -331,7 +331,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.juridiques.representantLegalFonction}
                     onChange={(e) => setData({ ...data, juridiques: { ...data.juridiques, representantLegalFonction: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
                 <div className="col-span-2">
@@ -339,7 +339,7 @@ export default function CompanySettingsTabs() {
                   <textarea
                     value={data.juridiques.objetSocial}
                     onChange={(e) => setData({ ...data, juridiques: { ...data.juridiques, objetSocial: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                     rows={4}
                   />
                 </div>
@@ -358,7 +358,7 @@ export default function CompanySettingsTabs() {
                     type="text"
                     value={data.fiscales.matriculeFiscal}
                     onChange={(e) => setData({ ...data, fiscales: { ...data.fiscales, matriculeFiscal: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                     required
                   />
                 </div>
@@ -367,7 +367,7 @@ export default function CompanySettingsTabs() {
                   <select
                     value={data.fiscales.regimeFiscal}
                     onChange={(e) => setData({ ...data, fiscales: { ...data.fiscales, regimeFiscal: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   >
                     <option value="">Sélectionner...</option>
                     <option value="reel">Régime Réel</option>
@@ -392,7 +392,7 @@ export default function CompanySettingsTabs() {
                       type="number"
                       value={data.fiscales.tauxVAT}
                       onChange={(e) => setData({ ...data, fiscales: { ...data.fiscales, tauxVAT: parseFloat(e.target.value) } })}
-                      className="w-full px-3 py-2 border rounded-lg"
+                      className="w-full px-3 py-2 border rounded-2xl"
                     />
                   </div>
                 )}
@@ -401,7 +401,7 @@ export default function CompanySettingsTabs() {
                   <textarea
                     value={data.fiscales.autresTaxes}
                     onChange={(e) => setData({ ...data, fiscales: { ...data.fiscales, autresTaxes: e.target.value } })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                     rows={3}
                   />
                 </div>
@@ -416,14 +416,14 @@ export default function CompanySettingsTabs() {
                 <h3 className="text-lg font-bold">Contacts</h3>
                 <button
                   onClick={addContact}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700"
                 >
                   + Ajouter Contact
                 </button>
               </div>
               <div className="space-y-4">
                 {data.contacts.map((contact, index) => (
-                  <div key={index} className="p-4 border rounded-lg">
+                  <div key={index} className="p-4 border rounded-2xl">
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-medium mb-1">Nom</label>
@@ -435,7 +435,7 @@ export default function CompanySettingsTabs() {
                             newContacts[index].nom = e.target.value;
                             setData({ ...data, contacts: newContacts });
                           }}
-                          className="w-full px-3 py-2 border rounded-lg"
+                          className="w-full px-3 py-2 border rounded-2xl"
                         />
                       </div>
                       <div>
@@ -448,7 +448,7 @@ export default function CompanySettingsTabs() {
                             newContacts[index].fonction = e.target.value;
                             setData({ ...data, contacts: newContacts });
                           }}
-                          className="w-full px-3 py-2 border rounded-lg"
+                          className="w-full px-3 py-2 border rounded-2xl"
                         />
                       </div>
                       <div>
@@ -461,7 +461,7 @@ export default function CompanySettingsTabs() {
                             newContacts[index].telephone = e.target.value;
                             setData({ ...data, contacts: newContacts });
                           }}
-                          className="w-full px-3 py-2 border rounded-lg"
+                          className="w-full px-3 py-2 border rounded-2xl"
                         />
                       </div>
                       <div>
@@ -474,7 +474,7 @@ export default function CompanySettingsTabs() {
                             newContacts[index].email = e.target.value;
                             setData({ ...data, contacts: newContacts });
                           }}
-                          className="w-full px-3 py-2 border rounded-lg"
+                          className="w-full px-3 py-2 border rounded-2xl"
                         />
                       </div>
                     </div>
@@ -497,14 +497,14 @@ export default function CompanySettingsTabs() {
                 <h3 className="text-lg font-bold">Coordonnées Bancaires ARS</h3>
                 <button
                   onClick={addBankAccount}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700"
                 >
                   + Ajouter Compte
                 </button>
               </div>
               <div className="space-y-4">
                 {data.coordonneesBancaires.map((account, index) => (
-                  <div key={index} className="p-4 border rounded-lg">
+                  <div key={index} className="p-4 border rounded-2xl">
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-medium mb-1">Banque</label>
@@ -516,7 +516,7 @@ export default function CompanySettingsTabs() {
                             newAccounts[index].banque = e.target.value;
                             setData({ ...data, coordonneesBancaires: newAccounts });
                           }}
-                          className="w-full px-3 py-2 border rounded-lg"
+                          className="w-full px-3 py-2 border rounded-2xl"
                         />
                       </div>
                       <div>
@@ -529,7 +529,7 @@ export default function CompanySettingsTabs() {
                             newAccounts[index].agence = e.target.value;
                             setData({ ...data, coordonneesBancaires: newAccounts });
                           }}
-                          className="w-full px-3 py-2 border rounded-lg"
+                          className="w-full px-3 py-2 border rounded-2xl"
                         />
                       </div>
                       <div>
@@ -542,7 +542,7 @@ export default function CompanySettingsTabs() {
                             newAccounts[index].rib = e.target.value;
                             setData({ ...data, coordonneesBancaires: newAccounts });
                           }}
-                          className="w-full px-3 py-2 border rounded-lg"
+                          className="w-full px-3 py-2 border rounded-2xl"
                         />
                       </div>
                       <div>
@@ -554,7 +554,7 @@ export default function CompanySettingsTabs() {
                             newAccounts[index].devise = e.target.value;
                             setData({ ...data, coordonneesBancaires: newAccounts });
                           }}
-                          className="w-full px-3 py-2 border rounded-lg"
+                          className="w-full px-3 py-2 border rounded-2xl"
                         >
                           <option value="TND">TND</option>
                           <option value="USD">USD</option>
@@ -571,7 +571,7 @@ export default function CompanySettingsTabs() {
                             newAccounts[index].swift = e.target.value;
                             setData({ ...data, coordonneesBancaires: newAccounts });
                           }}
-                          className="w-full px-3 py-2 border rounded-lg"
+                          className="w-full px-3 py-2 border rounded-2xl"
                         />
                       </div>
                     </div>
@@ -601,7 +601,7 @@ export default function CompanySettingsTabs() {
                       type="text"
                       value={key}
                       disabled
-                      className="px-3 py-2 border rounded-lg bg-gray-50"
+                      className="px-3 py-2 border rounded-2xl bg-gray-50"
                     />
                     <input
                       type="text"
@@ -611,7 +611,7 @@ export default function CompanySettingsTabs() {
                         newZones[key] = e.target.value;
                         setData({ ...data, zonesLibres: newZones });
                       }}
-                      className="col-span-2 px-3 py-2 border rounded-lg"
+                      className="col-span-2 px-3 py-2 border rounded-2xl"
                     />
                   </div>
                 ))}
@@ -622,7 +622,7 @@ export default function CompanySettingsTabs() {
                       setData({ ...data, zonesLibres: { ...data.zonesLibres, [newKey]: '' } });
                     }
                   }}
-                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
+                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-full hover:bg-gray-200"
                 >
                   + Ajouter Champ
                 </button>
@@ -636,7 +636,7 @@ export default function CompanySettingsTabs() {
           <button
             onClick={handleSave}
             disabled={saving}
-            className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50"
           >
             <Save size={18} />
             {saving ? 'Enregistrement...' : 'Enregistrer'}

@@ -45,7 +45,7 @@ function CurrencySelect({ value, onChange, hasError }: { value: string; onChange
       <button
         type="button"
         onClick={() => { setOpen((v) => !v); setSearch(''); }}
-        className={`w-full flex items-center justify-between px-3 py-2 border ${hasError ? 'border-red-500' : 'border-gray-200'} rounded-lg text-[13px] bg-white focus:outline-none focus:ring-2 focus:ring-blue-500`}
+        className={`w-full flex items-center justify-between px-3 py-2 border ${hasError ? 'border-red-500' : 'border-gray-200'} rounded-2xl text-[13px] bg-white focus:outline-none focus:ring-2 focus:ring-blue-500`}
       >
         <span className={selected ? 'text-gray-900' : 'text-gray-400'}>
           {selected ? `${selected.code} — ${selected.name}` : 'Sélectionner une devise...'}
@@ -53,7 +53,7 @@ function CurrencySelect({ value, onChange, hasError }: { value: string; onChange
         <ChevronDown size={14} className={`text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden">
+        <div className="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-3xl shadow-pop overflow-hidden">
           <div className="p-2 border-b border-gray-100">
             <input
               autoFocus
@@ -61,7 +61,7 @@ function CurrencySelect({ value, onChange, hasError }: { value: string; onChange
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher (code ou nom)..."
-              className="w-full px-2 py-1.5 text-[12px] border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-2 py-1.5 text-[12px] border border-gray-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
           <ul className="max-h-48 overflow-y-auto">
@@ -128,12 +128,12 @@ export default function CoCourtierBankAccountModal({ account, courtierResident, 
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div className="bg-white rounded-3xl shadow-pop w-full max-w-md overflow-hidden">
         <div className="flex items-center justify-between p-6 border-b border-gray-100">
           <h2 className="text-[16px] font-semibold text-gray-900">
             {account ? 'Modifier le compte' : 'Nouveau compte bancaire'}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
             <X size={18} />
           </button>
         </div>
@@ -148,7 +148,7 @@ export default function CoCourtierBankAccountModal({ account, courtierResident, 
                 value={form.banque}
                 onChange={handleChange}
                 required
-                className={`w-full px-3 py-2 border ${errors.banque ? 'border-red-500' : 'border-gray-200'} rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
+                className={`w-full px-3 py-2 border ${errors.banque ? 'border-red-500' : 'border-gray-200'} rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
               />
               {errors.banque && <p className="mt-1 text-[11px] text-red-500">{errors.banque}</p>}
             </div>
@@ -159,7 +159,7 @@ export default function CoCourtierBankAccountModal({ account, courtierResident, 
                 name="agence"
                 value={form.agence}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
 
@@ -184,7 +184,7 @@ export default function CoCourtierBankAccountModal({ account, courtierResident, 
                 name="rib"
                 value={form.rib}
                 onChange={handleChange}
-                className={`w-full px-3 py-2 border ${errors.rib ? 'border-red-500' : 'border-gray-200'} rounded-lg text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
+                className={`w-full px-3 py-2 border ${errors.rib ? 'border-red-500' : 'border-gray-200'} rounded-2xl text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
               />
               {errors.rib && <p className="mt-1 text-[11px] text-red-500">{errors.rib}</p>}
             </div>
@@ -195,7 +195,7 @@ export default function CoCourtierBankAccountModal({ account, courtierResident, 
                 name="iban"
                 value={form.iban}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
 
@@ -209,7 +209,7 @@ export default function CoCourtierBankAccountModal({ account, courtierResident, 
                 value={form.swift}
                 onChange={handleChange}
                 placeholder="ex: BNPAFRPPXXX"
-                className={`w-full px-3 py-2 border ${errors.swift ? 'border-red-500' : 'border-gray-200'} rounded-lg text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
+                className={`w-full px-3 py-2 border ${errors.swift ? 'border-red-500' : 'border-gray-200'} rounded-2xl text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
               />
               {errors.swift && <p className="mt-1 text-[11px] text-red-500">{errors.swift}</p>}
               {!errors.swift && courtierResident === false && !form.swift && (
@@ -223,17 +223,17 @@ export default function CoCourtierBankAccountModal({ account, courtierResident, 
                 name="isDefault"
                 checked={form.isDefault}
                 onChange={handleChange}
-                className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
+                className="w-4 h-4 text-blue-600 rounded-md border-gray-300 focus:ring-blue-500"
               />
               <span className="text-[13px] text-gray-700">Compte par défaut pour cette devise</span>
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-3 mt-6 pt-6 border-t border-gray-100">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-full transition-colors">
               Annuler
             </button>
-            <button type="submit" disabled={isSaving} className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50">
+            <button type="submit" disabled={isSaving} className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50">
               {isSaving ? 'Enregistrement...' : 'Enregistrer'}
             </button>
           </div>

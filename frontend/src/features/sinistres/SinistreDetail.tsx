@@ -97,7 +97,7 @@ export default function SinistreDetail() {
             <ArrowLeft size={24} />
           </button>
           <div>
-            <h1 className="font-display text-3xl font-semibold text-foreground">{sinistre.numero}</h1>
+            <h1 className="font-display text-3xl font-bold text-foreground">{sinistre.numero}</h1>
             <p className="text-muted-foreground">{sinistre.affaire?.numero} — {sinistre.affaire?.cedante?.raisonSociale}</p>
           </div>
         </div>
@@ -117,7 +117,7 @@ export default function SinistreDetail() {
             step="1"
             value={referenceYear}
             onChange={(event) => setReferenceYear(Number(event.target.value))}
-            className="ml-2 w-28 rounded border border-border bg-background px-2 py-1.5"
+            className="ml-2 w-28 rounded-xl border border-border bg-background px-2 py-1.5"
           />
         </label>
         <p className="text-xs text-muted-foreground">
@@ -154,7 +154,7 @@ export default function SinistreDetail() {
       </div>
 
       {sinistre.appelAuComptant && !sinistre.cashCall && (
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6 flex items-center gap-3">
+        <div className="bg-yellow-50 border border-yellow-200 rounded-2xl p-4 mb-6 flex items-center gap-3">
           <AlertCircle className="text-yellow-600 shrink-0" size={20} />
           <p className="text-sm text-yellow-800">
             Appel au comptant anticipé — aucun cash call n'a encore été déclenché. Voir l'onglet Cash Call.
@@ -163,7 +163,7 @@ export default function SinistreDetail() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <div className="lg:col-span-3 bg-white rounded-lg shadow">
+        <div className="lg:col-span-3 bg-white rounded-2xl shadow">
           <div className="border-b">
             <div className="flex overflow-x-auto">
               {tabs.map((t) => (
@@ -228,7 +228,7 @@ export default function SinistreDetail() {
                 {sinistre.description && (
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-                    <div className="text-gray-800 bg-gray-50 p-4 rounded">{sinistre.description}</div>
+                    <div className="text-gray-800 bg-gray-50 p-4 rounded-2xl">{sinistre.description}</div>
                   </div>
                 )}
               </div>
@@ -237,7 +237,7 @@ export default function SinistreDetail() {
             {activeTab === 'participations' && (
               <div>
                 {(sinistre.participations?.length ?? 0) === 0 ? (
-                  <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-lg">
+                  <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-2xl">
                     Aucune participation — le sinistre doit être validé puis déclaré aux réassureurs pour générer la répartition.
                   </div>
                 ) : (
@@ -287,10 +287,10 @@ export default function SinistreDetail() {
             {activeTab === 'timeline' && (
               <div className="space-y-3">
                 {(sinistre.events?.length ?? 0) === 0 ? (
-                  <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-lg">Aucun événement</div>
+                  <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-2xl">Aucun événement</div>
                 ) : (
                   sinistre.events?.map((e) => (
-                    <div key={e.id} className="border-l-4 border-blue-500 bg-blue-50 p-4 rounded">
+                    <div key={e.id} className="border-l-4 border-blue-500 bg-blue-50 p-4 rounded-2xl">
                       <div className="flex justify-between items-start">
                         <div>
                           <p className="font-medium text-blue-900">{e.action}</p>
@@ -312,14 +312,14 @@ export default function SinistreDetail() {
             SinistreStatut state machine AND the viewing user's real
             role-derived permission, same pattern as Bordereaux. */}
         <div className="space-y-4">
-          <div className="bg-white rounded-lg shadow p-6">
+          <div className="bg-white rounded-2xl shadow p-6">
             <h3 className="font-semibold text-lg mb-4">Actions</h3>
             <div className="space-y-2">
               {sinistre.statut === 'DECLARE' && hasPermission('sinistres:update') && (
                 <button
                   onClick={() => submitMutation.mutate()}
                   disabled={submitMutation.isPending}
-                  className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-full hover:bg-blue-700 disabled:opacity-50"
                 >
                   <Send size={16} /> Soumettre à Validation
                 </button>
@@ -330,13 +330,13 @@ export default function SinistreDetail() {
                   <button
                     onClick={() => approveMutation.mutate()}
                     disabled={approveMutation.isPending}
-                    className="w-full flex items-center justify-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 disabled:opacity-50"
+                    className="w-full flex items-center justify-center gap-2 bg-green-600 text-white px-4 py-2 rounded-full hover:bg-green-700 disabled:opacity-50"
                   >
                     <CheckCircle size={16} /> Valider
                   </button>
                   <button
                     onClick={() => setShowRejectForm(true)}
-                    className="w-full flex items-center justify-center gap-2 border border-red-300 text-red-600 px-4 py-2 rounded-lg hover:bg-red-50"
+                    className="w-full flex items-center justify-center gap-2 border border-red-300 text-red-600 px-4 py-2 rounded-full hover:bg-red-50"
                   >
                     <XCircle size={16} /> Rejeter
                   </button>
@@ -344,25 +344,25 @@ export default function SinistreDetail() {
               )}
 
               {sinistre.statut === 'EN_COURS_VALIDATION' && hasPermission('sinistres:validate') && showRejectForm && (
-                <div className="space-y-2 border rounded-lg p-3">
+                <div className="space-y-2 border rounded-2xl p-3">
                   <textarea
                     value={rejectNote}
                     onChange={(e) => setRejectNote(e.target.value)}
                     placeholder="Motif du rejet (obligatoire)"
                     rows={3}
-                    className="w-full border rounded px-2 py-1 text-sm"
+                    className="w-full border rounded-2xl px-2 py-1 text-sm"
                   />
                   <div className="flex gap-2">
                     <button
                       onClick={() => rejectMutation.mutate()}
                       disabled={!rejectNote.trim() || rejectMutation.isPending}
-                      className="flex-1 bg-red-600 text-white px-3 py-1.5 rounded text-sm hover:bg-red-700 disabled:opacity-50"
+                      className="flex-1 bg-red-600 text-white px-3 py-1.5 rounded-full text-sm hover:bg-red-700 disabled:opacity-50"
                     >
                       Confirmer
                     </button>
                     <button
                       onClick={() => { setShowRejectForm(false); setRejectNote(''); }}
-                      className="flex-1 border px-3 py-1.5 rounded text-sm hover:bg-gray-50"
+                      className="flex-1 border px-3 py-1.5 rounded-full text-sm hover:bg-gray-50"
                     >
                       Annuler
                     </button>
@@ -374,7 +374,7 @@ export default function SinistreDetail() {
                 <button
                   onClick={() => declareMutation.mutate()}
                   disabled={declareMutation.isPending}
-                  className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-full hover:bg-blue-700 disabled:opacity-50"
                 >
                   <ShieldCheck size={16} /> Déclarer aux Réassureurs
                 </button>
@@ -384,7 +384,7 @@ export default function SinistreDetail() {
                 <button
                   onClick={() => recoveryMutation.mutate()}
                   disabled={recoveryMutation.isPending}
-                  className="w-full flex items-center justify-center gap-2 bg-orange-600 text-white px-4 py-2 rounded-lg hover:bg-orange-700 disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2 bg-orange-600 text-white px-4 py-2 rounded-full hover:bg-orange-700 disabled:opacity-50"
                 >
                   <Undo2 size={16} /> Mettre en Récupération
                 </button>
@@ -394,7 +394,7 @@ export default function SinistreDetail() {
                 <button
                   onClick={() => { if (confirm('Clôturer ce sinistre ?')) closeMutation.mutate(); }}
                   disabled={closeMutation.isPending}
-                  className="w-full flex items-center justify-center gap-2 border border-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2 border border-gray-300 text-gray-700 px-4 py-2 rounded-full hover:bg-gray-50 disabled:opacity-50"
                 >
                   <Lock size={16} /> Clôturer le Dossier
                 </button>
@@ -407,7 +407,7 @@ export default function SinistreDetail() {
           </div>
 
           {sinistre.auditRecords && sinistre.auditRecords.length > 0 && (
-            <div className="bg-white rounded-lg shadow p-6">
+            <div className="bg-white rounded-2xl shadow p-6">
               <h3 className="font-semibold text-sm mb-3 text-gray-600 flex items-center gap-2">
                 <FileText size={14} /> Derniers Audits
               </h3>

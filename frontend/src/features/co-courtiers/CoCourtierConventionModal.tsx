@@ -78,14 +78,14 @@ export default function CoCourtierConventionModal({ coCourtierId, onClose, onSav
       <div className="bg-card rounded-[var(--radius)] border border-border w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
         <div className="flex items-center justify-between p-6 border-b border-border shrink-0">
           <h2 className="text-[18px] font-semibold text-foreground">Nouvelle convention</h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-4">
           {globalError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[13px] text-red-700">{globalError}</div>
+            <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-[13px] text-red-700">{globalError}</div>
           )}
 
           <div>
@@ -96,7 +96,7 @@ export default function CoCourtierConventionModal({ coCourtierId, onClose, onSav
               onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}
               onDragOver={(e) => e.preventDefault()}
               onClick={() => inputRef.current?.click()}
-              className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-200 rounded-lg p-6 cursor-pointer hover:bg-gray-50 transition-colors"
+              className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-200 rounded-2xl p-6 cursor-pointer hover:bg-gray-50 transition-colors"
             >
               <Upload size={24} className="text-gray-400" />
               <span className="text-[13px] text-gray-600">Cliquez ou glissez-déposez vos fichiers</span>
@@ -116,7 +116,7 @@ export default function CoCourtierConventionModal({ coCourtierId, onClose, onSav
               {files.map((entry) => (
                 <div
                   key={entry.id}
-                  className={`flex items-center justify-between p-2.5 border rounded-lg text-[12px] ${
+                  className={`flex items-center justify-between p-2.5 border rounded-2xl text-[12px] ${
                     entry.status === 'done' ? 'border-green-200 bg-green-50' :
                     entry.status === 'error' ? 'border-red-200 bg-red-50' :
                     entry.status === 'uploading' ? 'border-blue-200 bg-blue-50' : 'border-gray-100'
@@ -138,7 +138,7 @@ export default function CoCourtierConventionModal({ coCourtierId, onClose, onSav
                     <button
                       type="button"
                       onClick={() => setFiles((p) => p.filter((f) => f.id !== entry.id))}
-                      className="p-1 rounded hover:bg-red-100 text-red-500 shrink-0 ml-2"
+                      className="p-1 rounded-full hover:bg-red-100 text-red-500 shrink-0 ml-2"
                     >
                       <Trash2 size={12} />
                     </button>
@@ -155,7 +155,7 @@ export default function CoCourtierConventionModal({ coCourtierId, onClose, onSav
                 type="date"
                 value={dateSignature}
                 onChange={(e) => setDateSignature(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
             <div>
@@ -164,7 +164,7 @@ export default function CoCourtierConventionModal({ coCourtierId, onClose, onSav
                 type="date"
                 value={dateEffet}
                 onChange={(e) => setDateEffet(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
           </div>
@@ -175,7 +175,7 @@ export default function CoCourtierConventionModal({ coCourtierId, onClose, onSav
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+              className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
             />
             {files.length > 1 && (
               <p className="mt-1 text-[11px] text-gray-400">Ces métadonnées s'appliquent à tous les fichiers.</p>
@@ -189,13 +189,13 @@ export default function CoCourtierConventionModal({ coCourtierId, onClose, onSav
             {!submitting && files.length > 0 && `${files.length} fichier${files.length > 1 ? 's' : ''} sélectionné${files.length > 1 ? 's' : ''}`}
           </div>
           <div className="flex gap-3">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-full transition-colors">
               Annuler
             </button>
             <button
               onClick={handleSubmit as any}
               disabled={submitting || files.length === 0}
-              className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50"
             >
               {submitting ? 'Envoi...' : 'Envoyer'}
             </button>

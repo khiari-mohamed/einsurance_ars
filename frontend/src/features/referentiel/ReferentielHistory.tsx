@@ -59,12 +59,12 @@ export default function ReferentielHistory() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate('/assures')}
-            className="p-2 hover:bg-gray-100 rounded-lg transition"
+            className="p-2 hover:bg-gray-100 rounded-full transition"
           >
             <ChevronLeft size={20} className="text-gray-600" />
           </button>
           <div>
-            <h1 className="font-display text-3xl font-semibold text-foreground">Historique Référentiel</h1>
+            <h1 className="font-display text-3xl font-bold text-foreground">Historique Référentiel</h1>
             <p className="text-gray-600 mt-1">
               Journal de tous les désactivations pour les clients, compagnies, réassureurs et courtiers
             </p>
@@ -88,7 +88,7 @@ export default function ReferentielHistory() {
                   setEntityType(e.target.value as EntityType);
                   setPage(1);
                 }}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-4 py-2 border border-gray-300 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               >
                 <option value="">Tous les types</option>
                 <option value="ASSURE">Clients</option>
@@ -107,10 +107,10 @@ export default function ReferentielHistory() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-4 py-2 border border-gray-300 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
-            <button className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition flex items-center gap-2">
+            <button className="px-4 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition flex items-center gap-2">
               <Download size={16} />
               Exporter
             </button>
@@ -118,7 +118,7 @@ export default function ReferentielHistory() {
         </div>
 
         {/* Table */}
-        <div className="bg-white rounded-lg shadow overflow-hidden">
+        <div className="bg-white rounded-3xl shadow overflow-hidden">
           {isLoading ? (
             <div className="p-8 text-center text-gray-600">Chargement...</div>
           ) : isError ? (
@@ -183,7 +183,7 @@ export default function ReferentielHistory() {
                       <td className="px-6 py-4 text-center">
                         <button
                           onClick={() => navigate(getDetailRoute(log.entityType, log.entityId))}
-                          className="inline-flex items-center gap-2 px-3 py-2 text-sm bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg transition"
+                          className="inline-flex items-center gap-2 px-3 py-2 text-sm bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-full transition"
                           title="Afficher les détails"
                         >
                           <Eye size={16} />
@@ -205,7 +205,7 @@ export default function ReferentielHistory() {
                   <button
                     onClick={() => setPage(Math.max(1, page - 1))}
                     disabled={page === 1}
-                    className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                    className="px-4 py-2 border border-gray-300 rounded-full hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
                   >
                     Précédent
                   </button>
@@ -215,7 +215,7 @@ export default function ReferentielHistory() {
                   <button
                     onClick={() => setPage(Math.min(history.totalPages, page + 1))}
                     disabled={page >= history.totalPages}
-                    className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                    className="px-4 py-2 border border-gray-300 rounded-full hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
                   >
                     Suivant
                   </button>

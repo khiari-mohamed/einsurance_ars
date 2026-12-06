@@ -7,14 +7,15 @@ import { useNotifications } from '@/hooks/useNotifications';
 export default function NotificationBell() {
   const { notifications, unreadCount, markAsRead, clearAll } = useNotifications();
 
+  // Pomodoro red = urgent only. Everything else stays in the laurel / sand family.
   const getPriorityColor = (priority: string) => {
     const colors: Record<string, string> = {
-      urgent: 'text-[#d1503a] bg-[#d1503a]/15',
-      high: 'text-[#e0a838] bg-[#e0a838]/15',
-      medium: 'text-[#7fa8c2] bg-[#7fa8c2]/15',
-      low: 'text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-[#16201a]',
+      urgent: 'text-destructive bg-destructive/15',
+      high: 'text-warning bg-warning/15',
+      medium: 'text-primary bg-accent',
+      low: 'text-muted-foreground bg-muted',
     };
-    return colors[priority] || 'text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-[#16201a]';
+    return colors[priority] || 'text-muted-foreground bg-muted';
   };
 
   const formatTime = (value: Date | string) => {
@@ -33,29 +34,30 @@ export default function NotificationBell() {
         <Button
           variant="ghost"
           size="sm"
-          className="relative h-10 w-10 rounded-full border border-gray-200 dark:border-[#242e28] bg-white dark:bg-[#0e1712] shadow-sm transition hover:bg-gray-50 dark:hover:bg-[#16201a] hover:shadow-md"
+          aria-label="Notifications"
+          className="relative h-12 w-12 rounded-full border border-border bg-card p-0 text-foreground shadow-card transition-all hover:-translate-y-0.5 hover:bg-card hover:shadow-pop"
         >
-          <Bell size={18} className="text-gray-700 dark:text-gray-400" />
+          <Bell size={18} className="text-foreground" />
           {unreadCount > 0 && (
-            <Badge className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#d1503a] p-0 text-[10px] font-semibold text-white">
+            <Badge className="absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground hover:bg-destructive">
               {unreadCount}
             </Badge>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[360px] rounded-[14px] border border-gray-200 dark:border-[#242e28] bg-white dark:bg-[#0e1712] p-0 shadow-xl" align="end">
-        <div className="flex items-center justify-between border-b border-gray-100 dark:border-[#16201a] px-4 py-3">
-          <div className="flex items-center gap-2">
-            <div className="rounded-full bg-[#c5a15d]/15 border border-[#c5a15d]/25 p-2 text-[#c5a15d]">
+      <PopoverContent className="w-[380px] overflow-hidden rounded-3xl border border-border bg-popover p-0 shadow-pop" align="end">
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground">
               <Bell size={16} />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Notifications</h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{unreadCount > 0 ? `${unreadCount} non lue(s)` : 'À jour'}</p>
+              <h3 className="text-sm font-bold tracking-tight text-foreground">Notifications</h3>
+              <p className="text-xs text-muted-foreground">{unreadCount > 0 ? `${unreadCount} non lue(s)` : 'À jour'}</p>
             </div>
           </div>
           {notifications.length > 0 && (
-            <Button variant="ghost" size="sm" className="text-xs text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white" onClick={clearAll}>
+            <Button variant="ghost" size="sm" className="h-8 px-3 text-xs text-muted-foreground hover:text-foreground" onClick={clearAll}>
               Tout effacer
             </Button>
           )}
@@ -63,19 +65,19 @@ export default function NotificationBell() {
 
         <div className="max-h-[420px] overflow-y-auto">
           {notifications.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
-              <div className="rounded-full bg-gray-100 dark:bg-[#16201a] p-3 text-gray-500 dark:text-gray-400">
+            <div className="flex flex-col items-center justify-center gap-2 p-10 text-center">
+              <div className="rounded-full bg-muted p-3 text-muted-foreground">
                 <Sparkles size={18} />
               </div>
-              <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Aucune notification</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Vous serez informé ici dès qu’un nouvel événement arrive.</p>
+              <p className="text-sm font-semibold text-foreground">Aucune notification</p>
+              <p className="text-xs text-muted-foreground">Vous serez informé ici dès qu’un nouvel événement arrive.</p>
             </div>
           ) : (
             notifications.map((notif) => (
               <div
                 key={notif.id}
-                className={`cursor-pointer border-b border-gray-100 dark:border-[#16201a] px-4 py-3 transition hover:bg-gray-50 dark:hover:bg-[#16201a] ${
-                  !notif.read ? 'bg-[#c5a15d]/[0.06] dark:bg-[#c5a15d]/[0.08]' : 'bg-white dark:bg-[#0e1712]'
+                className={`cursor-pointer border-b border-border/70 px-5 py-4 transition-colors hover:bg-secondary ${
+                  !notif.read ? 'bg-accent/40' : 'bg-transparent'
                 }`}
                 onClick={() => markAsRead(notif.id)}
               >
@@ -85,11 +87,11 @@ export default function NotificationBell() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-gray-900 dark:text-white">{notif.title}</p>
-                      {!notif.read && <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-[#c5a15d]" />}
+                      <p className="text-sm font-semibold text-foreground">{notif.title}</p>
+                      {!notif.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />}
                     </div>
-                    <p className="mt-1 text-sm leading-5 text-gray-600 dark:text-gray-300">{notif.message}</p>
-                    <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">{formatTime(notif.timestamp)}</p>
+                    <p className="mt-1 text-sm leading-5 text-muted-foreground">{notif.message}</p>
+                    <p className="mt-2 text-xs tabular-nums text-muted-foreground/80">{formatTime(notif.timestamp)}</p>
                   </div>
                 </div>
               </div>

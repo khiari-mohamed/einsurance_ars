@@ -92,14 +92,14 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-border rounded-2xl shadow-[0_20px_60px_-20px_rgba(0,0,0,0.65)] w-full max-w-2xl max-h-[90vh] overflow-hidden">
+      <div className="bg-card border border-border rounded-3xl shadow-[0_20px_60px_-20px_rgba(0,0,0,0.65)] w-full max-w-2xl max-h-[90vh] overflow-hidden">
         <div className="flex items-center justify-between p-6 border-b border-border">
-          <h2 className="font-display text-[18px] font-semibold text-foreground">
+          <h2 className="font-display text-[18px] font-bold text-foreground">
             {contact ? 'Modifier le contact' : 'Nouveau contact'}
           </h2>
           <button
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+            className="p-2 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
           >
             <X size={20} />
           </button>
@@ -107,7 +107,7 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
           {errors.submit && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-[13px] text-destructive">
+            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-2xl text-[13px] text-destructive">
               {errors.submit}
             </div>
           )}
@@ -124,7 +124,7 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
                 value={formData.nom || ''}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
               />
             </div>
 
@@ -135,7 +135,7 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
                 name="prenom"
                 value={formData.prenom || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
               />
             </div>
 
@@ -147,7 +147,7 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
                 name="poste"
                 value={formData.poste || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
               />
             </div>
 
@@ -159,7 +159,7 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
                 name="telephoneFixe"
                 value={formData.telephoneFixe || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
               />
             </div>
 
@@ -171,7 +171,7 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
                 name="telephoneMobile"
                 value={formData.telephoneMobile || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
               />
             </div>
 
@@ -182,7 +182,7 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
                 name="email"
                 value={formData.email || ''}
                 onChange={handleChange}
-                className={`w-full px-3 py-2 border ${errors.email ? 'border-destructive' : 'border-input'} bg-background text-foreground rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent`}
+                className={`w-full px-3 py-2 border ${errors.email ? 'border-destructive' : 'border-input'} bg-background text-foreground rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent`}
               />
               {errors.email && (
                 <p className="mt-1 text-[11px] text-destructive">{errors.email}</p>
@@ -199,7 +199,7 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
                   name="isDefault"
                   checked={formData.isDefault || false}
                   onChange={handleChange}
-                  className="w-4 h-4 text-primary border-border rounded focus:ring-2 focus:ring-ring"
+                  className="w-4 h-4 text-primary border-border rounded-md focus:ring-2 focus:ring-ring"
                 />
                 <span className="text-[13px] font-medium text-foreground">Contact principal</span>
               </label>
@@ -210,14 +210,14 @@ export default function ContactModal({ assureId, contact, currentContacts, onClo
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-[13px] font-medium text-foreground hover:bg-secondary rounded-lg transition-colors"
+              className="px-4 py-2 text-[13px] font-medium text-foreground hover:bg-secondary rounded-full transition-colors"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {mutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
             </button>

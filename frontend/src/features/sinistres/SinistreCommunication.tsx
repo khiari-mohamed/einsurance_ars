@@ -22,13 +22,13 @@ export default function SinistreCommunication({ sinistre }: Props) {
       <div>
         <h3 className="text-lg font-semibold mb-4">Notifications par Réassureur</h3>
         {participations.length === 0 ? (
-          <div className="text-center py-8 text-muted-foreground bg-muted rounded-lg">
+          <div className="text-center py-8 text-muted-foreground bg-muted rounded-2xl">
             Aucun réassureur notifié — le sinistre doit être validé puis déclaré aux réassureurs.
           </div>
         ) : (
           <div className="space-y-2">
             {participations.map((p) => (
-              <div key={p.id} className="flex items-center justify-between p-4 bg-card border border-border rounded-lg">
+              <div key={p.id} className="flex items-center justify-between p-4 bg-card border border-border rounded-2xl">
                 <div className="flex items-center gap-3">
                   <Mail className={p.isNotified ? 'text-green-600' : 'text-gray-400'} size={20} />
                   <div>
@@ -58,11 +58,11 @@ export default function SinistreCommunication({ sinistre }: Props) {
       <div>
         <h3 className="text-lg font-semibold mb-4">Historique des Événements Liés</h3>
         {communicationEvents.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg">Aucun événement</div>
+          <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-2xl">Aucun événement</div>
         ) : (
           <div className="space-y-2">
             {communicationEvents.map((e) => (
-              <div key={e.id} className="bg-gray-50 p-3 rounded text-sm">
+              <div key={e.id} className="bg-gray-50 p-3 rounded-2xl text-sm">
                 <div className="flex justify-between">
                   <span className="font-medium">{e.action}</span>
                   <span className="text-gray-500">{new Date(e.date).toLocaleString('fr-FR')}</span>

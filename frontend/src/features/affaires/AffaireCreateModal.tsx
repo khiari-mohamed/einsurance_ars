@@ -35,15 +35,15 @@ const emptyReassureur = (): AffaireReassureurInput => ({
 });
 
 const fieldClass =
-  'w-full rounded-xl border border-border bg-secondary px-3 py-2 text-[13px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background';
+  'w-full rounded-2xl border border-border bg-secondary px-3 py-2 text-[13px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background';
 const labelClass = 'block text-[12px] font-medium text-muted-foreground mb-1.5';
-const calculatedFieldClass = 'w-full rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900';
+const calculatedFieldClass = 'w-full rounded-2xl border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900';
 const calculatedLabelClass = 'block text-[12px] font-medium text-blue-800 mb-1.5';
 
 /* ─── Reusable Section Wrapper ─── */
 function SectionBlock({ title, children, className = '' }: { title?: string; children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-xl border border-border bg-card/50 p-4 ${className}`}>
+    <div className={`rounded-2xl border border-border bg-card/50 p-4 ${className}`}>
       {title && <h4 className="text-[13px] font-semibold text-foreground mb-3">{title}</h4>}
       {children}
     </div>
@@ -75,7 +75,7 @@ function CalculationHelp({ id, activeId, onToggle, title, children }: {
           onClick={() => onToggle(null)}
         >
           <div
-            className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-blue-100 bg-white shadow-2xl"
+            className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-blue-100 bg-white shadow-pop"
             role="dialog"
             aria-modal="true"
             aria-labelledby={`${id}-title`}
@@ -86,7 +86,7 @@ function CalculationHelp({ id, activeId, onToggle, title, children }: {
                 <p id={`${id}-title`} className="text-sm font-semibold text-white">{title}</p>
                 <p className="mt-1 text-[11px] text-indigo-100">Calcul automatique — valeur non saisissable</p>
               </div>
-              <button type="button" onClick={() => onToggle(null)} aria-label="Fermer l'explication" className="rounded-lg p-1.5 text-white hover:bg-indigo-600">
+              <button type="button" onClick={() => onToggle(null)} aria-label="Fermer l'explication" className="rounded-full p-1.5 text-white hover:bg-indigo-600">
                 <X size={17} />
               </button>
             </div>
@@ -94,7 +94,7 @@ function CalculationHelp({ id, activeId, onToggle, title, children }: {
               {children}
             </div>
             <div className="flex justify-end border-t border-slate-100 px-5 py-3">
-              <button type="button" onClick={() => onToggle(null)} className="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800">
+              <button type="button" onClick={() => onToggle(null)} className="rounded-full bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800">
                 Fermer
               </button>
             </div>
@@ -338,16 +338,16 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-4xl max-h-[90vh] overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
+      <div className="w-full max-w-4xl max-h-[90vh] overflow-hidden rounded-3xl border border-border bg-card shadow-pop">
         {/* ─── Header ─── */}
         <div className="flex items-center justify-between border-b border-border p-6">
           <div>
-            <h2 className="font-display text-lg font-semibold text-foreground">Nouvelle Affaire</h2>
+            <h2 className="font-display text-lg font-bold text-foreground">Nouvelle Affaire</h2>
             <p className="text-[12px] text-muted-foreground mt-1">Étape {step} sur 3</p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-xl p-2 text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <X size={20} />
           </button>
@@ -528,7 +528,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                               </td>
                               <td className="border border-border px-2 py-1 text-center">
                                 <button type="button" aria-label={`Supprimer le capital ${idx + 1}`} onClick={() => removeGuaranteeLine(idx)}
-                                  className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><Trash2 size={14} /></button>
+                                  className="rounded-full p-2 text-destructive hover:bg-destructive/10"><Trash2 size={14} /></button>
                               </td>
                             </tr>
                           ))}
@@ -756,7 +756,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
           {step === 2 && type === AffaireType.TRAITE && (
             <div className="space-y-5">
               <h3 className="text-[15px] font-semibold text-foreground">Traité — Données Contractuelles &amp; Financières</h3>
-              <p className="rounded-xl border border-[hsl(var(--chart-5)/0.25)] bg-[hsl(var(--chart-5)/0.08)] px-3 py-2 text-[12px] text-foreground">
+              <p className="rounded-2xl border border-[hsl(var(--chart-4)/0.25)] bg-[hsl(var(--chart-4)/0.08)] px-3 py-2 text-[12px] text-foreground">
                 Parcours Traité : la périodicité pilote les situations et le seuil de notification concerne les sinistres.
               </p>
 
@@ -853,7 +853,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                   <div key={idx} className="flex items-center gap-2 mb-2">
                     <input placeholder="Rubrique (ex: Incendie)" value={r.rubrique} onChange={(e) => updateRubrique(idx, { rubrique: e.target.value })} className={`flex-1 ${fieldClass}`} />
                     <input placeholder="Compte de référence" value={r.compteReference} onChange={(e) => updateRubrique(idx, { compteReference: e.target.value })} className={`flex-1 font-mono ${fieldClass}`} />
-                    <button type="button" onClick={() => removeRubrique(idx)} className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><Trash2 size={14} /></button>
+                    <button type="button" onClick={() => removeRubrique(idx)} className="rounded-full p-2 text-destructive hover:bg-destructive/10"><Trash2 size={14} /></button>
                   </div>
                 ))}
               </SectionBlock>
@@ -875,7 +875,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                     <input type="date" value={p.dateEcheance} onChange={(e) => updateInstalment(idx, { dateEcheance: e.target.value })} className={`flex-1 ${fieldClass}`} />
                     <DecimalInput value={p.montant || undefined} onChange={(value) => updateInstalment(idx, { montant: value ?? 0 })} placeholder="Montant" className={`flex-1 ${fieldClass}`} />
                     <DecimalInput value={p.tauxDeduction} onChange={(value) => updateInstalment(idx, { tauxDeduction: value })} placeholder="Taux déduction %" className={`w-32 ${fieldClass}`} />
-                    <button type="button" onClick={() => removeInstalment(idx)} className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><Trash2 size={14} /></button>
+                    <button type="button" onClick={() => removeInstalment(idx)} className="rounded-full p-2 text-destructive hover:bg-destructive/10"><Trash2 size={14} /></button>
                   </div>
                 ))}
               </SectionBlock>
@@ -884,7 +884,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
 
           {/* ─── Step 2 validation issues ─── */}
           {step === 2 && step2Issues().length > 0 && (
-            <ul className="mt-4 space-y-1 rounded-xl border border-warning/25 bg-warning/10 p-3 text-[12px] text-foreground">
+            <ul className="mt-4 space-y-1 rounded-2xl border border-warning/25 bg-warning/10 p-3 text-[12px] text-foreground">
               <li className="font-medium">Pour continuer :</li>
               {step2Issues().map((issue) => <li key={issue}>· {issue}</li>)}
             </ul>
@@ -945,7 +945,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                           type="checkbox"
                           checked={!!r.isLeader}
                           onChange={(e) => updateReassureur(idx, { isLeader: e.target.checked })}
-                          className="h-4 w-4 rounded border-border accent-primary"
+                          className="h-4 w-4 rounded-2xl border-border accent-primary"
                         />
                         <span className="text-[12px] text-muted-foreground">Leader / Apériteur</span>
                       </label>
@@ -1002,7 +1002,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                           </div>
                           <div>
                             <label className="block text-[11px] text-muted-foreground mb-1">Commission de courtage (calculée)</label>
-                            <input type="text" value={rubriques?.lines[idx]?.commissionArs?.toFixed(3) ?? '—'} disabled className="w-full rounded-xl border border-border bg-muted px-3 py-2 text-[13px] text-muted-foreground" />
+                            <input type="text" value={rubriques?.lines[idx]?.commissionArs?.toFixed(3) ?? '—'} disabled className="w-full rounded-2xl border border-border bg-muted px-3 py-2 text-[13px] text-muted-foreground" />
                           </div>
                         </>
                       ) : (
@@ -1016,13 +1016,13 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
 
                   {type === AffaireType.FACULTATIVE && rubriques?.lines[idx] && (
                     <div className="mt-3 grid grid-cols-2 gap-3">
-                      <div className="rounded-lg border border-border bg-secondary/40 px-3 py-2">
+                      <div className="rounded-2xl border border-border bg-secondary/40 px-3 py-2">
                         <p className="text-[11px] text-muted-foreground">Prime cédée pour cet ordre</p>
                         <p className="text-[13px] font-semibold text-foreground">
                           {rubriques.lines[idx].primeCedee.toFixed(3)} {currency}
                         </p>
                       </div>
-                      <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+                      <div className="rounded-2xl border border-blue-200 bg-blue-50 px-3 py-2">
                         <p className="text-[11px] text-blue-800">Prime nette réassureur</p>
                         <p className="text-[13px] font-semibold text-blue-900">
                           {rubriques.lines[idx].primeNetteReassureur.toFixed(3)} {currency}
@@ -1034,7 +1034,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
               ))}
 
               {/* ─── Share total indicator ─── */}
-              <div className={`flex items-center gap-2 rounded-xl border p-3 ${
+              <div className={`flex items-center gap-2 rounded-2xl border p-3 ${
                 shareOk
                   ? 'border-success/20 bg-success/10'
                   : 'border-warning/20 bg-warning/10'
@@ -1047,7 +1047,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
 
               {/* ─── Validation errors ─── */}
               {errors.length > 0 && (
-                <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-4">
+                <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-4">
                   <div className="flex items-start gap-2">
                     <AlertCircle size={16} className="text-destructive mt-0.5 flex-shrink-0" />
                     <div>
@@ -1162,7 +1162,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
           <button
             type="button"
             onClick={() => (step > 1 ? setStep(step - 1) : onClose())}
-            className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/60"
+            className="flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/60"
           >
             <ChevronLeft size={16} />
             {step > 1 ? 'Précédent' : 'Annuler'}
@@ -1176,7 +1176,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
                 if (step === 2 && validateStep2() && validateFinal()) setStep(3);
               }}
               disabled={step === 1 ? !validateStep1() : false}
-              className="flex items-center gap-2 rounded-xl border border-primary-border bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex items-center gap-2 rounded-full border border-primary-border bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Suivant
               <ChevronRight size={16} />
@@ -1186,7 +1186,7 @@ export default function AffaireCreateModal({ onClose, initialType = AffaireType.
               type="button"
               onClick={handleSubmit}
               disabled={mutation.isPending}
-              className="rounded-xl border border-primary-border bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-full border border-primary-border bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {mutation.isPending ? 'Création...' : "Créer l'affaire"}
             </button>

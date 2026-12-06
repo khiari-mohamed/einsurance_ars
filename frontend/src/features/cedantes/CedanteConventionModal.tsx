@@ -116,17 +116,17 @@ export default function CedanteConventionModal({ cedanteId, onClose }: CedanteCo
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-card rounded-2xl shadow-sm w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col border border-border">
+      <div className="bg-card rounded-3xl shadow-card w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col border border-border">
         <div className="flex items-center justify-between p-6 border-b border-border shrink-0">
-          <h2 className="font-display text-[18px] font-semibold text-foreground">Nouvelle convention</h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
+          <h2 className="font-display text-[18px] font-bold text-foreground">Nouvelle convention</h2>
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground/70 hover:text-muted-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-4">
           {globalError && (
-            <div className="p-3 bg-destructive/10 border border-destructive/25 rounded-lg text-[13px] text-destructive">
+            <div className="p-3 bg-destructive/10 border border-destructive/25 rounded-2xl text-[13px] text-destructive">
               {globalError}
             </div>
           )}
@@ -141,7 +141,7 @@ export default function CedanteConventionModal({ cedanteId, onClose }: CedanteCo
               onDrop={handleDrop}
               onDragOver={(e) => e.preventDefault()}
               onClick={() => inputRef.current?.click()}
-              className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-border rounded-lg p-6 cursor-pointer hover:bg-secondary/40 transition-colors"
+              className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-border rounded-2xl p-6 cursor-pointer hover:bg-secondary/40 transition-colors"
             >
               <Upload size={24} className="text-muted-foreground/70" />
               <span className="text-[13px] text-muted-foreground">Cliquez ou glissez-déposez vos fichiers</span>
@@ -165,7 +165,7 @@ export default function CedanteConventionModal({ cedanteId, onClose }: CedanteCo
               {files.map((entry) => (
                 <div
                   key={entry.id}
-                  className={`flex items-center justify-between p-2.5 border rounded-lg text-[12px] ${
+                  className={`flex items-center justify-between p-2.5 border rounded-2xl text-[12px] ${
                     entry.status === 'done'
                       ? 'border-success/25 bg-success/10'
                       : entry.status === 'error'
@@ -193,7 +193,7 @@ export default function CedanteConventionModal({ cedanteId, onClose }: CedanteCo
                     <button
                       type="button"
                       onClick={() => removeFile(entry.id)}
-                      className="p-1 rounded hover:bg-destructive/10 text-destructive shrink-0 ml-2"
+                      className="p-1 rounded-full hover:bg-destructive/10 text-destructive shrink-0 ml-2"
                     >
                       <Trash2 size={12} />
                     </button>
@@ -211,7 +211,7 @@ export default function CedanteConventionModal({ cedanteId, onClose }: CedanteCo
                 type="date"
                 value={dateSignature}
                 onChange={(e) => setDateSignature(e.target.value)}
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
             <div>
@@ -220,7 +220,7 @@ export default function CedanteConventionModal({ cedanteId, onClose }: CedanteCo
                 type="date"
                 value={dateEffet}
                 onChange={(e) => setDateEffet(e.target.value)}
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
@@ -231,7 +231,7 @@ export default function CedanteConventionModal({ cedanteId, onClose }: CedanteCo
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
-              className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
+              className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
             />
             {files.length > 1 && (
               <p className="mt-1 text-[11px] text-muted-foreground/70">Ces métadonnées s'appliquent à tous les fichiers sélectionnés.</p>
@@ -247,13 +247,13 @@ export default function CedanteConventionModal({ cedanteId, onClose }: CedanteCo
             {errorCount > 0 && !submitting && <span className="text-destructive">{errorCount} erreur{errorCount > 1 ? 's' : ''}</span>}
           </div>
           <div className="flex gap-3">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-lg transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-secondary-foreground hover:bg-secondary/60 rounded-full transition-colors">
               Annuler
             </button>
             <button
               onClick={handleSubmit}
               disabled={submitting || files.length === 0 || allDone}
-              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {submitting ? 'Envoi en cours...' : `Ajouter${files.length > 1 ? ` (${files.length})` : ''}`}
             </button>

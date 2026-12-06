@@ -54,7 +54,7 @@ export default function ShareLinkModal({ isOpen, onClose, documentId, documentNa
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg w-full max-w-md">
+      <div className="bg-white rounded-3xl w-full max-w-md">
         <div className="flex items-center justify-between p-6 border-b">
           <h2 className="text-xl font-semibold">Partager le document</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
@@ -74,7 +74,7 @@ export default function ShareLinkModal({ isOpen, onClose, documentId, documentNa
                   value={expiresAt}
                   onChange={(e) => setExpiresAt(e.target.value)}
                   min={getMinDate()}
-                  className="w-full border rounded-lg px-3 py-2"
+                  className="w-full border rounded-2xl px-3 py-2"
                   required
                 />
               </div>
@@ -85,7 +85,7 @@ export default function ShareLinkModal({ isOpen, onClose, documentId, documentNa
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2"
+                  className="w-full border rounded-2xl px-3 py-2"
                   placeholder="Laisser vide pour aucun mot de passe"
                 />
               </div>
@@ -96,7 +96,7 @@ export default function ShareLinkModal({ isOpen, onClose, documentId, documentNa
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2"
+                  className="w-full border rounded-2xl px-3 py-2"
                   placeholder="Envoyer le lien par email"
                 />
               </div>
@@ -108,7 +108,7 @@ export default function ShareLinkModal({ isOpen, onClose, documentId, documentNa
                   value={maxDownloads}
                   onChange={(e) => setMaxDownloads(e.target.value)}
                   min="1"
-                  className="w-full border rounded-lg px-3 py-2"
+                  className="w-full border rounded-2xl px-3 py-2"
                   placeholder="Illimité si vide"
                 />
               </div>
@@ -117,14 +117,14 @@ export default function ShareLinkModal({ isOpen, onClose, documentId, documentNa
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-300"
+                  className="flex-1 bg-blue-600 text-white py-2 rounded-full hover:bg-blue-700 disabled:bg-gray-300"
                 >
                   {loading ? 'Création...' : 'Créer le lien'}
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-6 py-2 border rounded-lg hover:bg-gray-50"
+                  className="px-6 py-2 border rounded-full hover:bg-gray-50"
                 >
                   Annuler
                 </button>
@@ -132,18 +132,18 @@ export default function ShareLinkModal({ isOpen, onClose, documentId, documentNa
             </form>
           ) : (
             <div className="space-y-4">
-              <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+              <div className="p-4 bg-green-50 border border-green-200 rounded-2xl">
                 <p className="text-sm text-green-800 mb-2">Lien créé avec succès!</p>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={shareLink}
                     readOnly
-                    className="flex-1 px-3 py-2 bg-white border rounded text-sm"
+                    className="flex-1 px-3 py-2 bg-white border rounded-2xl text-sm"
                   />
                   <button
                     onClick={handleCopy}
-                    className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 flex items-center gap-2"
+                    className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 flex items-center gap-2"
                   >
                     {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                     {copied ? 'Copié' : 'Copier'}
@@ -153,7 +153,7 @@ export default function ShareLinkModal({ isOpen, onClose, documentId, documentNa
 
               <button
                 onClick={onClose}
-                className="w-full py-2 border rounded-lg hover:bg-gray-50"
+                className="w-full py-2 border rounded-full hover:bg-gray-50"
               >
                 Fermer
               </button>

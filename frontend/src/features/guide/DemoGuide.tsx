@@ -24,7 +24,7 @@ const NEW_FEATURES = [
     route: '/finances/4-step-wizard',
     description: 'Wizard complet pour le flux de paiement facultatif en 4 étapes (Client ARS)',
     icon: Wallet,
-    color: '#16A34A',
+    color: '#5E7A52',
   },
   {
     name: 'Générateur Situation',
@@ -32,7 +32,7 @@ const NEW_FEATURES = [
     route: '/finances/situation-builder',
     description: 'Constructeur de situations avec netting automatique débit/crédit',
     icon: Calculator,
-    color: '#16A34A',
+    color: '#5E7A52',
   },
   {
     name: 'Tableaux de Bord',
@@ -40,7 +40,7 @@ const NEW_FEATURES = [
     route: '/reporting/dashboard-panels',
     description: '4 panels requis: CA, Aging, Budget vs Actuel, Rapport Trimestriel',
     icon: PieChart,
-    color: '#0891B2',
+    color: '#8C8574',
   },
   {
     name: 'Générateur Rapports',
@@ -48,7 +48,7 @@ const NEW_FEATURES = [
     route: '/reporting/generator',
     description: 'Génération de tous les rapports officiels (Note de Débit, Bordereau, etc.)',
     icon: FileBarChart,
-    color: '#0891B2',
+    color: '#8C8574',
   },
   {
     name: 'Paramètres Société',
@@ -56,7 +56,7 @@ const NEW_FEATURES = [
     route: '/admin/company-settings',
     description: 'Configuration complète en 6 tabs (Fichier module)',
     icon: Settings,
-    color: '#475569',
+    color: '#6B685E',
   },
   {
     name: 'Taux de Change',
@@ -64,7 +64,7 @@ const NEW_FEATURES = [
     route: '/admin/exchange-rates',
     description: 'Gestion FX avec dual-rate (taux réalisation + taux règlement)',
     icon: TrendingUp,
-    color: '#475569',
+    color: '#6B685E',
   },
   {
     name: 'Notifications',
@@ -72,7 +72,7 @@ const NEW_FEATURES = [
     route: '/workflow/notifications',
     description: 'Gestion des tâches et notifications en temps réel',
     icon: Bell,
-    color: '#DC2626',
+    color: '#D9412E',
   },
   {
     name: 'Checklist Documents',
@@ -80,7 +80,7 @@ const NEW_FEATURES = [
     route: '/affaires/:id (embedded)',
     description: 'Suivi des documents obligatoires par affaire avec upload',
     icon: FileCheck,
-    color: '#7C3AED',
+    color: '#78966B',
   },
   {
     name: 'Échéancier PMD',
@@ -88,7 +88,7 @@ const NEW_FEATURES = [
     route: '/affaires/:id (embedded)',
     description: 'Configuration des échéances de paiement pour traités',
     icon: Calendar,
-    color: '#7C3AED',
+    color: '#78966B',
   },
   {
     name: 'Upload SWIFT',
@@ -96,7 +96,7 @@ const NEW_FEATURES = [
     route: '/finances/payments/:id (embedded)',
     description: 'Attachment de confirmation SWIFT pour paiements',
     icon: Upload,
-    color: '#16A34A',
+    color: '#5E7A52',
   },
 ];
 
@@ -105,8 +105,8 @@ const SIDEBAR_MODULES = [
     id: 'dashboard',
     name: 'Dashboard',
     icon: Home,
-    color: '#2563EB',
-    gradient: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 100%)',
+    color: '#5E7A52',
+    gradient: 'linear-gradient(135deg, #5E7A52 0%, #B7C9AA 100%)',
     badge: 'Vue d\'ensemble',
     description: 'Tableau de bord central avec KPIs en temps réel. Premier écran après connexion.',
     utility: 'Offre une vision globale immédiate de l\'activité : chiffre d\'affaires, primes, sinistres et alertes urgentes. Conçu pour la direction et les responsables qui ont besoin d\'un aperçu rapide sans naviguer dans les modules détaillés.',
@@ -125,8 +125,8 @@ const SIDEBAR_MODULES = [
     id: 'donnees',
     name: 'Données de Base',
     icon: Users,
-    color: '#059669',
-    gradient: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
+    color: '#5E7A52',
+    gradient: 'linear-gradient(135deg, #5E7A52 0%, #8AA67C 100%)',
     badge: 'Master Data',
     description: 'Référentiel central de tous vos partenaires commerciaux. Point de départ obligatoire.',
     utility: 'Avant toute opération, tous les tiers doivent être créés ici. Chaque fiche génère un code unique et un compte comptable lié automatiquement. C\'est le fondement sur lequel repose tout le système.',
@@ -150,8 +150,8 @@ const SIDEBAR_MODULES = [
     id: 'affaires',
     name: 'Affaires',
     icon: FileText,
-    color: '#7C3AED',
-    gradient: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 100%)',
+    color: '#78966B',
+    gradient: 'linear-gradient(135deg, #78966B 0%, #8AA67C 100%)',
     badge: 'Cœur Métier',
     description: 'Module central de la plateforme. Gère tous les placements facultatifs et traités.',
     utility: 'Cœur battant de l\'application. Chaque affaire créée ici déclenche automatiquement les calculs de primes/commissions, génère les bordereaux et alimente la comptabilité. Deux types : Facultatif (risque par risque) et Traité (portefeuille).',
@@ -174,8 +174,8 @@ const SIDEBAR_MODULES = [
     id: 'bordereaux',
     name: 'Bordereaux',
     icon: Receipt,
-    color: '#D97706',
-    gradient: 'linear-gradient(135deg, #D97706 0%, #F59E0B 100%)',
+    color: '#B8914E',
+    gradient: 'linear-gradient(135deg, #B8914E 0%, #C9B27C 100%)',
     badge: 'Documents légaux',
     description: 'Génération et suivi des bordereaux de cession et situations périodiques.',
     utility: 'Module qui transforme les données des affaires en documents légaux officiels. Les bordereaux sont les pièces comptables qui justifient chaque opération de réassurance vis-à-vis des cédantes et des réassureurs. Inclut le calcul du "montant en lettres" obligatoire.',
@@ -201,8 +201,8 @@ const SIDEBAR_MODULES = [
     id: 'sinistres',
     name: 'Sinistres',
     icon: AlertTriangle,
-    color: '#DC2626',
-    gradient: 'linear-gradient(135deg, #DC2626 0%, #EF4444 100%)',
+    color: '#D9412E',
+    gradient: 'linear-gradient(135deg, #D9412E 0%, #E36A57 100%)',
     badge: 'Gestion sinistres',
     description: 'Cycle de vie complet des sinistres : déclaration, validation, réserves, récupération.',
     utility: 'Gère tout événement sinistre de sa déclaration à sa clôture. Workflow en 7 étapes avec validation directeur. Calcule automatiquement la part de chaque réassureur. Déclenche des notifications pour les cash calls et les seuils de notification traité.',
@@ -226,8 +226,8 @@ const SIDEBAR_MODULES = [
     id: 'finance',
     name: 'Finance',
     icon: DollarSign,
-    color: '#16A34A',
-    gradient: 'linear-gradient(135deg, #16A34A 0%, #22C55E 100%)',
+    color: '#5E7A52',
+    gradient: 'linear-gradient(135deg, #5E7A52 0%, #8AA67C 100%)',
     badge: 'Flux financiers',
     description: 'Gestion complète des encaissements, décaissements, commissions et règlements.',
     utility: 'Enregistre chaque mouvement d\'argent. Gère le flux en 4 étapes pour les clients ARS, les situations de netting pour les traités, et le lettrage automatique des paiements contre les bordereaux ouverts. Calcule automatiquement les gains/pertes de change.',
@@ -254,8 +254,8 @@ const SIDEBAR_MODULES = [
     id: 'comptabilite',
     name: 'Comptabilité',
     icon: BookOpen,
-    color: '#4F46E5',
-    gradient: 'linear-gradient(135deg, #4F46E5 0%, #818CF8 100%)',
+    color: '#3F4A3A',
+    gradient: 'linear-gradient(135deg, #3F4A3A 0%, #78966B 100%)',
     badge: 'Automatique',
     description: 'Écritures comptables automatiques et états financiers complets.',
     utility: 'Chaque transaction financière génère automatiquement des écritures comptables en brouillon. Le comptable valide et exporte. Aucune double saisie : la comptabilité est la conséquence directe des opérations métier enregistrées dans les autres modules.',
@@ -285,8 +285,8 @@ const SIDEBAR_MODULES = [
     id: 'reporting',
     name: 'Reporting',
     icon: BarChart3,
-    color: '#0891B2',
-    gradient: 'linear-gradient(135deg, #0891B2 0%, #06B6D4 100%)',
+    color: '#8C8574',
+    gradient: 'linear-gradient(135deg, #8C8574 0%, #B7C9AA 100%)',
     badge: 'Analyses',
     description: 'Tableaux de bord analytiques et exports réglementaires pour la direction.',
     utility: 'Agrège les données de tous les modules pour produire des rapports décisionnels. Permet d\'exporter les états réglementaires obligatoires et les rapports de performance pour la direction générale et le service financier.',
@@ -311,8 +311,8 @@ const SIDEBAR_MODULES = [
     id: 'ged',
     name: 'GED',
     icon: FolderOpen,
-    color: '#7C3AED',
-    gradient: 'linear-gradient(135deg, #7C3AED 0%, #C026D3 100%)',
+    color: '#78966B',
+    gradient: 'linear-gradient(135deg, #78966B 0%, #B7C9AA 100%)',
     badge: 'Transversal',
     description: 'Gestion Électronique des Documents — module transversal lié à tous les enregistrements.',
     utility: 'Chaque fiche (affaire, cédante, sinistre, paiement…) possède un onglet GED. Centralise tous les documents avec classification, recherche et checklist de complétude. Élimine la gestion papier et les dossiers dispersés.',
@@ -331,8 +331,8 @@ const SIDEBAR_MODULES = [
     id: 'workflow',
     name: 'Workflow',
     icon: Bell,
-    color: '#DC2626',
-    gradient: 'linear-gradient(135deg, #DC2626 0%, #EF4444 100%)',
+    color: '#D9412E',
+    gradient: 'linear-gradient(135deg, #D9412E 0%, #E36A57 100%)',
     badge: '✨ NOUVEAU',
     description: 'Gestion des tâches, notifications et workflow inter-départements.',
     utility: 'Centralise toutes les tâches en attente et notifications système. Gère les validations (sinistres, affaires), les handoffs inter-départements (Chargé → DAF), et les alertes métier (SWIFT manquant, seuil dépassé, échéance PMD).',
@@ -354,8 +354,8 @@ const SIDEBAR_MODULES = [
     id: 'administration',
     name: 'Administration',
     icon: Settings,
-    color: '#475569',
-    gradient: 'linear-gradient(135deg, #475569 0%, #64748B 100%)',
+    color: '#6B685E',
+    gradient: 'linear-gradient(135deg, #6B685E 0%, #8C8574 100%)',
     badge: 'Système',
     description: 'Configuration système, gestion des utilisateurs et paramètres société.',
     utility: 'Module réservé aux administrateurs. Configure les règles qui gouvernent tout le système : taux de change BCT, droits d\'accès par profil, paramètres société utilisés dans les documents légaux. Gère les sauvegardes et l\'import/export de données.',
@@ -379,36 +379,36 @@ const SIDEBAR_MODULES = [
 ];
 
 const WORKFLOW = [
-  { step: 1, module: 'Administration', action: 'Configurer la société et créer les utilisateurs', icon: Settings, color: '#475569' },
-  { step: 2, module: 'Données de Base', action: 'Créer Cédantes, Réassureurs, Assurés', icon: Users, color: '#059669' },
-  { step: 3, module: 'Affaires', action: 'Créer l\'affaire (Facultative ou Traité)', icon: FileText, color: '#7C3AED' },
-  { step: 4, module: 'Bordereaux', action: 'Génération automatique des bordereaux', icon: Receipt, color: '#D97706' },
-  { step: 5, module: 'Sinistres', action: 'Déclarer et valider si sinistre survient', icon: AlertTriangle, color: '#DC2626' },
-  { step: 6, module: 'Finance', action: 'Enregistrer encaissements & paiements', icon: DollarSign, color: '#16A34A' },
-  { step: 7, module: 'Comptabilité', action: 'Valider les écritures auto générées', icon: BookOpen, color: '#4F46E5' },
-  { step: 8, module: 'Reporting', action: 'Analyser & exporter les états', icon: BarChart3, color: '#0891B2' },
+  { step: 1, module: 'Administration', action: 'Configurer la société et créer les utilisateurs', icon: Settings, color: '#6B685E' },
+  { step: 2, module: 'Données de Base', action: 'Créer Cédantes, Réassureurs, Assurés', icon: Users, color: '#5E7A52' },
+  { step: 3, module: 'Affaires', action: 'Créer l\'affaire (Facultative ou Traité)', icon: FileText, color: '#78966B' },
+  { step: 4, module: 'Bordereaux', action: 'Génération automatique des bordereaux', icon: Receipt, color: '#B8914E' },
+  { step: 5, module: 'Sinistres', action: 'Déclarer et valider si sinistre survient', icon: AlertTriangle, color: '#D9412E' },
+  { step: 6, module: 'Finance', action: 'Enregistrer encaissements & paiements', icon: DollarSign, color: '#5E7A52' },
+  { step: 7, module: 'Comptabilité', action: 'Valider les écritures auto générées', icon: BookOpen, color: '#3F4A3A' },
+  { step: 8, module: 'Reporting', action: 'Analyser & exporter les états', icon: BarChart3, color: '#8C8574' },
 ];
 
 const ROLES = [
-  { name: 'Direction Commerciale', color: '#7C3AED', modules: ['Affaires (cotation)', 'Données de Base'], access: 'Création affaires en cotation' },
-  { name: 'Direction Réassurance', color: '#2563EB', modules: ['Affaires', 'Bordereaux', 'Sinistres', 'GED'], access: 'Accès technique complet' },
-  { name: 'Direction Générale', color: '#059669', modules: ['Dashboard', 'Reporting'], access: 'Lecture seule + KPIs' },
-  { name: 'DAF', color: '#D97706', modules: ['Finance', 'Comptabilité', 'Ordres Paiement'], access: 'Finance et comptabilité complet' },
-  { name: 'Service IRDS', color: '#DC2626', modules: ['Sinistres'], access: 'Suivi sinistres uniquement' },
+  { name: 'Direction Commerciale', color: '#78966B', modules: ['Affaires (cotation)', 'Données de Base'], access: 'Création affaires en cotation' },
+  { name: 'Direction Réassurance', color: '#5E7A52', modules: ['Affaires', 'Bordereaux', 'Sinistres', 'GED'], access: 'Accès technique complet' },
+  { name: 'Direction Générale', color: '#5E7A52', modules: ['Dashboard', 'Reporting'], access: 'Lecture seule + KPIs' },
+  { name: 'DAF', color: '#B8914E', modules: ['Finance', 'Comptabilité', 'Ordres Paiement'], access: 'Finance et comptabilité complet' },
+  { name: 'Service IRDS', color: '#D9412E', modules: ['Sinistres'], access: 'Suivi sinistres uniquement' },
 ];
 
 // ─── COMPONENTS ──────────────────────────────────────────────────────────────
 
 
 const FLOW_NODES = [
-  { id: 'admin',     label: 'Administration',  short: 'Config & Users',      color: '#64748B', x: 20,  y: 20 },
-  { id: 'donnees',   label: 'Données de Base', short: 'Cédantes / Réass.',   color: '#059669', x: 185, y: 20 },
-  { id: 'affaires',  label: 'Affaires',         short: 'Fac. / Traité',       color: '#7C3AED', x: 350, y: 20 },
-  { id: 'bord',      label: 'Bordereaux',        short: 'Génération auto',     color: '#D97706', x: 515, y: 20 },
-  { id: 'sinistres', label: 'Sinistres',          short: 'Déclarer / Valider',  color: '#DC2626', x: 515, y: 150 },
-  { id: 'finance',   label: 'Finance',            short: 'Encaiss. / Paiem.',   color: '#16A34A', x: 350, y: 150 },
-  { id: 'compta',    label: 'Comptabilité',       short: 'Écritures auto',      color: '#4F46E5', x: 185, y: 150 },
-  { id: 'reporting', label: 'Reporting',          short: 'Analyser & Exporter', color: '#0891B2', x: 20,  y: 150 },
+  { id: 'admin',     label: 'Administration',  short: 'Config & Users',      color: '#8C8574', x: 20,  y: 20 },
+  { id: 'donnees',   label: 'Données de Base', short: 'Cédantes / Réass.',   color: '#5E7A52', x: 185, y: 20 },
+  { id: 'affaires',  label: 'Affaires',         short: 'Fac. / Traité',       color: '#78966B', x: 350, y: 20 },
+  { id: 'bord',      label: 'Bordereaux',        short: 'Génération auto',     color: '#B8914E', x: 515, y: 20 },
+  { id: 'sinistres', label: 'Sinistres',          short: 'Déclarer / Valider',  color: '#D9412E', x: 515, y: 150 },
+  { id: 'finance',   label: 'Finance',            short: 'Encaiss. / Paiem.',   color: '#5E7A52', x: 350, y: 150 },
+  { id: 'compta',    label: 'Comptabilité',       short: 'Écritures auto',      color: '#3F4A3A', x: 185, y: 150 },
+  { id: 'reporting', label: 'Reporting',          short: 'Analyser & Exporter', color: '#8C8574', x: 20,  y: 150 },
 ];
 
 const NODE_W = 145;
@@ -562,7 +562,7 @@ function ModuleDetail({ module, onClose }: { module: typeof SIDEBAR_MODULES[0]; 
       <div
         onClick={e => e.stopPropagation()}
         style={{
-          background: '#0F172A',
+          background: '#181A17',
           border: '1px solid rgba(255,255,255,0.12)',
           borderRadius: '24px',
           maxWidth: '780px', width: '100%',
@@ -610,22 +610,22 @@ function ModuleDetail({ module, onClose }: { module: typeof SIDEBAR_MODULES[0]; 
             background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
             borderRadius: '16px', padding: '20px', marginBottom: '24px',
           }}>
-            <div style={{ color: '#94A3B8', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '10px' }}>POURQUOI CE MODULE ?</div>
-            <p style={{ color: '#CBD5E1', fontSize: '14px', lineHeight: 1.7, margin: 0 }}>{module.utility}</p>
+            <div style={{ color: '#B5B09C', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '10px' }}>POURQUOI CE MODULE ?</div>
+            <p style={{ color: '#DCD6C3', fontSize: '14px', lineHeight: 1.7, margin: 0 }}>{module.utility}</p>
           </div>
 
           {/* Sub-items */}
           {module.subItems.length > 0 && (
             <div style={{ marginBottom: '24px' }}>
-              <div style={{ color: '#94A3B8', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '12px' }}>SOUS-SECTIONS</div>
+              <div style={{ color: '#B5B09C', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '12px' }}>SOUS-SECTIONS</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px' }}>
                 {module.subItems.map((sub, i) => (
                   <div key={i} style={{
                     background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
                     borderRadius: '12px', padding: '14px',
                   }}>
-                    <div style={{ color: '#E2E8F0', fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>{sub.name}</div>
-                    <div style={{ color: '#64748B', fontSize: '12px', lineHeight: 1.5 }}>{sub.desc}</div>
+                    <div style={{ color: '#F0EAD6', fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>{sub.name}</div>
+                    <div style={{ color: '#8C8574', fontSize: '12px', lineHeight: 1.5 }}>{sub.desc}</div>
                   </div>
                 ))}
               </div>
@@ -634,7 +634,7 @@ function ModuleDetail({ module, onClose }: { module: typeof SIDEBAR_MODULES[0]; 
 
           {/* Features */}
           <div style={{ marginBottom: '24px' }}>
-            <div style={{ color: '#94A3B8', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '12px' }}>FONCTIONNALITÉS CLÉS</div>
+            <div style={{ color: '#B5B09C', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '12px' }}>FONCTIONNALITÉS CLÉS</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '10px' }}>
               {module.features.map((f, i) => {
                 const FIcon = f.icon;
@@ -645,9 +645,9 @@ function ModuleDetail({ module, onClose }: { module: typeof SIDEBAR_MODULES[0]; 
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
                       <FIcon size={15} color={module.color} />
-                      <span style={{ color: '#E2E8F0', fontSize: '12px', fontWeight: 700 }}>{f.label}</span>
+                      <span style={{ color: '#F0EAD6', fontSize: '12px', fontWeight: 700 }}>{f.label}</span>
                     </div>
-                    <div style={{ color: '#64748B', fontSize: '11px', lineHeight: 1.5 }}>{f.desc}</div>
+                    <div style={{ color: '#8C8574', fontSize: '11px', lineHeight: 1.5 }}>{f.desc}</div>
                   </div>
                 );
               })}
@@ -660,9 +660,9 @@ function ModuleDetail({ module, onClose }: { module: typeof SIDEBAR_MODULES[0]; 
               background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
               borderRadius: '12px', padding: '16px',
             }}>
-              <div style={{ color: '#94A3B8', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '10px' }}>CONNEXIONS</div>
+              <div style={{ color: '#B5B09C', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '10px' }}>CONNEXIONS</div>
               {module.connections.map((c, i) => (
-                <div key={i} style={{ color: '#CBD5E1', fontSize: '12px', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div key={i} style={{ color: '#DCD6C3', fontSize: '12px', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <span style={{ color: module.color }}>›</span> {c}
                 </div>
               ))}
@@ -671,7 +671,7 @@ function ModuleDetail({ module, onClose }: { module: typeof SIDEBAR_MODULES[0]; 
               background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
               borderRadius: '12px', padding: '16px',
             }}>
-              <div style={{ color: '#94A3B8', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '10px' }}>QUI L'UTILISE ?</div>
+              <div style={{ color: '#B5B09C', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '10px' }}>QUI L'UTILISE ?</div>
               {module.who.map((w, i) => (
                 <div key={i} style={{
                   display: 'inline-block', background: `${module.color}22`,
@@ -698,15 +698,15 @@ export default function DemoGuide() {
   return (
     <div style={{
       minHeight: '100vh',
-      background: '#030712',
+      background: '#121410',
       fontFamily: "'DM Sans', 'Segoe UI', sans-serif",
-      color: '#E2E8F0',
+      color: '#F0EAD6',
     }}>
 
       {/* Background grid */}
       <div style={{
         position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 0,
-        backgroundImage: `radial-gradient(circle at 20% 20%, rgba(37,99,235,0.08) 0%, transparent 50%), radial-gradient(circle at 80% 80%, rgba(124,58,237,0.06) 0%, transparent 50%)`,
+        backgroundImage: `radial-gradient(circle at 20% 20%, rgba(94,122,82,0.08) 0%, transparent 50%), radial-gradient(circle at 80% 80%, rgba(124,58,237,0.06) 0%, transparent 50%)`,
       }} />
 
       <div style={{ position: 'relative', zIndex: 1, maxWidth: '1200px', margin: '0 auto', padding: '32px 20px 80px' }}>
@@ -715,33 +715,33 @@ export default function DemoGuide() {
         <div style={{ marginBottom: '48px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
             <div style={{
-              background: 'linear-gradient(135deg, #2563EB, #7C3AED)',
+              background: 'linear-gradient(135deg, #5E7A52, #78966B)',
               borderRadius: '14px', padding: '10px',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
               <BookOpenCheck size={22} color="#fff" />
             </div>
             <div style={{
-              background: 'rgba(37,99,235,0.15)', border: '1px solid rgba(37,99,235,0.3)',
+              background: 'rgba(94,122,82,0.15)', border: '1px solid rgba(94,122,82,0.3)',
               borderRadius: '20px', padding: '4px 14px',
-              color: '#60A5FA', fontSize: '12px', fontWeight: 700, letterSpacing: '1.5px',
+              color: '#8AA67C', fontSize: '12px', fontWeight: 700, letterSpacing: '1.5px',
             }}>GUIDE DÉMO — ARS TUNISIE</div>
           </div>
 
           <h1 style={{
             fontSize: 'clamp(28px, 5vw, 48px)', fontWeight: 900,
             lineHeight: 1.1, margin: '0 0 16px',
-            background: 'linear-gradient(135deg, #fff 0%, #94A3B8 100%)',
+            background: 'linear-gradient(135deg, #fff 0%, #B5B09C 100%)',
             WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
           }}>
             Plateforme de Gestion<br />
             <span style={{
-              background: 'linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)',
+              background: 'linear-gradient(135deg, #5E7A52 0%, #78966B 100%)',
               WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
             }}>Réassurance Intégrée</span>
           </h1>
 
-          <p style={{ color: '#64748B', fontSize: '16px', lineHeight: 1.7, maxWidth: '600px', margin: '0 0 32px' }}>
+          <p style={{ color: '#8C8574', fontSize: '16px', lineHeight: 1.7, maxWidth: '600px', margin: '0 0 32px' }}>
             ERP métier complet pour le courtage en réassurance. 10 modules interconnectés couvrant
             le cycle de vie complet d'une affaire — de la cotation à la comptabilité.
           </p>
@@ -749,17 +749,17 @@ export default function DemoGuide() {
           {/* Stats */}
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             {[
-              { n: '10', label: 'Modules', color: '#2563EB' },
-              { n: '5', label: 'Profils RBAC', color: '#7C3AED' },
-              { n: '∞', label: 'Multi-devises', color: '#059669' },
-              { n: 'Auto', label: 'Comptabilité', color: '#D97706' },
+              { n: '10', label: 'Modules', color: '#5E7A52' },
+              { n: '5', label: 'Profils RBAC', color: '#78966B' },
+              { n: '∞', label: 'Multi-devises', color: '#5E7A52' },
+              { n: 'Auto', label: 'Comptabilité', color: '#B8914E' },
             ].map((s, i) => (
               <div key={i} style={{
                 background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
                 borderRadius: '14px', padding: '14px 20px', display: 'flex', alignItems: 'center', gap: '10px',
               }}>
                 <span style={{ fontSize: '22px', fontWeight: 900, color: s.color }}>{s.n}</span>
-                <span style={{ fontSize: '13px', color: '#64748B', fontWeight: 500 }}>{s.label}</span>
+                <span style={{ fontSize: '13px', color: '#8C8574', fontWeight: 500 }}>{s.label}</span>
               </div>
             ))}
           </div>
@@ -789,11 +789,11 @@ export default function DemoGuide() {
                   display: 'flex', alignItems: 'center', gap: '8px',
                   padding: '10px 20px', borderRadius: '12px',
                   border: 'none', cursor: 'pointer',
-                  background: active ? 'linear-gradient(135deg, #2563EB, #7C3AED)' : 'transparent',
-                  color: active ? '#fff' : '#64748B',
+                  background: active ? 'linear-gradient(135deg, #5E7A52, #78966B)' : 'transparent',
+                  color: active ? '#fff' : '#8C8574',
                   fontSize: '13px', fontWeight: 700,
                   transition: 'all 0.2s ease',
-                  boxShadow: active ? '0 4px 20px rgba(37,99,235,0.4)' : 'none',
+                  boxShadow: active ? '0 4px 20px rgba(94,122,82,0.4)' : 'none',
                 }}
               >
                 <TIcon size={15} />
@@ -807,11 +807,11 @@ export default function DemoGuide() {
         {activeTab === 'new' && (
           <div>
             <div style={{ marginBottom: '28px' }}>
-              <h2 style={{ color: '#E2E8F0', fontSize: '22px', fontWeight: 800, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Star size={24} color="#F59E0B" />
+              <h2 style={{ color: '#F0EAD6', fontSize: '22px', fontWeight: 800, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Star size={24} color="#C9B27C" />
                 Nouvelles Fonctionnalités
               </h2>
-              <p style={{ color: '#64748B', fontSize: '14px' }}>
+              <p style={{ color: '#8C8574', fontSize: '14px' }}>
                 10 composants ajoutés pour compléter les fonctionnalités manquantes. Tous prêts pour la démo.
               </p>
             </div>
@@ -819,30 +819,30 @@ export default function DemoGuide() {
             {/* Completion badge */}
             <div style={{
               marginBottom: '32px',
-              background: 'linear-gradient(135deg, rgba(37,99,235,0.1), rgba(124,58,237,0.1))',
-              border: '1px solid rgba(37,99,235,0.3)',
+              background: 'linear-gradient(135deg, rgba(94,122,82,0.1), rgba(124,58,237,0.1))',
+              border: '1px solid rgba(94,122,82,0.3)',
               borderRadius: '20px', padding: '24px',
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             }}>
               <div>
-                <div style={{ color: '#60A5FA', fontSize: '14px', fontWeight: 800, marginBottom: '6px' }}>Complétion du Projet</div>
-                <div style={{ color: '#94A3B8', fontSize: '13px' }}>Frontend: 60-65% → <span style={{ color: '#10B981', fontWeight: 700 }}>85%</span> (+25%)</div>
-                <div style={{ color: '#94A3B8', fontSize: '13px' }}>Overall: 65-70% → <span style={{ color: '#10B981', fontWeight: 700 }}>85-90%</span> (+20%)</div>
+                <div style={{ color: '#8AA67C', fontSize: '14px', fontWeight: 800, marginBottom: '6px' }}>Complétion du Projet</div>
+                <div style={{ color: '#B5B09C', fontSize: '13px' }}>Frontend: 60-65% → <span style={{ color: '#8AA67C', fontWeight: 700 }}>85%</span> (+25%)</div>
+                <div style={{ color: '#B5B09C', fontSize: '13px' }}>Overall: 65-70% → <span style={{ color: '#8AA67C', fontWeight: 700 }}>85-90%</span> (+20%)</div>
               </div>
               <div style={{
                 width: '120px', height: '120px', borderRadius: '50%',
-                background: 'conic-gradient(#10B981 0% 85%, rgba(255,255,255,0.1) 85% 100%)',
+                background: 'conic-gradient(#8AA67C 0% 85%, rgba(255,255,255,0.1) 85% 100%)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 position: 'relative',
               }}>
                 <div style={{
                   width: '100px', height: '100px', borderRadius: '50%',
-                  background: '#0F172A',
+                  background: '#181A17',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   flexDirection: 'column',
                 }}>
-                  <div style={{ fontSize: '28px', fontWeight: 900, color: '#10B981' }}>85%</div>
-                  <div style={{ fontSize: '11px', color: '#64748B' }}>Complété</div>
+                  <div style={{ fontSize: '28px', fontWeight: 900, color: '#8AA67C' }}>85%</div>
+                  <div style={{ fontSize: '11px', color: '#8C8574' }}>Complété</div>
                 </div>
               </div>
             </div>
@@ -876,23 +876,23 @@ export default function DemoGuide() {
                       </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
-                          <span style={{ color: '#E2E8F0', fontSize: '14px', fontWeight: 800 }}>{feature.name}</span>
+                          <span style={{ color: '#F0EAD6', fontSize: '14px', fontWeight: 800 }}>{feature.name}</span>
                           <span style={{
                             background: '#F59E0B22', border: '1px solid #F59E0B44',
                             borderRadius: '20px', padding: '2px 6px',
-                            color: '#F59E0B', fontSize: '9px', fontWeight: 700,
+                            color: '#C9B27C', fontSize: '9px', fontWeight: 700,
                           }}>✨ NEW</span>
                         </div>
                         <div style={{ color: feature.color, fontSize: '11px', fontWeight: 600, marginBottom: '6px' }}>{feature.module}</div>
                       </div>
                     </div>
-                    <p style={{ color: '#94A3B8', fontSize: '12px', lineHeight: 1.5, marginBottom: '10px' }}>
+                    <p style={{ color: '#B5B09C', fontSize: '12px', lineHeight: 1.5, marginBottom: '10px' }}>
                       {feature.description}
                     </p>
                     <div style={{
                       background: 'rgba(255,255,255,0.04)',
                       borderRadius: '8px', padding: '6px 10px',
-                      fontSize: '11px', color: '#64748B', fontFamily: 'monospace',
+                      fontSize: '11px', color: '#8C8574', fontFamily: 'monospace',
                     }}>
                       {feature.route}
                     </div>
@@ -909,24 +909,24 @@ export default function DemoGuide() {
             }}>
               <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
                 <div style={{
-                  background: 'linear-gradient(135deg, #10B981, #059669)',
+                  background: 'linear-gradient(135deg, #8AA67C, #5E7A52)',
                   borderRadius: '10px', padding: '8px', flexShrink: 0,
                 }}>
                   <CheckCircle size={18} color="#fff" />
                 </div>
                 <div>
-                  <div style={{ color: '#10B981', fontWeight: 800, marginBottom: '6px', fontSize: '14px' }}>Implémentation Complète</div>
-                  <p style={{ color: '#94A3B8', fontSize: '13px', lineHeight: 1.7, margin: 0 }}>
+                  <div style={{ color: '#8AA67C', fontWeight: 800, marginBottom: '6px', fontSize: '14px' }}>Implémentation Complète</div>
+                  <p style={{ color: '#B5B09C', fontSize: '13px', lineHeight: 1.7, margin: 0 }}>
                     Tous les composants sont implémentés avec validation, gestion d'erreurs, et design professionnel.
                     Les routes sont configurées dans App.tsx et les menus ajoutés dans SidebarNav.tsx.
-                    <strong style={{ color: '#10B981' }}> Prêt pour la démo!</strong>
+                    <strong style={{ color: '#8AA67C' }}> Prêt pour la démo!</strong>
                   </p>
                   <div style={{ marginTop: '12px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     {['UI/UX Professionnel', 'Validation Forms', 'Error Handling', 'Responsive Design', 'Charts & Animations'].map((tag, i) => (
                       <span key={i} style={{
                         background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.3)',
                         borderRadius: '20px', padding: '3px 10px',
-                        color: '#10B981', fontSize: '11px', fontWeight: 600,
+                        color: '#8AA67C', fontSize: '11px', fontWeight: 600,
                       }}>✓ {tag}</span>
                     ))}
                   </div>
@@ -939,7 +939,7 @@ export default function DemoGuide() {
         {/* ── MODULES TAB ── */}
         {activeTab === 'modules' && (
           <div>
-            <p style={{ color: '#64748B', fontSize: '14px', marginBottom: '28px' }}>
+            <p style={{ color: '#8C8574', fontSize: '14px', marginBottom: '28px' }}>
               Cliquez sur un module pour voir ses détails complets. Chaque module de la sidebar correspond à une section métier précise.
             </p>
 
@@ -978,14 +978,14 @@ export default function DemoGuide() {
 
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                          <span style={{ color: '#E2E8F0', fontSize: '15px', fontWeight: 800 }}>{mod.name}</span>
+                          <span style={{ color: '#F0EAD6', fontSize: '15px', fontWeight: 800 }}>{mod.name}</span>
                           <span style={{
                             background: `${mod.color}22`, border: `1px solid ${mod.color}44`,
                             borderRadius: '20px', padding: '2px 8px',
                             color: mod.color, fontSize: '10px', fontWeight: 700, letterSpacing: '0.5px',
                           }}>{mod.badge}</span>
                         </div>
-                        <p style={{ color: '#64748B', fontSize: '12px', lineHeight: 1.5, margin: 0 }}>
+                        <p style={{ color: '#8C8574', fontSize: '12px', lineHeight: 1.5, margin: 0 }}>
                           {mod.description}
                         </p>
                       </div>
@@ -997,7 +997,7 @@ export default function DemoGuide() {
                         {mod.subItems.map((sub, i) => (
                           <span key={i} style={{
                             background: 'rgba(255,255,255,0.06)', borderRadius: '20px',
-                            padding: '3px 10px', fontSize: '11px', color: '#94A3B8', fontWeight: 500,
+                            padding: '3px 10px', fontSize: '11px', color: '#B5B09C', fontWeight: 500,
                           }}>
                             {sub.name}
                           </span>
@@ -1012,8 +1012,8 @@ export default function DemoGuide() {
                       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Link2 size={12} color="#475569" />
-                        <span style={{ color: '#475569', fontSize: '11px' }}>
+                        <Link2 size={12} color="#6B685E" />
+                        <span style={{ color: '#6B685E', fontSize: '11px' }}>
                           {mod.connections[0]}
                         </span>
                       </div>
@@ -1040,10 +1040,10 @@ export default function DemoGuide() {
         {activeTab === 'workflow' && (
           <div>
             <div style={{ marginBottom: '28px' }}>
-              <h2 style={{ color: '#E2E8F0', fontSize: '22px', fontWeight: 800, marginBottom: '8px' }}>
+              <h2 style={{ color: '#F0EAD6', fontSize: '22px', fontWeight: 800, marginBottom: '8px' }}>
                 Cycle de Vie d'une Affaire
               </h2>
-              <p style={{ color: '#64748B', fontSize: '14px' }}>
+              <p style={{ color: '#8C8574', fontSize: '14px' }}>
                 8 étapes interconnectées — chaque étape alimente automatiquement la suivante. Une seule saisie, propagation complète.
               </p>
             </div>
@@ -1075,7 +1075,7 @@ export default function DemoGuide() {
                         <span style={{ color: step.color, fontSize: '10px', fontWeight: 900 }}>{step.step}</span>
                         <span style={{ color: step.color, fontSize: '11px', fontWeight: 700 }}>{step.module}</span>
                       </div>
-                      <p style={{ color: '#94A3B8', fontSize: '12px', margin: 0, lineHeight: 1.4 }}>{step.action}</p>
+                      <p style={{ color: '#B5B09C', fontSize: '12px', margin: 0, lineHeight: 1.4 }}>{step.action}</p>
                     </div>
                   </div>
                 );
@@ -1085,19 +1085,19 @@ export default function DemoGuide() {
             {/* Auto propagation note */}
             <div style={{
               marginTop: '32px',
-              background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.2)',
+              background: 'rgba(94,122,82,0.08)', border: '1px solid rgba(94,122,82,0.2)',
               borderRadius: '16px', padding: '20px',
               display: 'flex', gap: '14px', alignItems: 'flex-start',
             }}>
               <div style={{
-                background: 'linear-gradient(135deg, #2563EB, #06B6D4)',
+                background: 'linear-gradient(135deg, #5E7A52, #B7C9AA)',
                 borderRadius: '10px', padding: '8px', flexShrink: 0,
               }}>
                 <Zap size={18} color="#fff" />
               </div>
               <div>
-                <div style={{ color: '#60A5FA', fontWeight: 800, marginBottom: '6px', fontSize: '14px' }}>Propagation Automatique</div>
-                <p style={{ color: '#94A3B8', fontSize: '13px', lineHeight: 1.7, margin: 0 }}>
+                <div style={{ color: '#8AA67C', fontWeight: 800, marginBottom: '6px', fontSize: '14px' }}>Propagation Automatique</div>
+                <p style={{ color: '#B5B09C', fontSize: '13px', lineHeight: 1.7, margin: 0 }}>
                   La création d'une affaire génère automatiquement ses bordereaux → qui déclenchent les écritures
                   comptables en brouillon → qui sont validées par le comptable → et exportées vers le système externe.
                   Chaque étape est tracée avec horodatage et acteur identifié.
@@ -1111,8 +1111,8 @@ export default function DemoGuide() {
         {activeTab === 'roles' && (
           <div>
             <div style={{ marginBottom: '28px' }}>
-              <h2 style={{ color: '#E2E8F0', fontSize: '22px', fontWeight: 800, marginBottom: '8px' }}>5 Profils d'Accès (RBAC)</h2>
-              <p style={{ color: '#64748B', fontSize: '14px' }}>
+              <h2 style={{ color: '#F0EAD6', fontSize: '22px', fontWeight: 800, marginBottom: '8px' }}>5 Profils d'Accès (RBAC)</h2>
+              <p style={{ color: '#8C8574', fontSize: '14px' }}>
                 Chaque utilisateur est assigné à un profil qui détermine exactement à quels modules et actions il a accès.
               </p>
             </div>
@@ -1133,7 +1133,7 @@ export default function DemoGuide() {
                       <UserCheck size={18} color={role.color} />
                     </div>
                     <div>
-                      <div style={{ color: '#E2E8F0', fontSize: '14px', fontWeight: 800 }}>{role.name}</div>
+                      <div style={{ color: '#F0EAD6', fontSize: '14px', fontWeight: 800 }}>{role.name}</div>
                       <div style={{ color: role.color, fontSize: '11px', fontWeight: 600 }}>{role.access}</div>
                     </div>
                   </div>
@@ -1157,19 +1157,19 @@ export default function DemoGuide() {
               background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)',
               borderRadius: '16px', padding: '20px',
             }}>
-              <div style={{ color: '#94A3B8', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '12px' }}>LOGIQUE D'ACCÈS</div>
+              <div style={{ color: '#B5B09C', fontSize: '11px', fontWeight: 700, letterSpacing: '2px', marginBottom: '12px' }}>LOGIQUE D'ACCÈS</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px' }}>
                 {[
-                  { icon: CheckCircle, color: '#16A34A', text: 'Lecture seule : Direction Générale' },
-                  { icon: Star, color: '#D97706', text: 'Accès complet : Direction Réassurance' },
-                  { icon: Lock, color: '#DC2626', text: 'Module unique : Service IRDS' },
-                  { icon: Shield, color: '#2563EB', text: 'Admin total : Administrateur Système' },
+                  { icon: CheckCircle, color: '#5E7A52', text: 'Lecture seule : Direction Générale' },
+                  { icon: Star, color: '#B8914E', text: 'Accès complet : Direction Réassurance' },
+                  { icon: Lock, color: '#D9412E', text: 'Module unique : Service IRDS' },
+                  { icon: Shield, color: '#5E7A52', text: 'Admin total : Administrateur Système' },
                 ].map((item, i) => {
                   const IIcon = item.icon;
                   return (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <IIcon size={16} color={item.color} />
-                      <span style={{ color: '#94A3B8', fontSize: '13px' }}>{item.text}</span>
+                      <span style={{ color: '#B5B09C', fontSize: '13px' }}>{item.text}</span>
                     </div>
                   );
                 })}

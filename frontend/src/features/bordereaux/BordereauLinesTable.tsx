@@ -62,7 +62,7 @@ function Table({ columns, lines, emptyLabel = 'Aucune ligne' }: { columns: Colum
 
 const label = (l: BordereauLine) => (
   <>
-    {l.isGlobal && <span className="mr-2 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-primary">Global</span>}
+    {l.isGlobal && <span className="mr-2 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-primary">Global</span>}
     {l.libelle}{l.couverture ? ` — ${l.couverture}` : ''}
   </>
 );

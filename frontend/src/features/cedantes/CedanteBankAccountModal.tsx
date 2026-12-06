@@ -64,7 +64,7 @@ function CurrencySelect({
         onClick={() => { setOpen((v) => !v); setSearch(''); }}
         className={`w-full flex items-center justify-between px-3 py-2 border ${
           hasError ? 'border-destructive' : 'border-border'
-        } rounded-lg text-[13px] bg-secondary outline-none transition focus:ring-2 focus:ring-primary/20 focus:border-primary`}
+        } rounded-2xl text-[13px] bg-secondary outline-none transition focus:ring-2 focus:ring-primary/20 focus:border-primary`}
       >
         <span className={selected ? 'text-foreground' : 'text-muted-foreground'}>
           {selected ? `${selected.code} — ${selected.name}` : 'Sélectionner une devise...'}
@@ -73,7 +73,7 @@ function CurrencySelect({
       </button>
 
       {open && (
-        <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-lg shadow-lg overflow-hidden">
+        <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-3xl shadow-pop overflow-hidden">
           <div className="p-2 border-b border-border">
             <input
               autoFocus
@@ -81,7 +81,7 @@ function CurrencySelect({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher (code ou nom)..."
-              className="w-full px-2 py-1.5 text-[12px] border border-border bg-secondary text-foreground rounded-md outline-none transition focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              className="w-full px-2 py-1.5 text-[12px] border border-border bg-secondary text-foreground rounded-2xl outline-none transition focus:ring-2 focus:ring-primary/20 focus:border-primary"
             />
           </div>
           <ul className="max-h-48 overflow-y-auto">
@@ -216,14 +216,14 @@ export default function CedanteBankAccountModal({
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="rounded-2xl border border-border bg-card shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden">
+      <div className="rounded-3xl border border-border bg-card shadow-pop w-full max-w-2xl max-h-[90vh] overflow-hidden">
         <div className="flex items-center justify-between p-6 border-b border-border">
-          <h2 className="font-display text-[18px] font-semibold text-foreground">
+          <h2 className="font-display text-[18px] font-bold text-foreground">
             {bankAccount ? 'Modifier le compte bancaire' : 'Nouveau compte bancaire'}
           </h2>
           <button
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-secondary/60 text-muted-foreground hover:text-foreground transition-colors"
+            className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground hover:text-foreground transition-colors"
           >
             <X size={20} />
           </button>
@@ -231,7 +231,7 @@ export default function CedanteBankAccountModal({
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
           {errors.submit && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-lg text-[13px] text-destructive">
+            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/25 rounded-2xl text-[13px] text-destructive">
               {errors.submit}
             </div>
           )}
@@ -247,7 +247,7 @@ export default function CedanteBankAccountModal({
                 value={formData.banque}
                 onChange={handleChange}
                 required
-                className={`w-full px-3 py-2 border ${errors.banque ? 'border-destructive' : 'border-border'} bg-secondary text-foreground rounded-lg text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
+                className={`w-full px-3 py-2 border ${errors.banque ? 'border-destructive' : 'border-border'} bg-secondary text-foreground rounded-2xl text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
               />
               {errors.banque && <p className="mt-1 text-[11px] text-destructive">{errors.banque}</p>}
             </div>
@@ -259,7 +259,7 @@ export default function CedanteBankAccountModal({
                 name="agence"
                 value={formData.agence}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -273,7 +273,7 @@ export default function CedanteBankAccountModal({
                 value={formData.rib}
                 onChange={handleChange}
                 required
-                className={`w-full px-3 py-2 border ${errors.rib ? 'border-destructive' : 'border-border'} bg-secondary text-foreground rounded-lg text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
+                className={`w-full px-3 py-2 border ${errors.rib ? 'border-destructive' : 'border-border'} bg-secondary text-foreground rounded-2xl text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
               />
               {errors.rib && <p className="mt-1 text-[11px] text-destructive">{errors.rib}</p>}
             </div>
@@ -286,7 +286,7 @@ export default function CedanteBankAccountModal({
                 value={formData.iban}
                 onChange={handleChange}
                 placeholder="Optionnel pour compte tunisien"
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -297,7 +297,7 @@ export default function CedanteBankAccountModal({
                 name="swift"
                 value={formData.swift}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -323,7 +323,7 @@ export default function CedanteBankAccountModal({
                   name="isDefault"
                   checked={formData.isDefault}
                   onChange={handleChange}
-                  className="w-4 h-4 text-primary border-border rounded focus:ring-2 focus:ring-primary/20"
+                  className="w-4 h-4 text-primary border-border rounded-md focus:ring-2 focus:ring-primary/20"
                 />
                 <span className="text-[13px] font-medium text-muted-foreground">Compte principal</span>
               </label>
@@ -337,14 +337,14 @@ export default function CedanteBankAccountModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-lg transition-colors"
+              className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-full transition-colors"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {mutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
             </button>

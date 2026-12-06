@@ -74,7 +74,7 @@ export default function WorkflowNotifications() {
       <div className="flex items-center gap-3 mb-6">
         <Bell className="text-primary" size={28} />
         <div>
-          <h1 className="font-display text-[22px] font-semibold text-foreground">Tâches &amp; Notifications</h1>
+          <h1 className="font-display text-[22px] font-bold text-foreground">Tâches &amp; Notifications</h1>
           <p className="text-[13px] text-gray-500 mt-0.5">{pendingCount} en attente • {overdueCount} en retard</p>
         </div>
       </div>
@@ -89,7 +89,7 @@ export default function WorkflowNotifications() {
           <button
             key={opt.key}
             onClick={() => setFilter(opt.key)}
-            className={`px-3 py-1.5 text-[12px] font-medium rounded-lg transition-colors ${
+            className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors ${
               filter === opt.key ? 'bg-primary text-primary-foreground' : 'bg-card border border-border text-muted-foreground hover:bg-muted'
             }`}
           >
@@ -136,21 +136,21 @@ export default function WorkflowNotifications() {
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {task.affaireId && (
-                      <button onClick={() => navigate(`/affaires/${task.affaireId}`)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors" title="Voir l'affaire">
+                      <button onClick={() => navigate(`/affaires/${task.affaireId}`)} className="p-1.5 rounded-full hover:bg-gray-100 text-gray-500 transition-colors" title="Voir l'affaire">
                         <ArrowRight size={15} />
                       </button>
                     )}
                     {task.statut === WorkflowTaskStatut.EN_ATTENTE && !task.assignedToId && (
-                      <button onClick={() => claimMutation.mutate(task.id)} disabled={claimMutation.isPending} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors disabled:opacity-50" title="Prendre en charge">
+                      <button onClick={() => claimMutation.mutate(task.id)} disabled={claimMutation.isPending} className="p-1.5 rounded-full hover:bg-blue-50 text-blue-600 transition-colors disabled:opacity-50" title="Prendre en charge">
                         <UserCheck size={15} />
                       </button>
                     )}
                     {(task.statut === WorkflowTaskStatut.EN_ATTENTE || task.statut === WorkflowTaskStatut.EN_COURS) && (
                       <>
-                        <button onClick={() => setCompletingId(task.id)} className="p-1.5 rounded-lg hover:bg-green-50 text-green-600 transition-colors" title="Marquer terminée">
+                        <button onClick={() => setCompletingId(task.id)} className="p-1.5 rounded-full hover:bg-green-50 text-green-600 transition-colors" title="Marquer terminée">
                           <CheckCircle2 size={15} />
                         </button>
-                        <button onClick={() => cancelMutation.mutate(task.id)} disabled={cancelMutation.isPending} className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors disabled:opacity-50" title="Annuler">
+                        <button onClick={() => cancelMutation.mutate(task.id)} disabled={cancelMutation.isPending} className="p-1.5 rounded-full hover:bg-red-50 text-red-600 transition-colors disabled:opacity-50" title="Annuler">
                           <X size={15} />
                         </button>
                       </>
@@ -159,22 +159,22 @@ export default function WorkflowNotifications() {
                 </div>
 
                 {completingId === task.id && (
-                  <div className="mt-3 p-3 bg-gray-50 rounded-lg">
+                  <div className="mt-3 p-3 bg-gray-50 rounded-2xl">
                     <textarea
                       value={completeNote}
                       onChange={(e) => setCompleteNote(e.target.value)}
                       placeholder="Note de complétion (optionnel)"
                       rows={2}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     <div className="flex items-center justify-end gap-2 mt-2">
-                      <button onClick={() => { setCompletingId(null); setCompleteNote(''); }} className="px-3 py-1.5 text-[12px] font-medium text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+                      <button onClick={() => { setCompletingId(null); setCompleteNote(''); }} className="px-3 py-1.5 text-[12px] font-medium text-gray-600 hover:bg-gray-100 rounded-full transition-colors">
                         Annuler
                       </button>
                       <button
                         onClick={() => completeMutation.mutate({ id: task.id, note: completeNote || undefined })}
                         disabled={completeMutation.isPending}
-                        className="px-3 py-1.5 text-[12px] font-medium bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
+                        className="px-3 py-1.5 text-[12px] font-medium bg-green-600 text-white rounded-full hover:bg-green-700 transition-colors disabled:opacity-50"
                       >
                         {completeMutation.isPending ? 'Enregistrement...' : 'Confirmer'}
                       </button>

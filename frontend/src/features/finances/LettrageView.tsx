@@ -92,7 +92,7 @@ export default function LettrageView() {
               {openItems.length === 0 ? (
                 <p className="text-sm text-gray-500">Aucun bordereau ouvert pour cette cédante.</p>
               ) : (
-                <div className="border rounded-lg overflow-hidden">
+                <div className="border rounded-2xl overflow-hidden">
                   <table className="w-full text-sm">
                     <thead className="bg-gray-50"><tr><th className="px-3 py-2 text-left">Bordereau</th><th className="px-3 py-2 text-right">Solde restant</th><th className="px-3 py-2 text-right">Montant à lettrer</th></tr></thead>
                     <tbody className="divide-y">
@@ -106,7 +106,7 @@ export default function LettrageView() {
                               value={allocations[b.id] || ''}
                               onChange={(e) => setAllocations((prev) => ({ ...prev, [b.id]: parseFloat(e.target.value) || 0 }))}
                               disabled={!encaissementId}
-                              className="w-32 border rounded px-2 py-1 text-right text-sm"
+                              className="w-32 border rounded-2xl px-2 py-1 text-right text-sm"
                             />
                           </td>
                         </tr>
@@ -119,7 +119,7 @@ export default function LettrageView() {
           )}
 
           {selectedEncaissement && (
-            <div className={`p-3 rounded-lg text-sm flex items-center justify-between ${totalAllocated > selectedEncaissement.montant ? 'bg-destructive/10' : 'bg-primary/10'}`}>
+            <div className={`p-3 rounded-2xl text-sm flex items-center justify-between ${totalAllocated > selectedEncaissement.montant ? 'bg-destructive/10' : 'bg-primary/10'}`}>
               <span>Montant encaissé: <strong>{formatCurrency(selectedEncaissement.montant, selectedEncaissement.currency)}</strong> — Alloué: <strong>{formatCurrency(totalAllocated, selectedEncaissement.currency)}</strong></span>
               <Button size="sm" onClick={() => lettrageMutation.mutate()} disabled={totalAllocated <= 0 || totalAllocated > selectedEncaissement.montant || lettrageMutation.isPending}>
                 {lettrageMutation.isPending ? 'Lettrage...' : 'Confirmer le Lettrage'}
@@ -137,7 +137,7 @@ export default function LettrageView() {
           ) : (
             <div className="space-y-3">
               {history.data.map((l) => (
-                <div key={l.id} className="border rounded-lg p-4">
+                <div key={l.id} className="border rounded-2xl p-4">
                   <div className="flex justify-between items-start mb-2">
                     <div>
                       <p className="font-semibold font-mono">{l.reference}</p>
@@ -150,9 +150,9 @@ export default function LettrageView() {
                     )}
                   </div>
                   <div className="grid grid-cols-3 gap-3 text-xs">
-                    <div className="bg-green-50 p-2 rounded"><p className="text-gray-500">Encaissé</p><p className="font-semibold">{formatCurrency(l.montantEncaisse)}</p></div>
-                    <div className="bg-blue-50 p-2 rounded"><p className="text-gray-500">Lettré</p><p className="font-semibold">{formatCurrency(l.montantLettre ?? 0)}</p></div>
-                    <div className="bg-gray-50 p-2 rounded"><p className="text-gray-500">Résiduel</p><p className="font-semibold">{formatCurrency(l.residuel ?? 0)}</p></div>
+                    <div className="bg-green-50 p-2 rounded-xl"><p className="text-gray-500">Encaissé</p><p className="font-semibold">{formatCurrency(l.montantEncaisse)}</p></div>
+                    <div className="bg-blue-50 p-2 rounded-xl"><p className="text-gray-500">Lettré</p><p className="font-semibold">{formatCurrency(l.montantLettre ?? 0)}</p></div>
+                    <div className="bg-gray-50 p-2 rounded-xl"><p className="text-gray-500">Résiduel</p><p className="font-semibold">{formatCurrency(l.residuel ?? 0)}</p></div>
                   </div>
                 </div>
               ))}

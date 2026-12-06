@@ -136,7 +136,7 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
               type="button"
               onClick={handleSave}
               disabled={saveMutation.isPending || hasPaidInstalment}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50"
             >
               <Save size={13} />
               {saveMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
@@ -146,24 +146,24 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
       </div>
 
       {hasPaidInstalment && (
-        <div className="mb-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[12px] text-amber-800">
+        <div className="mb-3 p-2.5 bg-amber-50 border border-amber-200 rounded-2xl text-[12px] text-amber-800">
           Au moins une tranche est déjà payée — l'échéancier ne peut plus être remplacé intégralement. Utilisez "Marquer payé" ligne par ligne.
         </div>
       )}
 
       {error && (
-        <div className="mb-3 p-2.5 bg-red-50 border border-red-200 rounded-lg text-[12px] text-red-700 flex items-center gap-2">
+        <div className="mb-3 p-2.5 bg-red-50 border border-red-200 rounded-2xl text-[12px] text-red-700 flex items-center gap-2">
           <AlertCircle size={14} />
           {error}
         </div>
       )}
 
       {rows.length === 0 ? (
-        <p className="text-[13px] text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-lg">
+        <p className="text-[13px] text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-2xl">
           Aucune tranche. Renseignez un PMD puis "Régénérer", ou ajoutez des tranches manuellement.
         </p>
       ) : (
-        <div className="border border-gray-100 rounded-lg overflow-hidden">
+        <div className="border border-gray-100 rounded-2xl overflow-hidden">
           <table className="w-full">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
@@ -188,7 +188,7 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
                         value={r.dateEcheance}
                         onChange={(e) => updateRow(idx, { dateEcheance: e.target.value })}
                         disabled={isPaid}
-                        className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
+                        className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
                       />
                     </td>
                     <td className="px-3 py-2">
@@ -199,7 +199,7 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
                         value={r.montant}
                         onChange={(e) => updateRow(idx, { montant: parseFloat(e.target.value) || 0 })}
                         disabled={isPaid}
-                        className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px] text-right focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
+                        className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] text-right focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
                       />
                     </td>
                     <td className="px-3 py-2">
@@ -211,7 +211,7 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
                         value={r.tauxDeduction ?? ''}
                         onChange={(e) => updateRow(idx, { tauxDeduction: parseFloat(e.target.value) || undefined })}
                         disabled={isPaid}
-                        className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px] text-right focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
+                        className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] text-right focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
                       />
                     </td>
                     <td className="px-3 py-2 text-[12px]">
@@ -236,7 +236,7 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
                           Marquer payée
                         </button>
                       ) : (
-                        <button type="button" onClick={() => removeRow(idx)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors">
+                        <button type="button" onClick={() => removeRow(idx)} className="p-1.5 rounded-full hover:bg-red-50 text-red-600 transition-colors">
                           <Trash2 size={14} />
                         </button>
                       )}

@@ -36,12 +36,12 @@ export default function GrandLivre() {
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Grand Livre</h1>
-        <button onClick={exportCsv} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm hover:bg-primary/90"><Download size={16} /> Exporter</button>
+        <button onClick={exportCsv} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-full text-sm hover:bg-primary/90"><Download size={16} /> Exporter</button>
       </div>
 
       <div className="flex gap-3 mb-4">
-        <input placeholder="Préfixe de compte (ex: 401, 411, 532)" value={compte} onChange={(e) => setCompte(e.target.value)} className="px-3 py-2 border border-border bg-background rounded-lg text-sm w-64 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
-        <input type="number" placeholder="Année" value={year} onChange={(e) => setYear(e.target.value)} className="px-3 py-2 border border-border bg-background rounded-lg text-sm w-32 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
+        <input placeholder="Préfixe de compte (ex: 401, 411, 532)" value={compte} onChange={(e) => setCompte(e.target.value)} className="px-3 py-2 border border-border bg-background rounded-2xl text-sm w-64 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
+        <input type="number" placeholder="Année" value={year} onChange={(e) => setYear(e.target.value)} className="px-3 py-2 border border-border bg-background rounded-2xl text-sm w-32 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
       </div>
 
       <div className="bg-card rounded-[var(--radius)] border border-border overflow-hidden">

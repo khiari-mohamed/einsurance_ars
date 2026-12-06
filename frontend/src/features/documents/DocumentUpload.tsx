@@ -80,18 +80,18 @@ export default function DocumentUpload() {
   return (
     <div className="p-8">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="font-display text-3xl font-semibold text-foreground">Gestion Électronique des Documents</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Gestion Électronique des Documents</h1>
         <div className="flex gap-2">
           <button
             onClick={() => setShowCompliance(!showCompliance)}
-            className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 flex items-center gap-2"
+            className="px-4 py-2 bg-yellow-600 text-white rounded-full hover:bg-yellow-700 flex items-center gap-2"
           >
             <AlertCircle className="w-4 h-4" />
             Conformité
           </button>
           <button
             onClick={() => setShowBulkUpload(true)}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 flex items-center gap-2"
+            className="px-4 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 flex items-center gap-2"
           >
             <Upload className="w-4 h-4" />
             Téléchargement groupé
@@ -99,7 +99,7 @@ export default function DocumentUpload() {
           {selectedDocs.length > 0 && (
             <button
               onClick={handleBulkDownload}
-              className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
+              className="px-4 py-2 bg-green-600 text-white rounded-full hover:bg-green-700 flex items-center gap-2"
             >
               <Download className="w-4 h-4" />
               Télécharger ({selectedDocs.length})
@@ -126,7 +126,7 @@ export default function DocumentUpload() {
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-lg shadow">
+          <div className="bg-white p-6 rounded-2xl shadow">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-600">Espace Utilisé</p>
@@ -136,7 +136,7 @@ export default function DocumentUpload() {
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-lg shadow">
+          <div className="bg-white p-6 rounded-2xl shadow">
             <div>
               <p className="text-sm text-gray-600 mb-2">Par Type</p>
               <div className="space-y-1">
@@ -152,7 +152,7 @@ export default function DocumentUpload() {
         </div>
       )}
 
-      <div className="bg-white rounded-lg shadow">
+      <div className="bg-white rounded-2xl shadow">
         <div className="p-6 border-b">
           <div className="flex gap-4">
             <div className="flex-1 relative">
@@ -163,12 +163,12 @@ export default function DocumentUpload() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
                 placeholder="Rechercher des documents..."
-                className="w-full pl-10 pr-4 py-2 border rounded-lg"
+                className="w-full pl-10 pr-4 py-2 border rounded-2xl"
               />
             </div>
             <button
               onClick={handleSearch}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              className="px-6 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700"
             >
               Rechercher
             </button>
@@ -178,7 +178,7 @@ export default function DocumentUpload() {
             <select
               value={filters.entityType || ''}
               onChange={(e) => setFilters({ ...filters, entityType: e.target.value as EntityType || undefined })}
-              className="border rounded-lg px-3 py-2"
+              className="border rounded-2xl px-3 py-2"
             >
               <option value="">Tous les types d'entité</option>
               <option value={EntityType.AFFAIRE}>Affaire</option>
@@ -190,7 +190,7 @@ export default function DocumentUpload() {
             <select
               value={filters.documentType || ''}
               onChange={(e) => setFilters({ ...filters, documentType: e.target.value as DocumentType || undefined })}
-              className="border rounded-lg px-3 py-2"
+              className="border rounded-2xl px-3 py-2"
             >
               <option value="">Tous les types de document</option>
               <option value={DocumentType.SLIP_COTATION}>Slip de cotation</option>
@@ -212,7 +212,7 @@ export default function DocumentUpload() {
           ) : (
             <div className="space-y-2">
               {documents.map((doc) => (
-                <div key={doc.id} className="border rounded-lg p-4 hover:bg-gray-50">
+                <div key={doc.id} className="border rounded-2xl p-4 hover:bg-gray-50">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3 flex-1">
                       <input
@@ -235,7 +235,7 @@ export default function DocumentUpload() {
                       </div>
                       <button
                         onClick={() => setShareDoc(doc)}
-                        className="p-2 text-blue-600 hover:bg-blue-50 rounded"
+                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-full"
                         title="Partager"
                       >
                         <Share2 className="w-4 h-4" />

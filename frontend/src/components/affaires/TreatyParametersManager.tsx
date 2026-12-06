@@ -139,17 +139,17 @@ export function TreatyParametersManager({ affaireId, currency = 'TND' }: Props) 
       </div>
 
       {isError && mode === 'view' && (
-        <div className="p-4 border border-dashed border-gray-200 rounded-lg text-center">
+        <div className="p-4 border border-dashed border-gray-200 rounded-2xl text-center">
           <ShieldCheck className="mx-auto text-gray-300 mb-2" size={24} />
           <p className="text-[13px] text-gray-500 mb-3">Aucune version de paramètres commerciaux n'a encore été créée pour ce traité.</p>
-          <button type="button" onClick={startCreate} className="px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+          <button type="button" onClick={startCreate} className="px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors">
             Créer la version initiale
           </button>
         </div>
       )}
 
       {active && mode === 'view' && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 bg-gray-50 rounded-lg">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 bg-gray-50 rounded-2xl">
           <div>
             <p className="text-[11px] text-gray-500 uppercase font-medium mb-1">Version</p>
             <p className="text-[13px] font-semibold text-gray-900">v{active.version}</p>
@@ -188,64 +188,64 @@ export function TreatyParametersManager({ affaireId, currency = 'TND' }: Props) 
       )}
 
       {(mode === 'create' || mode === 'edit' || mode === 'renew') && (
-        <div className="p-4 border border-gray-200 rounded-lg space-y-3">
+        <div className="p-4 border border-gray-200 rounded-2xl space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-[13px] font-medium text-gray-900">
               {mode === 'create' ? 'Nouvelle version (v1)' : mode === 'edit' ? `Modifier — nouvelle version (v${(active?.version ?? 0) + 1})` : `Renouveler — nouvelle version (v${(active?.version ?? 0) + 1})`}
             </p>
-            <button type="button" onClick={() => setMode('view')} className="p-1 rounded hover:bg-gray-100 text-gray-400"><X size={16} /></button>
+            <button type="button" onClick={() => setMode('view')} className="p-1 rounded-full hover:bg-gray-100 text-gray-400"><X size={16} /></button>
           </div>
 
-          {error && <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-[12px] text-red-700 flex items-center gap-2"><AlertCircle size={14} />{error}</div>}
+          {error && <div className="p-2.5 bg-red-50 border border-red-200 rounded-2xl text-[12px] text-red-700 flex items-center gap-2"><AlertCircle size={14} />{error}</div>}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Date de début {mode === 'create' && <span className="text-red-500">*</span>}</label>
-              <input type="date" value={form.dateDebut || ''} onChange={(e) => setForm({ ...form, dateDebut: e.target.value })} className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px]" />
+              <input type="date" value={form.dateDebut || ''} onChange={(e) => setForm({ ...form, dateDebut: e.target.value })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
               {mode === 'renew' && <p className="mt-0.5 text-[10px] text-gray-400">Vide = lendemain de la fin de la période active</p>}
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Date de fin {mode === 'create' && <span className="text-red-500">*</span>}</label>
-              <input type="date" value={form.dateFin || ''} onChange={(e) => setForm({ ...form, dateFin: e.target.value })} className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px]" />
+              <input type="date" value={form.dateFin || ''} onChange={(e) => setForm({ ...form, dateFin: e.target.value })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
               {mode === 'renew' && <p className="mt-0.5 text-[10px] text-gray-400">Vide = +1 an</p>}
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Commission cédante (%)</label>
-              <input type="number" step="0.0001" value={form.tauxCommissionCedante ?? ''} onChange={(e) => setForm({ ...form, tauxCommissionCedante: parseFloat(e.target.value) || 0 })} className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px]" />
+              <input type="number" step="0.0001" value={form.tauxCommissionCedante ?? ''} onChange={(e) => setForm({ ...form, tauxCommissionCedante: parseFloat(e.target.value) || 0 })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Commission courtage ARS (%)</label>
-              <input type="number" step="0.0001" value={form.tauxCommissionCourtage ?? ''} onChange={(e) => setForm({ ...form, tauxCommissionCourtage: parseFloat(e.target.value) || 0 })} className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px]" />
+              <input type="number" step="0.0001" value={form.tauxCommissionCourtage ?? ''} onChange={(e) => setForm({ ...form, tauxCommissionCourtage: parseFloat(e.target.value) || 0 })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Plafond de garantie</label>
-              <input type="number" step="0.001" value={form.plafondGarantie ?? ''} onChange={(e) => setForm({ ...form, plafondGarantie: parseFloat(e.target.value) || undefined })} className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px]" />
+              <input type="number" step="0.001" value={form.plafondGarantie ?? ''} onChange={(e) => setForm({ ...form, plafondGarantie: parseFloat(e.target.value) || undefined })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Franchise absolue</label>
-              <input type="number" step="0.001" value={form.franchiseAbsolue ?? ''} onChange={(e) => setForm({ ...form, franchiseAbsolue: parseFloat(e.target.value) || undefined })} className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px]" />
+              <input type="number" step="0.001" value={form.franchiseAbsolue ?? ''} onChange={(e) => setForm({ ...form, franchiseAbsolue: parseFloat(e.target.value) || undefined })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Franchise relative (%)</label>
-              <input type="number" step="0.0001" value={form.franchiseRelative ?? ''} onChange={(e) => setForm({ ...form, franchiseRelative: parseFloat(e.target.value) || undefined })} className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px]" />
+              <input type="number" step="0.0001" value={form.franchiseRelative ?? ''} onChange={(e) => setForm({ ...form, franchiseRelative: parseFloat(e.target.value) || undefined })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div className="col-span-2">
               <label className="block text-[11px] text-gray-500 mb-1">Clause particulière</label>
-              <textarea value={form.clauseParticuliere || ''} onChange={(e) => setForm({ ...form, clauseParticuliere: e.target.value })} rows={2} className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px]" />
+              <textarea value={form.clauseParticuliere || ''} onChange={(e) => setForm({ ...form, clauseParticuliere: e.target.value })} rows={2} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             {mode !== 'create' && (
               <div className="col-span-2">
                 <label className="block text-[11px] text-gray-500 mb-1">
                   Motif {mode === 'edit' && <span className="text-red-500">*</span>}
                 </label>
-                <input value={form.motifModification || ''} onChange={(e) => setForm({ ...form, motifModification: e.target.value })} placeholder={mode === 'renew' ? 'Ex: Renouvellement annuel' : 'Ex: Renégociation du plafond'} className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px]" />
+                <input value={form.motifModification || ''} onChange={(e) => setForm({ ...form, motifModification: e.target.value })} placeholder={mode === 'renew' ? 'Ex: Renouvellement annuel' : 'Ex: Renégociation du plafond'} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
               </div>
             )}
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
-            <button type="button" onClick={() => setMode('view')} className="px-3 py-1.5 text-[12px] font-medium text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">Annuler</button>
-            <button type="button" onClick={handleSubmit} disabled={isSaving} className="px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50">
+            <button type="button" onClick={() => setMode('view')} className="px-3 py-1.5 text-[12px] font-medium text-gray-600 hover:bg-gray-100 rounded-full transition-colors">Annuler</button>
+            <button type="button" onClick={handleSubmit} disabled={isSaving} className="px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50">
               {isSaving ? 'Enregistrement...' : 'Confirmer'}
             </button>
           </div>
@@ -258,7 +258,7 @@ export function TreatyParametersManager({ affaireId, currency = 'TND' }: Props) 
           {!history || history.length === 0 ? (
             <p className="text-[12px] text-gray-400">Aucune version enregistrée.</p>
           ) : (
-            <div className="border border-gray-100 rounded-lg overflow-hidden">
+            <div className="border border-gray-100 rounded-2xl overflow-hidden">
               <table className="w-full">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>

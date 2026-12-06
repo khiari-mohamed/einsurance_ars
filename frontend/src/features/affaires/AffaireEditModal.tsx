@@ -247,7 +247,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
       <div className="bg-card rounded-[var(--radius)] border border-border w-full max-w-4xl max-h-[90vh] overflow-hidden">
         <div className="flex items-center justify-between p-6 border-b border-border">
           <h2 className="text-[18px] font-semibold text-foreground">Modifier l'Affaire {affaire.numero}</h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -256,7 +256,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-[12px] font-medium text-muted-foreground mb-1.5">Mode de paiement</label>
-              <select value={modePaiement} onChange={(e) => setModePaiement(e.target.value as any)} className="w-full px-3 py-2 border border-border bg-background rounded-lg text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
+              <select value={modePaiement} onChange={(e) => setModePaiement(e.target.value as any)} className="w-full px-3 py-2 border border-border bg-background rounded-2xl text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
                 <option value="PAR_AFFAIRE">Par Affaire</option>
                 <option value="PAR_SITUATION">Par Situation</option>
               </select>
@@ -268,7 +268,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                 value={nom}
                 onChange={(event) => setNom(event.target.value)}
                 placeholder="Ex: Carte Incendie 2026"
-                className="w-full px-3 py-2 border border-border bg-background rounded-lg text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                className="w-full px-3 py-2 border border-border bg-background rounded-2xl text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
               />
             </div>
             <div>
@@ -278,7 +278,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                 value={chargeDossier}
                 onChange={(event) => setChargeDossier(event.target.value)}
                 placeholder="Ex: Manel"
-                className="w-full px-3 py-2 border border-border bg-background rounded-lg text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                className="w-full px-3 py-2 border border-border bg-background rounded-2xl text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
               />
             </div>
             <div>
@@ -288,7 +288,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                 <div className="mt-2">
                   <label className="block text-[11px] text-muted-foreground mb-1">ROE — taux de change vers TND</label>
                   <DecimalInput value={roe} onChange={setRoe} placeholder="Ex: 3,350000"
-                    className="w-full px-3 py-2 border border-border bg-background rounded-lg text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
+                    className="w-full px-3 py-2 border border-border bg-background rounded-2xl text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
                 </div>
               )}
             </div>
@@ -309,18 +309,18 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                     kind="assure"
                     value={fac.assureId || ''}
                     onChange={(id) => setFac({ ...fac, assureId: id })}
-                    className="w-full px-3 py-2 border border-border bg-background rounded-lg text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                    className="w-full px-3 py-2 border border-border bg-background rounded-2xl text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                   />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-muted-foreground mb-1.5">Type de réassurance</label>
-                  <select value={fac.reassuranceType || ''} onChange={(e) => setFac({ ...fac, reassuranceType: e.target.value as ReassuranceType })} className="w-full px-3 py-2 border border-border bg-background rounded-lg text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
+                  <select value={fac.reassuranceType || ''} onChange={(e) => setFac({ ...fac, reassuranceType: e.target.value as ReassuranceType })} className="w-full px-3 py-2 border border-border bg-background rounded-2xl text-[13px] focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
                     {Object.entries(reassuranceTypeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Mode de renouvellement</label>
-                  <select value={fac.modeRenouvellement || ''} onChange={(e) => setFac({ ...fac, modeRenouvellement: (e.target.value || undefined) as ModeRenouvellement })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select value={fac.modeRenouvellement || ''} onChange={(e) => setFac({ ...fac, modeRenouvellement: (e.target.value || undefined) as ModeRenouvellement })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
                     <option value="">—</option>
                     {Object.entries(modeRenouvellementLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
@@ -333,13 +333,13 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                       onChange={(event) => setRenouvellementDetails(event.target.value)}
                       rows={3}
                       placeholder="Décrivez les conditions, interlocuteurs ou points à négocier."
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
                 )}
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Date Effet</label>
-                  <input type="date" value={fac.dateEffet.split('T')[0]} onChange={(e) => setFac({ ...fac, dateEffet: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="date" value={fac.dateEffet.split('T')[0]} onChange={(e) => setFac({ ...fac, dateEffet: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">N° de police cédante (optionnel)</label>
@@ -347,12 +347,12 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                     type="text"
                     value={fac.numeroPoliceCedante ?? ''}
                     onChange={(event) => setFac({ ...fac, numeroPoliceCedante: event.target.value })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Date Échéance</label>
-                  <input type="date" value={fac.dateEcheance.split('T')[0]} onChange={(e) => setFac({ ...fac, dateEcheance: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="date" value={fac.dateEcheance.split('T')[0]} onChange={(e) => setFac({ ...fac, dateEcheance: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Pays de l'assuré</label>
@@ -363,19 +363,19 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Branche</label>
-                  <input type="text" value={fac.branche || ''} onChange={(e) => setFac({ ...fac, branche: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="text" value={fac.branche || ''} onChange={(e) => setFac({ ...fac, branche: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Produit</label>
-                  <input type="text" value={fac.produit || ''} onChange={(e) => setFac({ ...fac, produit: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="text" value={fac.produit || ''} onChange={(e) => setFac({ ...fac, produit: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div className="col-span-2">
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Garantie / Couverture</label>
-                  <input type="text" value={fac.garantie || ''} onChange={(e) => setFac({ ...fac, garantie: e.target.value })} placeholder="Ex: Tous risques chantier" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="text" value={fac.garantie || ''} onChange={(e) => setFac({ ...fac, garantie: e.target.value })} placeholder="Ex: Tous risques chantier" className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
-                <div className="col-span-2 rounded-lg border border-gray-200 p-3">
+                <div className="col-span-2 rounded-2xl border border-gray-200 p-3">
                   <label className="block text-[12px] font-medium text-blue-800 mb-1.5">Capitaux assurés (total calculé)</label>
-                  <input type="text" value={capitauxAssuresTotal.toFixed(3)} readOnly className="w-full max-w-xs rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900" />
+                  <input type="text" value={capitauxAssuresTotal.toFixed(3)} readOnly className="w-full max-w-xs rounded-2xl border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900" />
                   <div className="mt-3 overflow-x-auto border-t border-gray-100 pt-3">
                     <div className="mb-2 flex items-center justify-between">
                       <h4 className="text-[12px] font-medium text-gray-700">Détail des capitaux — une ligne par valeur ou placement</h4>
@@ -397,16 +397,16 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                             <td className="border border-gray-200 px-2 py-1">
                               <input aria-label={`Description du capital ${idx + 1}`} placeholder="Ex. bâtiment, matériel, placement"
                                 value={line.garantie} onChange={(e) => updateGuaranteeLine(idx, { garantie: e.target.value })}
-                                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-[13px]" />
+                                className="w-full rounded-2xl border border-gray-200 px-3 py-2 text-[13px]" />
                             </td>
                             <td className="border border-gray-200 px-2 py-1">
                               <DecimalInput value={line.capitauxAssures100 || undefined}
                                 onChange={(value) => updateGuaranteeLine(idx, { capitauxAssures100: value ?? 0 })}
-                                placeholder="0.000" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-right text-[13px]" />
+                                placeholder="0.000" className="w-full rounded-2xl border border-gray-200 px-3 py-2 text-right text-[13px]" />
                             </td>
                             <td className="border border-gray-200 px-2 py-1 text-center">
                               <button type="button" aria-label={`Supprimer le capital ${idx + 1}`}
-                                onClick={() => removeGuaranteeLine(idx)} className="rounded-lg p-2 text-red-600">
+                                onClick={() => removeGuaranteeLine(idx)} className="rounded-xl p-2 text-red-600">
                                 <Trash2 size={14} />
                               </button>
                             </td>
@@ -442,7 +442,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                         setTauxCourtageDefault(undefined);
                       }
                     }}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="">Sélectionner un taux</option>
                     <option value="4">4 %</option>
@@ -463,23 +463,23 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                         )));
                       }}
                       placeholder="Autre taux (%)"
-                      className="mt-2 w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px]"
+                      className="mt-2 w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px]"
                     />
                   )}
                   <label className="mt-2 block text-[12px] font-medium text-blue-800">Commission de courtage (calculée automatiquement)</label>
-                  <input type="text" readOnly value={(rubriques?.totals.commissionArs ?? 0).toFixed(3)} className="w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900" />
+                  <input type="text" readOnly value={(rubriques?.totals.commissionArs ?? 0).toFixed(3)} className="w-full rounded-2xl border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Prime 100% globale</label>
-                  <DecimalInput value={fac.prime100Pct} onChange={(value) => setFac({ ...fac, prime100Pct: value ?? 0 })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <DecimalInput value={fac.prime100Pct} onChange={(value) => setFac({ ...fac, prime100Pct: value ?? 0 })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Taux Prime (%) <span className="font-normal text-gray-400">(optionnel)</span></label>
-                  <DecimalInput value={fac.tauxPrime} onChange={(value) => setFac({ ...fac, tauxPrime: value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <DecimalInput value={fac.tauxPrime} onChange={(value) => setFac({ ...fac, tauxPrime: value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Taux Cession (%)</label>
-                  <DecimalInput value={fac.tauxCession || undefined} onChange={(value) => setFac({ ...fac, tauxCession: value ?? 0 })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <DecimalInput value={fac.tauxCession || undefined} onChange={(value) => setFac({ ...fac, tauxCession: value ?? 0 })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
               </div>
             </div>
@@ -491,39 +491,39 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Référence traité</label>
-                  <input type="text" value={traite.referenceTraite || ''} onChange={(e) => setTraite({ ...traite, referenceTraite: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="text" value={traite.referenceTraite || ''} onChange={(e) => setTraite({ ...traite, referenceTraite: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Type de réassurance</label>
-                  <select value={traite.reassuranceType || ''} onChange={(e) => setTraite({ ...traite, reassuranceType: e.target.value as ReassuranceType })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select value={traite.reassuranceType || ''} onChange={(e) => setTraite({ ...traite, reassuranceType: e.target.value as ReassuranceType })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
                     {Object.entries(reassuranceTypeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Forme de couverture</label>
-                  <select value={traite.formeCouverture || ''} onChange={(e) => setTraite({ ...traite, formeCouverture: (e.target.value || undefined) as FormeCouverture })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select value={traite.formeCouverture || ''} onChange={(e) => setTraite({ ...traite, formeCouverture: (e.target.value || undefined) as FormeCouverture })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
                     <option value="">—</option>
                     {Object.entries(formeCouvertureLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Date Effet</label>
-                  <input type="date" value={traite.dateEffet.split('T')[0]} onChange={(e) => setTraite({ ...traite, dateEffet: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="date" value={traite.dateEffet.split('T')[0]} onChange={(e) => setTraite({ ...traite, dateEffet: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Date Échéance</label>
-                  <input type="date" value={traite.dateEcheance.split('T')[0]} onChange={(e) => setTraite({ ...traite, dateEcheance: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="date" value={traite.dateEcheance.split('T')[0]} onChange={(e) => setTraite({ ...traite, dateEcheance: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Mode de renouvellement</label>
-                  <select value={traite.modeRenouvellement || ''} onChange={(e) => setTraite({ ...traite, modeRenouvellement: (e.target.value || undefined) as ModeRenouvellement })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select value={traite.modeRenouvellement || ''} onChange={(e) => setTraite({ ...traite, modeRenouvellement: (e.target.value || undefined) as ModeRenouvellement })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
                     <option value="">—</option>
                     {Object.entries(modeRenouvellementLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Périodicité</label>
-                  <select value={traite.periodicite || ''} onChange={(e) => setTraite({ ...traite, periodicite: e.target.value as Periodicite })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select value={traite.periodicite || ''} onChange={(e) => setTraite({ ...traite, periodicite: e.target.value as Periodicite })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
                     {Object.entries(periodiciteLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </div>
@@ -535,46 +535,46 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                       onChange={(event) => setRenouvellementDetails(event.target.value)}
                       rows={3}
                       placeholder="Décrivez les conditions, interlocuteurs ou points à négocier."
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
                 )}
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Date avis résiliation</label>
-                  <input type="date" value={traite.dateAvisResiliation?.split('T')[0] || ''} onChange={(e) => setTraite({ ...traite, dateAvisResiliation: e.target.value || null })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="date" value={traite.dateAvisResiliation?.split('T')[0] || ''} onChange={(e) => setTraite({ ...traite, dateAvisResiliation: e.target.value || null })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Zone géographique</label>
-                  <input type="text" value={traite.zoneGeographique || ''} onChange={(e) => setTraite({ ...traite, zoneGeographique: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="text" value={traite.zoneGeographique || ''} onChange={(e) => setTraite({ ...traite, zoneGeographique: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Branche</label>
-                  <input type="text" value={traite.branche || ''} onChange={(e) => setTraite({ ...traite, branche: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="text" value={traite.branche || ''} onChange={(e) => setTraite({ ...traite, branche: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Produit</label>
-                  <input type="text" value={traite.produit || ''} onChange={(e) => setTraite({ ...traite, produit: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <input type="text" value={traite.produit || ''} onChange={(e) => setTraite({ ...traite, produit: e.target.value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Prime Prévisionnelle</label>
-                  <DecimalInput value={traite.primePrevisionnelle} onChange={(value) => setTraite({ ...traite, primePrevisionnelle: value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <DecimalInput value={traite.primePrevisionnelle} onChange={(value) => setTraite({ ...traite, primePrevisionnelle: value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">PMD</label>
-                  <DecimalInput value={traite.pmd} onChange={(value) => setTraite({ ...traite, pmd: value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <DecimalInput value={traite.pmd} onChange={(value) => setTraite({ ...traite, pmd: value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Taux Commission Cédante (%)</label>
-                  <DecimalInput value={traite.tauxCommissionCedante} onChange={(value) => setTraite({ ...traite, tauxCommissionCedante: value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <DecimalInput value={traite.tauxCommissionCedante} onChange={(value) => setTraite({ ...traite, tauxCommissionCedante: value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Commission Liquidation ARS</label>
-                  <DecimalInput value={traite.commissionLiquidationArs} onChange={(value) => setTraite({ ...traite, commissionLiquidationArs: value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <DecimalInput value={traite.commissionLiquidationArs} onChange={(value) => setTraite({ ...traite, commissionLiquidationArs: value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   <p className="mt-1 text-[11px] text-gray-400">Montant fixe saisi manuellement — non calculé automatiquement (distinct de la commission de courtage par réassureur, définie à l'étape 3).</p>
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Seuil de notification sinistre</label>
-                  <DecimalInput value={traite.seuilNotification} onChange={(value) => setTraite({ ...traite, seuilNotification: value })} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <DecimalInput value={traite.seuilNotification} onChange={(value) => setTraite({ ...traite, seuilNotification: value })} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   <p className="mt-1 text-[11px] text-gray-400">Seuil au-delà duquel les réassureurs doivent être notifiés.</p>
                 </div>
               </div>
@@ -590,7 +590,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
               <button type="button" onClick={addReassureur} className="text-[13px] text-blue-600 hover:text-blue-700 font-medium">+ Ajouter</button>
             </div>
             {reassureurs.map((r, idx) => (
-              <div key={idx} className="p-3 border border-gray-200 rounded-lg mb-2 space-y-2">
+              <div key={idx} className="p-3 border border-gray-200 rounded-2xl mb-2 space-y-2">
                 <div className="grid grid-cols-4 gap-3">
                   <div className="col-span-2">
                     <ReferenceSelect
@@ -598,35 +598,35 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
                       value={r.reassureurId}
                       onChange={(id) => updateReassureur(idx, { reassureurId: id })}
                       required
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
-                  <DecimalInput value={r.partPct || undefined} onChange={(value) => updateReassureur(idx, { partPct: value ?? 0 })} placeholder={affaire.type === AffaireType.FACULTATIVE ? 'Part placée %' : 'Part %'} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                  <button type="button" onClick={() => removeReassureur(idx)} className="px-2 text-red-600 hover:bg-red-50 rounded">×</button>
+                  <DecimalInput value={r.partPct || undefined} onChange={(value) => updateReassureur(idx, { partPct: value ?? 0 })} placeholder={affaire.type === AffaireType.FACULTATIVE ? 'Part placée %' : 'Part %'} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <button type="button" onClick={() => removeReassureur(idx)} className="px-2 text-red-600 hover:bg-red-50 rounded-full">×</button>
                 </div>
                 {affaire.type === AffaireType.FACULTATIVE && (
                   <div className="grid grid-cols-2 gap-3">
-                    <DecimalInput value={r.tauxCommissionCedante} onChange={(value) => updateReassureur(idx, { tauxCommissionCedante: value ?? 0 })} placeholder="Taux cédante %" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px]" />
-                    <input type="text" readOnly value={rubriques?.lines[idx]?.commissionCedante?.toFixed(3) ?? '—'} placeholder="Commission cédante calculée" className="w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900" />
+                    <DecimalInput value={r.tauxCommissionCedante} onChange={(value) => updateReassureur(idx, { tauxCommissionCedante: value ?? 0 })} placeholder="Taux cédante %" className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px]" />
+                    <input type="text" readOnly value={rubriques?.lines[idx]?.commissionCedante?.toFixed(3) ?? '—'} placeholder="Commission cédante calculée" className="w-full rounded-2xl border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] font-medium text-blue-900" />
                   </div>
                 )}
                 <div className="grid grid-cols-3 gap-3">
-                  <select value={r.commissionMode} onChange={(e) => updateReassureur(idx, { commissionMode: e.target.value as CommissionMode })} className="px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select value={r.commissionMode} onChange={(e) => updateReassureur(idx, { commissionMode: e.target.value as CommissionMode })} className="px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500">
                     <option value={CommissionMode.CALCULABLE}>Calculable</option>
                     <option value={CommissionMode.FORFAITAIRE}>Forfaitaire</option>
                   </select>
                   {r.commissionMode === CommissionMode.CALCULABLE ? (
                     <>
-                      <DecimalInput value={r.tauxCommissionArs || undefined} onChange={(value) => updateReassureur(idx, { tauxCommissionArs: value ?? 0 })} placeholder="Taux courtage %" className="px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                      <input type="text" disabled value={rubriques?.lines[idx]?.commissionArs?.toFixed(3) ?? '—'} placeholder="Commission calculée" title="Commission de courtage (calculée)" className="px-3 py-2 border border-gray-200 bg-gray-100 rounded-lg text-[13px] text-gray-500" />
+                      <DecimalInput value={r.tauxCommissionArs || undefined} onChange={(value) => updateReassureur(idx, { tauxCommissionArs: value ?? 0 })} placeholder="Taux courtage %" className="px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                      <input type="text" disabled value={rubriques?.lines[idx]?.commissionArs?.toFixed(3) ?? '—'} placeholder="Commission calculée" title="Commission de courtage (calculée)" className="px-3 py-2 border border-gray-200 bg-gray-100 rounded-2xl text-[13px] text-gray-500" />
                     </>
                   ) : (
-                    <DecimalInput value={r.commissionForfait || undefined} onChange={(value) => updateReassureur(idx, { commissionForfait: value ?? 0 })} placeholder="Montant forfaitaire" className="col-span-2 px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <DecimalInput value={r.commissionForfait || undefined} onChange={(value) => updateReassureur(idx, { commissionForfait: value ?? 0 })} placeholder="Montant forfaitaire" className="col-span-2 px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   )}
                 </div>
               </div>
             ))}
-            <div className={`p-2 rounded-lg text-[12px] ${shareOk ? 'bg-green-50 text-green-700' : 'bg-yellow-50 text-yellow-700'}`}>
+            <div className={`p-2 rounded-xl text-[12px] ${shareOk ? 'bg-green-50 text-green-700' : 'bg-yellow-50 text-yellow-700'}`}>
               Total: {totalShare.toFixed(4)}% {!shareOk && `(doit être ${expectedShareTotal}%)`}
             </div>
             {affaire.type === AffaireType.FACULTATIVE && fac && rubriques && (
@@ -664,7 +664,7 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
           </div>
 
           {errors.length > 0 && (
-            <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
+            <div className="p-4 bg-red-50 border border-red-200 rounded-2xl">
               <div className="flex items-start gap-2">
                 <AlertCircle size={16} className="text-red-600 mt-0.5" />
                 <div>
@@ -679,10 +679,10 @@ export default function AffaireEditModal({ affaire, onClose }: Props) {
         </form>
 
         <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-100">
-          <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-full transition-colors">
             Annuler
           </button>
-          <button type="submit" onClick={handleSubmit} disabled={mutation.isPending} className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50">
+          <button type="submit" onClick={handleSubmit} disabled={mutation.isPending} className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50">
             <Save size={16} />
             {mutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
           </button>

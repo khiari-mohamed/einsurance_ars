@@ -72,7 +72,7 @@ export default function SWIFTUpload({ ordrePaiementId, reference, montant, curre
 
       {!file ? (
         <label className="block">
-          <div className="border-2 border-dashed border-border rounded-lg p-6 text-center cursor-pointer hover:border-primary hover:bg-primary/10 transition-colors">
+          <div className="border-2 border-dashed border-border rounded-2xl p-6 text-center cursor-pointer hover:border-primary hover:bg-primary/10 transition-colors">
             <Upload className="mx-auto mb-2 text-gray-400" size={32} />
             <p className="text-sm font-medium text-gray-700">Cliquez pour sélectionner le fichier SWIFT</p>
             <p className="text-xs text-gray-500 mt-1">PDF, JPG ou PNG (max 5MB)</p>
@@ -80,7 +80,7 @@ export default function SWIFTUpload({ ordrePaiementId, reference, montant, curre
           <input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png" onChange={handleFileSelect} />
         </label>
       ) : (
-        <div className="border rounded-lg p-4 bg-gray-50">
+        <div className="border rounded-2xl p-4 bg-gray-50">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <FileText className="text-blue-600" size={24} />
@@ -89,12 +89,12 @@ export default function SWIFTUpload({ ordrePaiementId, reference, montant, curre
                 <p className="text-xs text-gray-500">{(file.size / 1024).toFixed(2)} KB</p>
               </div>
             </div>
-            <button onClick={() => setFile(null)} className="p-1 text-red-600 hover:bg-red-50 rounded"><X size={18} /></button>
+            <button onClick={() => setFile(null)} className="p-1 text-red-600 hover:bg-red-50 rounded-full"><X size={18} /></button>
           </div>
           <button
             onClick={() => uploadAndAttach.mutate()}
             disabled={uploadAndAttach.isPending}
-            className="w-full mt-3 flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            className="w-full mt-3 flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50"
           >
             <CheckCircle size={16} />
             {uploadAndAttach.isPending ? 'Envoi...' : 'Téléverser et confirmer la réception SWIFT'}

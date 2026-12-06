@@ -215,7 +215,7 @@ export default function DocumentChecklist({
       </div>
 
       {completionRate < 100 && (
-        <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+        <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-2xl">
           <div className="flex items-start gap-2">
             <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5" />
             <div className="text-sm text-yellow-800">
@@ -229,7 +229,7 @@ export default function DocumentChecklist({
         {checklist.map((item) => (
           <div 
             key={item.key}
-            className={`flex items-center justify-between p-3 rounded-lg border ${
+            className={`flex items-center justify-between p-3 rounded-2xl border ${
               item.completed ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200'
             }`}
           >

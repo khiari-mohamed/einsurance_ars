@@ -238,12 +238,12 @@ export default function CedanteDetail() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate('/cedantes')}
-            className="p-2 rounded-lg hover:bg-secondary/60 text-muted-foreground transition-colors"
+            className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground transition-colors"
           >
             <ArrowLeft size={20} />
           </button>
           <div>
-            <h1 className="font-display text-[24px] font-semibold text-foreground">{cedante.raisonSociale}</h1>
+            <h1 className="font-display text-[24px] font-bold text-foreground">{cedante.raisonSociale}</h1>
             <div className="flex items-center gap-3 mt-1">
               <p className="text-[13px] text-muted-foreground">Code: {cedante.code}</p>
               {cedante.oldCode && (
@@ -261,7 +261,7 @@ export default function CedanteDetail() {
           {isAdmin && (
             <button
               onClick={() => setIsOverrideModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-warning hover:bg-warning/10 rounded-lg transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-warning hover:bg-warning/10 rounded-full transition-colors"
             >
               <Edit2 size={16} />
               Modifier le code
@@ -270,7 +270,7 @@ export default function CedanteDetail() {
           {cedante.isActive !== false && (
             <button
               onClick={handleDeactivate}
-              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-destructive hover:bg-destructive/10 rounded-full transition-colors"
             >
               <Trash2 size={16} />
               Désactiver
@@ -283,8 +283,8 @@ export default function CedanteDetail() {
         {/* Left Column */}
         <div className="lg:col-span-2 space-y-6">
           {/* Onglet 1: Informations Générales */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
-            <h2 className="font-display text-[16px] font-semibold text-foreground mb-4 flex items-center gap-2">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
+            <h2 className="font-display text-[16px] font-bold text-foreground mb-4 flex items-center gap-2">
               <Building2 size={18} />
               Informations générales
             </h2>
@@ -307,9 +307,9 @@ export default function CedanteDetail() {
           </div>
 
           {/* Contacts */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-[16px] font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-[16px] font-bold text-foreground flex items-center gap-2">
                 <Phone size={18} />
                 Contacts
               </h2>
@@ -318,7 +318,7 @@ export default function CedanteDetail() {
                   setEditingContact(null);
                   setIsContactModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-full transition-colors"
               >
                 <Plus size={16} />
                 Ajouter
@@ -327,7 +327,7 @@ export default function CedanteDetail() {
             {cedante.contacts && cedante.contacts.length > 0 ? (
               <div className="space-y-3">
                 {cedante.contacts.map((contact: CedanteContact) => (
-                  <div key={contact.id} className="p-3 border border-border rounded-lg hover:bg-secondary/40 transition-colors">
+                  <div key={contact.id} className="p-3 border border-border rounded-2xl hover:bg-secondary/40 transition-colors">
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         <p className="text-[13px] font-medium text-foreground">
@@ -343,13 +343,13 @@ export default function CedanteDetail() {
                             setEditingContact(contact);
                             setIsContactModalOpen(true);
                           }}
-                          className="p-1 rounded hover:bg-primary/10 text-primary"
+                          className="p-1 rounded-full hover:bg-primary/10 text-primary"
                         >
                           <Edit2 size={14} />
                         </button>
                         <button
                           onClick={() => handleDeleteContact(contact.id)}
-                          className="p-1 rounded hover:bg-destructive/10 text-destructive"
+                          className="p-1 rounded-full hover:bg-destructive/10 text-destructive"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -382,9 +382,9 @@ export default function CedanteDetail() {
           </div>
 
           {/* Bank Accounts */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-[16px] font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-[16px] font-bold text-foreground flex items-center gap-2">
                 <CreditCard size={18} />
                 Coordonnées bancaires
               </h2>
@@ -395,7 +395,7 @@ export default function CedanteDetail() {
                   setEditingBank(null);
                   setIsBankModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-full transition-colors"
               >
                 <Plus size={16} />
                 Ajouter
@@ -404,7 +404,7 @@ export default function CedanteDetail() {
             {cedante.bankAccounts && cedante.bankAccounts.length > 0 ? (
               <div className="space-y-3">
                 {cedante.bankAccounts.map((bank: CedanteBankAccount) => (
-                  <div key={bank.id} className="p-3 border border-border rounded-lg hover:bg-secondary/40 transition-colors">
+                  <div key={bank.id} className="p-3 border border-border rounded-2xl hover:bg-secondary/40 transition-colors">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <p className="text-[13px] font-medium text-foreground">
@@ -437,13 +437,13 @@ export default function CedanteDetail() {
                             setEditingBank(bank);
                             setIsBankModalOpen(true);
                           }}
-                          className="p-1 rounded hover:bg-primary/10 text-primary"
+                          className="p-1 rounded-full hover:bg-primary/10 text-primary"
                         >
                           <Edit2 size={14} />
                         </button>
                         <button
                           onClick={() => handleDeleteBankAccount(bank.id)}
-                          className="p-1 rounded hover:bg-destructive/10 text-destructive"
+                          className="p-1 rounded-full hover:bg-destructive/10 text-destructive"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -460,15 +460,15 @@ export default function CedanteDetail() {
           {/* FIX (new): Onglet 3 — Conventions. Was completely absent from the UI
               even though ConventionsController/Service fully support it (see
               master-data.api.ts conventionsApi). */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-[16px] font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-[16px] font-bold text-foreground flex items-center gap-2">
                 <Paperclip size={18} />
                 Conventions
               </h2>
               <button
                 onClick={() => setIsConventionModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-full transition-colors"
               >
                 <Plus size={16} />
                 Ajouter
@@ -477,7 +477,7 @@ export default function CedanteDetail() {
             {conventions.length > 0 ? (
               <div className="space-y-3">
                 {conventions.map((convention: Convention) => (
-                  <div key={convention.id} className="p-3 border border-border rounded-lg hover:bg-secondary/40 transition-colors">
+                  <div key={convention.id} className="p-3 border border-border rounded-2xl hover:bg-secondary/40 transition-colors">
                     <div className="flex items-start justify-between">
                       <div className="flex-1 min-w-0">
                         <p className="text-[13px] font-medium text-foreground flex items-center gap-1.5 truncate">
@@ -506,7 +506,7 @@ export default function CedanteDetail() {
                           is confirmed. */}
                       <button
                         onClick={() => handleDeactivateConvention(convention.id)}
-                        className="p-1.5 rounded hover:bg-destructive/10 text-destructive shrink-0 ml-2"
+                        className="p-1.5 rounded-full hover:bg-destructive/10 text-destructive shrink-0 ml-2"
                         title="Désactiver cette convention"
                       >
                         <Trash2 size={14} />
@@ -529,15 +529,15 @@ export default function CedanteDetail() {
               field, and the section only rendered at all if freeFields already had
               entries). Now a dedicated, always-visible card with an edit modal —
               matches CDC §5.7 "Champs libres configurables". */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-[16px] font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-[16px] font-bold text-foreground flex items-center gap-2">
                 <Sliders size={18} />
                 Champs libres
               </h2>
               <button
                 onClick={() => setIsFreeFieldsModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-primary hover:bg-primary/10 rounded-full transition-colors"
               >
                 <Edit2 size={14} />
                 Modifier
@@ -558,8 +558,8 @@ export default function CedanteDetail() {
         {/* Right Column */}
         <div className="space-y-6">
           {/* Status Card */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
-            <h2 className="font-display text-[16px] font-semibold text-foreground mb-4">Statut</h2>
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
+            <h2 className="font-display text-[16px] font-bold text-foreground mb-4">Statut</h2>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[13px] text-muted-foreground">Actif</span>
@@ -583,9 +583,9 @@ export default function CedanteDetail() {
           </div>
 
           {/* Contrats */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
+          <div className="rounded-3xl border border-border bg-card shadow-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-[16px] font-semibold text-foreground flex items-center gap-2">
+              <h2 className="font-display text-[16px] font-bold text-foreground flex items-center gap-2">
                 <FileCheck size={18} />
                 Contrats
               </h2>
@@ -596,7 +596,7 @@ export default function CedanteDetail() {
                   <div
                     key={contract.id}
                     onClick={() => navigate(`/affaires/${contract.id}`)}
-                    className="p-3 border border-border rounded-lg hover:bg-secondary/40 transition-colors cursor-pointer"
+                    className="p-3 border border-border rounded-2xl hover:bg-secondary/40 transition-colors cursor-pointer"
                   >
                     <p className="text-[13px] font-medium text-foreground">{contract.numeroPolice || contract.reference}</p>
                     <p className="text-[11px] text-muted-foreground">{contract.type}</p>
@@ -687,9 +687,9 @@ export default function CedanteDetail() {
       {/* Override Code Modal */}
       {isOverrideModalOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="rounded-2xl border border-border bg-card shadow-2xl w-full max-w-md">
+          <div className="rounded-3xl border border-border bg-card shadow-pop w-full max-w-md">
             <div className="p-6 border-b border-border">
-              <h2 className="font-display text-[18px] font-semibold text-foreground">Modifier le code</h2>
+              <h2 className="font-display text-[18px] font-bold text-foreground">Modifier le code</h2>
               <p className="text-[13px] text-muted-foreground mt-1">Format: CAS-XXXX (ex: CAS-0042)</p>
             </div>
             <div className="p-6">
@@ -699,7 +699,7 @@ export default function CedanteDetail() {
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value.toUpperCase())}
                 placeholder="CAS-0001"
-                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-lg text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 border border-border bg-secondary text-foreground rounded-2xl text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
               <p className="text-[11px] text-warning mt-2">
                 ⚠️ Cette action est irréversible et sera enregistrée dans l'historique d'audit.
@@ -711,14 +711,14 @@ export default function CedanteDetail() {
                   setIsOverrideModalOpen(false);
                   setNewCode('');
                 }}
-                className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-lg transition-colors"
+                className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-full transition-colors"
               >
                 Annuler
               </button>
               <button
                 onClick={handleOverrideCode}
                 disabled={overrideCodeMutation.isPending}
-                className="px-4 py-2 text-[13px] font-medium bg-warning text-warning-foreground rounded-lg hover:bg-warning/90 transition-colors disabled:opacity-50"
+                className="px-4 py-2 text-[13px] font-medium bg-warning text-warning-foreground rounded-full hover:bg-warning/90 transition-colors disabled:opacity-50"
               >
                 {overrideCodeMutation.isPending ? 'Modification...' : 'Confirmer'}
               </button>
@@ -789,8 +789,8 @@ function GedDocumentsSection({ documents, onView }: GedDocumentsSectionProps) {
   };
 
   return (
-    <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
-      <h2 className="font-display text-[16px] font-semibold text-foreground mb-4 flex items-center gap-2">
+    <div className="rounded-3xl border border-border bg-card shadow-card p-6">
+      <h2 className="font-display text-[16px] font-bold text-foreground mb-4 flex items-center gap-2">
         <Folder size={18} />
         Documents (GED)
       </h2>
@@ -804,7 +804,7 @@ function GedDocumentsSection({ documents, onView }: GedDocumentsSectionProps) {
               const name = doc?.originalName || doc?.nom || 'document';
               const docId = doc?.id;
               return (
-                <div key={link.id} className="flex items-center justify-between p-3 border border-border rounded-lg hover:bg-secondary/40 transition-colors">
+                <div key={link.id} className="flex items-center justify-between p-3 border border-border rounded-2xl hover:bg-secondary/40 transition-colors">
                   <div className="flex items-center gap-2 min-w-0">
                     <FileIcon size={14} className="text-muted-foreground/70 shrink-0" />
                     <div className="min-w-0">
@@ -822,14 +822,14 @@ function GedDocumentsSection({ documents, onView }: GedDocumentsSectionProps) {
                       <>
                         <button
                           onClick={() => onView({ id: docId, name, mimeType: doc?.mimeType ?? undefined })}
-                          className="p-1.5 rounded hover:bg-primary/10 text-primary"
+                          className="p-1.5 rounded-full hover:bg-primary/10 text-primary"
                           title="Voir"
                         >
                           <Eye size={14} />
                         </button>
                         <button
                           onClick={() => handleDownload(docId, name)}
-                          className="p-1.5 rounded hover:bg-secondary/60 text-muted-foreground"
+                          className="p-1.5 rounded-full hover:bg-secondary/60 text-muted-foreground"
                           title="Télécharger"
                         >
                           <Download size={14} />
@@ -848,14 +848,14 @@ function GedDocumentsSection({ documents, onView }: GedDocumentsSectionProps) {
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={safePage === 1}
-                  className="p-1 rounded border border-border hover:bg-secondary/40 disabled:opacity-40"
+                  className="p-1 rounded-full border border-border hover:bg-secondary/40 disabled:opacity-40"
                 >
                   <ChevronLeft size={13} />
                 </button>
                 <button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={safePage === totalPages}
-                  className="p-1 rounded border border-border hover:bg-secondary/40 disabled:opacity-40"
+                  className="p-1 rounded-full border border-border hover:bg-secondary/40 disabled:opacity-40"
                 >
                   <ChevronRight size={13} />
                 </button>
@@ -947,19 +947,19 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="rounded-2xl border border-border bg-card shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
+      <div className="rounded-3xl border border-border bg-card shadow-pop w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-border shrink-0">
-          <p className="font-display text-[14px] font-semibold text-foreground truncate">{docName}</p>
+          <p className="font-display text-[14px] font-bold text-foreground truncate">{docName}</p>
           <div className="flex items-center gap-2 shrink-0 ml-4">
             <button
               onClick={handleDownload}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-full transition-colors"
             >
               <Download size={14} />
               Télécharger
             </button>
-            <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-secondary/60 text-muted-foreground">
+            <button onClick={onClose} className="p-1.5 rounded-full hover:bg-secondary/60 text-muted-foreground">
               <X size={18} />
             </button>
           </div>
@@ -994,7 +994,7 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
             <div className="flex flex-col items-center gap-3">
               <FileIcon size={48} className="text-muted-foreground/50" />
               <p className="text-[13px] text-destructive">Impossible de charger le document.</p>
-              <button onClick={handleDownload} className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
+              <button onClick={handleDownload} className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-full">
                 <Download size={14} /> Télécharger à la place
               </button>
             </div>
@@ -1002,13 +1002,13 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
           {!loading && !error && (
             <>
               {isPdf && blobUrl && (
-                <iframe src={blobUrl} title={docName} className="w-full h-full rounded-lg border border-border bg-card" />
+                <iframe src={blobUrl} title={docName} className="w-full h-full rounded-2xl border border-border bg-card" />
               )}
               {isImage && blobUrl && (
-                <img src={blobUrl} alt={docName} className="max-w-full max-h-full object-contain rounded-lg" />
+                <img src={blobUrl} alt={docName} className="max-w-full max-h-full object-contain rounded-2xl" />
               )}
               {isWord && wordHtml && (
-                <div className="w-full h-full overflow-auto bg-card rounded-lg border border-border p-8">
+                <div className="w-full h-full overflow-auto bg-card rounded-2xl border border-border p-8">
                   <div
                     className="prose prose-sm dark:prose-invert max-w-none"
                     dangerouslySetInnerHTML={{ __html: wordHtml }}
@@ -1016,7 +1016,7 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
                 </div>
               )}
               {isExcel && excelSheets && (
-                <div className="w-full h-full overflow-auto bg-card rounded-lg border border-border">
+                <div className="w-full h-full overflow-auto bg-card rounded-2xl border border-border">
                   <div
                     className="p-4 text-[12px] text-foreground [&_table]:border-collapse [&_table]:w-full [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:bg-secondary [&_th]:font-medium"
                     dangerouslySetInnerHTML={{ __html: excelSheets[activeSheet]?.html ?? '' }}
@@ -1027,7 +1027,7 @@ function GedDocumentViewer({ docId, docName, mimeType, onClose }: GedDocumentVie
                 <div className="flex flex-col items-center gap-3">
                   <FileIcon size={48} className="text-muted-foreground/50" />
                   <p className="text-[13px] text-muted-foreground">Aperçu non disponible pour ce type de fichier.</p>
-                  <button onClick={handleDownload} className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
+                  <button onClick={handleDownload} className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-full">
                     <Download size={14} /> Télécharger le fichier
                   </button>
                 </div>

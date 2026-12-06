@@ -11,15 +11,18 @@ export default {
         lg: 'var(--radius)',
       },
       fontFamily: {
-        sans: ['Manrope', 'ui-sans-serif', 'system-ui'],
-        display: ['Fraunces', 'Georgia', 'serif'],
-        garamond: ['Cormorant Garamond', 'serif'],
-        mono: ['Space Mono', 'monospace'],
+        // Plus Jakarta Sans everywhere — `font-display` keeps working in the
+        // 147 places it is used, it simply resolves to the same geometric
+        // sans with tight tracking (applied in index.css).
+        sans: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        garamond: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
-      // Same key names as shadcn/ui — lets any future component
-      // use bg-background / text-foreground / bg-primary / bg-card /
-      // border-border etc. with zero prop changes, once we get to
-      // the component-by-component pass.
+      boxShadow: {
+        card: 'var(--shadow-card)',
+        pop: 'var(--shadow-pop)',
+      },
       colors: {
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
@@ -65,6 +68,10 @@ export default {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
+        rail: {
+          DEFAULT: 'hsl(var(--rail-active))',
+          foreground: 'hsl(var(--rail-active-foreground))',
+        },
         sidebar: {
           DEFAULT: 'hsl(var(--sidebar-background))',
           foreground: 'hsl(var(--sidebar-foreground))',

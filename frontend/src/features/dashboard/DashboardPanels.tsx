@@ -54,12 +54,12 @@ export default function DashboardPanels() {
     <div className="space-y-6 p-6">
       {/* Header Controls */}
       <div className="flex items-center justify-between">
-        <h1 className="font-display text-2xl font-semibold text-foreground">Tableau de Bord</h1>
+        <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-foreground">Tableau de Bord</h1>
         <div className="flex gap-3">
           <select
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
-            className="px-4 py-2 border border-input bg-background text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            className="px-5 py-2.5 border border-border bg-card text-foreground rounded-full text-sm font-medium shadow-card focus:outline-none focus:ring-4 focus:ring-primary/20 focus:border-primary"
           >
             <option value="2024">2024</option>
             <option value="2023">2023</option>
@@ -68,7 +68,7 @@ export default function DashboardPanels() {
             <option value="Q3-2024">Q3 2024</option>
             <option value="Q4-2024">Q4 2024</option>
           </select>
-          <button className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+          <button className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-full text-sm font-semibold hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all">
             <Download size={16} />
             Exporter
           </button>
@@ -76,21 +76,21 @@ export default function DashboardPanels() {
       </div>
 
       {/* Panel 1: Chiffre d'Affaires */}
-      <div className="bg-card border border-border rounded-2xl p-6">
+      <div className="bg-card border border-border rounded-3xl p-6 shadow-card">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <TrendingUp className="text-primary" size={24} />
-            <h2 className="font-display text-xl font-semibold text-foreground">Chiffre d'Affaires</h2>
+            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-foreground">Chiffre d'Affaires</h2>
           </div>
           {/* Segmented pill control — same pattern as the exchange-rate widget tabs */}
-          <div className="inline-flex items-center gap-0.5 rounded-lg bg-secondary p-0.5">
+          <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-secondary p-1">
             {VIEW_MODES.map(({ key, label }) => (
               <button
                 key={key}
                 onClick={() => setViewMode(key)}
-                className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition-colors ${
                   viewMode === key
-                    ? 'bg-card text-foreground shadow-sm'
+                    ? 'bg-rail text-rail-foreground shadow-sm'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -101,24 +101,24 @@ export default function DashboardPanels() {
         </div>
 
         <div className="grid grid-cols-4 gap-4 mb-6">
-          <div className="bg-primary/10 border border-primary/20 p-4 rounded-lg">
+          <div className="bg-primary/10 border border-primary/20 p-4 rounded-2xl">
             <p className="text-sm text-muted-foreground mb-1">CA Total</p>
-            <p className="font-display text-2xl font-semibold text-primary">{caData?.total?.toLocaleString() || '0'} TND</p>
+            <p className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-primary">{caData?.total?.toLocaleString() || '0'} TND</p>
             <p className="text-xs text-success mt-1">+12.5% vs année précédente</p>
           </div>
-          <div className="bg-success/10 border border-success/20 p-4 rounded-lg">
+          <div className="bg-success/10 border border-success/20 p-4 rounded-2xl">
             <p className="text-sm text-muted-foreground mb-1">Facultatives</p>
-            <p className="font-display text-2xl font-semibold text-success">{caData?.facultatives?.toLocaleString() || '0'} TND</p>
+            <p className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-success">{caData?.facultatives?.toLocaleString() || '0'} TND</p>
             <p className="text-xs text-muted-foreground mt-1">{caData?.facultativesPercent || 0}% du total</p>
           </div>
-          <div className="bg-[hsl(var(--chart-5)/0.10)] border border-[hsl(var(--chart-5)/0.20)] p-4 rounded-lg">
+          <div className="bg-[hsl(var(--chart-4)/0.10)] border border-[hsl(var(--chart-4)/0.20)] p-4 rounded-2xl">
             <p className="text-sm text-muted-foreground mb-1">Traités</p>
-            <p className="font-display text-2xl font-semibold text-[hsl(var(--chart-5))]">{caData?.traites?.toLocaleString() || '0'} TND</p>
+            <p className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-[hsl(var(--chart-4))]">{caData?.traites?.toLocaleString() || '0'} TND</p>
             <p className="text-xs text-muted-foreground mt-1">{caData?.traitesPercent || 0}% du total</p>
           </div>
-          <div className="bg-warning/10 border border-warning/20 p-4 rounded-lg">
+          <div className="bg-warning/10 border border-warning/20 p-4 rounded-2xl">
             <p className="text-sm text-muted-foreground mb-1">Commissions ARS</p>
-            <p className="font-display text-2xl font-semibold text-warning">{caData?.commissions?.toLocaleString() || '0'} TND</p>
+            <p className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-warning">{caData?.commissions?.toLocaleString() || '0'} TND</p>
             <p className="text-xs text-muted-foreground mt-1">Marge moyenne: {caData?.marginPercent || 0}%</p>
           </div>
         </div>
@@ -132,33 +132,34 @@ export default function DashboardPanels() {
               contentStyle={{
                 background: 'hsl(var(--popover))',
                 border: '1px solid hsl(var(--border))',
-                borderRadius: 'calc(var(--radius) - 2px)',
+                borderRadius: '16px',
+                boxShadow: 'var(--shadow-pop)',
                 color: 'hsl(var(--popover-foreground))',
               }}
             />
             <Legend wrapperStyle={{ color: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
-            <Bar dataKey="montant" fill="hsl(var(--primary))" name="Montant (TND)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="montant" fill="hsl(var(--primary))" name="Montant (TND)" radius={[14, 14, 14, 14]} maxBarSize={48} />
           </BarChart>
         </ResponsiveContainer>
       </div>
 
       {/* Panel 2: Primes Encaissées vs Non Encaissées */}
-      <div className="bg-card border border-border rounded-2xl p-6">
+      <div className="bg-card border border-border rounded-3xl p-6 shadow-card">
         <div className="flex items-center gap-3 mb-6">
           <DollarSign className="text-success" size={24} />
-          <h2 className="font-display text-xl font-semibold text-foreground">État des Primes</h2>
+          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-foreground">État des Primes</h2>
         </div>
 
         <div className="grid grid-cols-2 gap-6">
           <div>
             <div className="grid grid-cols-2 gap-4 mb-4">
-              <div className="bg-success/10 border border-success/20 p-4 rounded-lg">
+              <div className="bg-success/10 border border-success/20 p-4 rounded-2xl">
                 <p className="text-sm text-muted-foreground mb-1">Encaissées</p>
-                <p className="font-display text-2xl font-semibold text-success">{primesData?.encaissees?.toLocaleString() || '0'} TND</p>
+                <p className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-success">{primesData?.encaissees?.toLocaleString() || '0'} TND</p>
               </div>
-              <div className="bg-destructive/10 border border-destructive/20 p-4 rounded-lg">
+              <div className="bg-destructive/10 border border-destructive/20 p-4 rounded-2xl">
                 <p className="text-sm text-muted-foreground mb-1">Non Encaissées</p>
-                <p className="font-display text-2xl font-semibold text-destructive">{primesData?.nonEncaissees?.toLocaleString() || '0'} TND</p>
+                <p className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-destructive">{primesData?.nonEncaissees?.toLocaleString() || '0'} TND</p>
               </div>
             </div>
             <ResponsiveContainer width="100%" height={200}>
@@ -172,7 +173,10 @@ export default function DashboardPanels() {
                   cy="50%"
                   labelLine={false}
                   label={(entry) => `${entry.name}: ${((entry.value / (primesData?.encaissees + primesData?.nonEncaissees)) * 100).toFixed(1)}%`}
+                  innerRadius={52}
                   outerRadius={80}
+                  paddingAngle={2}
+                  stroke="none"
                   fill="hsl(var(--muted))"
                   dataKey="value"
                 >
@@ -183,7 +187,8 @@ export default function DashboardPanels() {
                   contentStyle={{
                     background: 'hsl(var(--popover))',
                     border: '1px solid hsl(var(--border))',
-                    borderRadius: 'calc(var(--radius) - 2px)',
+                    borderRadius: '16px',
+                boxShadow: 'var(--shadow-pop)',
                     color: 'hsl(var(--popover-foreground))',
                   }}
                 />
@@ -192,7 +197,7 @@ export default function DashboardPanels() {
           </div>
 
           <div>
-            <h3 className="font-semibold mb-3 flex items-center gap-2 text-foreground">
+            <h3 className="font-bold tracking-tight mb-3 flex items-center gap-2 text-foreground">
               <AlertTriangle className="text-warning" size={18} />
               Aging des Créances
             </h3>
@@ -208,9 +213,9 @@ export default function DashboardPanels() {
                     <span className="text-foreground">{item.label}</span>
                     <span className="font-semibold text-foreground">{item.value.toLocaleString()} TND</span>
                   </div>
-                  <div className="w-full bg-secondary rounded-full h-2">
+                  <div className="w-full bg-secondary rounded-full h-2.5">
                     <div
-                      className={`${item.color} h-2 rounded-full`}
+                      className={`${item.color} h-2.5 rounded-full`}
                       style={{ width: `${(item.value / (primesData?.nonEncaissees || 1)) * 100}%` }}
                     />
                   </div>
@@ -222,24 +227,24 @@ export default function DashboardPanels() {
       </div>
 
       {/* Panel 3: Budget vs Actuel */}
-      <div className="bg-card border border-border rounded-2xl p-6">
+      <div className="bg-card border border-border rounded-3xl p-6 shadow-card">
         <div className="flex items-center gap-3 mb-6">
-          <Target className="text-[hsl(var(--chart-5))]" size={24} />
-          <h2 className="font-display text-xl font-semibold text-foreground">Budget vs Réalisé</h2>
+          <Target className="text-[hsl(var(--chart-4))]" size={24} />
+          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-foreground">Budget vs Réalisé</h2>
         </div>
 
         <div className="grid grid-cols-3 gap-4 mb-6">
-          <div className="bg-[hsl(var(--chart-5)/0.10)] border border-[hsl(var(--chart-5)/0.20)] p-4 rounded-lg">
+          <div className="bg-[hsl(var(--chart-4)/0.10)] border border-[hsl(var(--chart-4)/0.20)] p-4 rounded-2xl">
             <p className="text-sm text-muted-foreground mb-1">Budget Annuel</p>
-            <p className="font-display text-2xl font-semibold text-[hsl(var(--chart-5))]">{budgetData?.budget?.toLocaleString() || '0'} TND</p>
+            <p className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-[hsl(var(--chart-4))]">{budgetData?.budget?.toLocaleString() || '0'} TND</p>
           </div>
-          <div className="bg-primary/10 border border-primary/20 p-4 rounded-lg">
+          <div className="bg-primary/10 border border-primary/20 p-4 rounded-2xl">
             <p className="text-sm text-muted-foreground mb-1">Réalisé</p>
-            <p className="font-display text-2xl font-semibold text-primary">{budgetData?.actual?.toLocaleString() || '0'} TND</p>
+            <p className="font-display text-2xl font-bold tabular-nums tracking-[-0.02em] text-primary">{budgetData?.actual?.toLocaleString() || '0'} TND</p>
           </div>
-          <div className={`p-4 rounded-lg border ${(budgetData?.variance || 0) >= 0 ? 'bg-success/10 border-success/20' : 'bg-destructive/10 border-destructive/20'}`}>
+          <div className={`p-4 rounded-2xl border ${(budgetData?.variance || 0) >= 0 ? 'bg-success/10 border-success/20' : 'bg-destructive/10 border-destructive/20'}`}>
             <p className="text-sm text-muted-foreground mb-1">Écart</p>
-            <p className={`font-display text-2xl font-semibold ${(budgetData?.variance || 0) >= 0 ? 'text-success' : 'text-destructive'}`}>
+            <p className={`font-display text-2xl font-bold tabular-nums tracking-[-0.02em] ${(budgetData?.variance || 0) >= 0 ? 'text-success' : 'text-destructive'}`}>
               {(budgetData?.variance || 0) >= 0 ? '+' : ''}{budgetData?.variance?.toFixed(1) || '0'}%
             </p>
           </div>
@@ -254,25 +259,26 @@ export default function DashboardPanels() {
               contentStyle={{
                 background: 'hsl(var(--popover))',
                 border: '1px solid hsl(var(--border))',
-                borderRadius: 'calc(var(--radius) - 2px)',
+                borderRadius: '16px',
+                boxShadow: 'var(--shadow-pop)',
                 color: 'hsl(var(--popover-foreground))',
               }}
             />
             <Legend wrapperStyle={{ color: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
-            <Line type="monotone" dataKey="budget" stroke="hsl(var(--chart-5))" name="Budget" strokeWidth={2} dot={false} />
+            <Line type="monotone" dataKey="budget" stroke="hsl(var(--chart-2))" name="Budget" strokeWidth={2} strokeDasharray="5 5" dot={false} />
             <Line type="monotone" dataKey="actual" stroke="hsl(var(--primary))" name="Réalisé" strokeWidth={2} dot={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>
 
       {/* Panel 4: Rapport Trimestriel */}
-      <div className="bg-card border border-border rounded-2xl p-6">
+      <div className="bg-card border border-border rounded-3xl p-6 shadow-card">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <Calendar className="text-primary" size={24} />
-            <h2 className="font-display text-xl font-semibold text-foreground">Rapport Trimestriel CA</h2>
+            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-foreground">Rapport Trimestriel CA</h2>
           </div>
-          <button className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+          <button className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-full text-sm font-semibold hover:bg-primary/90 hover:-translate-y-0.5 active:scale-95 transition-all">
             <Download size={16} />
             Télécharger PDF
           </button>
@@ -282,11 +288,11 @@ export default function DashboardPanels() {
           <table className="w-full">
             <thead className="bg-secondary/40">
               <tr>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-muted-foreground">Trimestre</th>
-                <th className="px-4 py-3 text-right text-sm font-semibold text-muted-foreground">Facultatives</th>
-                <th className="px-4 py-3 text-right text-sm font-semibold text-muted-foreground">Traités</th>
-                <th className="px-4 py-3 text-right text-sm font-semibold text-muted-foreground">Total CA</th>
-                <th className="px-4 py-3 text-right text-sm font-semibold text-muted-foreground">Évolution</th>
+                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Trimestre</th>
+                <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Facultatives</th>
+                <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Traités</th>
+                <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Total CA</th>
+                <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Évolution</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">

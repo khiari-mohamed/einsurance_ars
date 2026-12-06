@@ -13,9 +13,9 @@ interface StatusBadgeProps {
 
 const STATUS_CONFIG: Record<StatusType, { bg: string; text: string; border: string; icon: React.ElementType; defaultLabel: string }> = {
   ACTIF: {
-    bg: 'bg-success/15',
-    text: 'text-success',
-    border: 'border-success/25',
+    bg: 'bg-accent',
+    text: 'text-accent-foreground',
+    border: 'border-primary/20',
     icon: CheckCircle2,
     defaultLabel: 'Actif',
   },
@@ -41,9 +41,9 @@ const STATUS_CONFIG: Record<StatusType, { bg: string; text: string; border: stri
     defaultLabel: 'Archivé',
   },
   SUCCESS: {
-    bg: 'bg-success/15',
-    text: 'text-success',
-    border: 'border-success/25',
+    bg: 'bg-accent',
+    text: 'text-accent-foreground',
+    border: 'border-primary/20',
     icon: CheckCircle2,
     defaultLabel: 'Succès',
   },
@@ -62,9 +62,9 @@ const STATUS_CONFIG: Record<StatusType, { bg: string; text: string; border: stri
     defaultLabel: 'Erreur',
   },
   INFO: {
-    bg: 'bg-[hsl(var(--chart-4)/0.15)]',
+    bg: 'bg-[hsl(var(--chart-3)/0.22)]',
     text: 'text-[hsl(var(--chart-4))]',
-    border: 'border-[hsl(var(--chart-4)/0.3)]',
+    border: 'border-[hsl(var(--chart-3)/0.4)]',
     icon: AlertCircle,
     defaultLabel: 'Info',
   },
@@ -96,7 +96,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-md border font-medium',
+        'inline-flex items-center rounded-full border font-semibold tabular-nums',
         config.bg,
         config.text,
         config.border,

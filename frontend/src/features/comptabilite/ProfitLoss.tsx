@@ -14,7 +14,7 @@ export default function ProfitLoss() {
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Compte de Résultat</h1>
-        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="px-3 py-2 border rounded-lg text-sm w-28" />
+        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="px-3 py-2 border rounded-2xl text-sm w-28" />
       </div>
 
       {isLoading || !data ? (
@@ -39,7 +39,7 @@ export default function ProfitLoss() {
             ))}
             <div className="flex justify-between pt-3 font-bold"><span>Total produits</span><span>{formatCurrency(data.totalProduits)}</span></div>
           </div>
-          <div className={`col-span-2 rounded-lg p-4 text-center font-bold text-lg ${data.resultatNet >= 0 ? 'bg-success/10 text-success border border-success/25' : 'bg-destructive/10 text-destructive border border-destructive/25'}`}>
+          <div className={`col-span-2 rounded-2xl p-4 text-center font-bold text-lg ${data.resultatNet >= 0 ? 'bg-success/10 text-success border border-success/25' : 'bg-destructive/10 text-destructive border border-destructive/25'}`}>
             Résultat Net {year}: {formatCurrency(data.resultatNet)}
           </div>
         </div>

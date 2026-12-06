@@ -143,7 +143,7 @@ export default function CommissionsPage() {
           <div className="space-y-3">
             <label className="text-sm font-medium">ID du décaissement correspondant</label>
             <input
-              className="w-full border rounded-lg px-3 py-2 text-sm font-mono"
+              className="w-full border rounded-2xl px-3 py-2 text-sm font-mono"
               value={decaissementId}
               onChange={(e) => setDecaissementId(e.target.value)}
               placeholder="uuid du décaissement au réassureur"

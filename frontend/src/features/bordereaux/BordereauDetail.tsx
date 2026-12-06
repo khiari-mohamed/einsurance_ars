@@ -435,7 +435,7 @@ export default function BordereauDetail() {
                 <label className="mb-2 block text-sm font-medium" htmlFor="recipients">Destinataires (séparés par des virgules)</label>
                 <textarea
                   id="recipients" autoFocus value={recipients} onChange={(e) => setRecipients(e.target.value)} rows={3}
-                  className="w-full rounded-lg border border-border bg-background p-2" placeholder="email1@example.com, email2@example.com"
+                  className="w-full rounded-2xl border border-border bg-background p-2" placeholder="email1@example.com, email2@example.com"
                 />
                 {recipientError
                   ? <p className="mt-1 text-xs text-destructive">{recipientError}</p>

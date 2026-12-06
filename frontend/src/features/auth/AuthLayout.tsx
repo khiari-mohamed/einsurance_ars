@@ -12,12 +12,12 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-white">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-background p-0 lg:p-4 gap-0 lg:gap-4">
       {/* ── Left panel ─────────────────────────────────────────────── */}
-      <div className="hidden lg:flex lg:w-[48%] xl:w-[45%] relative overflow-hidden">
-        {/* Fallback gradient shown when image fails (on-premise / no internet) */}
+      <div className="hidden lg:flex lg:w-[46%] xl:w-[44%] relative overflow-hidden rounded-[2rem] border border-border shadow-card">
+        {/* Fallback tone shown when the image fails (on-premise / no internet) */}
         {imgFailed ? (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#09110d] via-[#0c1410] to-[#1c1710]" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#181A17] via-[#222a1f] to-[#3b4c34]" />
         ) : (
           <img
             src="https://images.pexels.com/photos/3184465/pexels-photo-3184465.jpeg?auto=compress&cs=tinysrgb&w=1200"
@@ -26,19 +26,26 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
             className="absolute inset-0 h-full w-full object-cover"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-br from-[#09110d]/95 via-[#0e1712]/90 to-[#3a2f14]/80" />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#181A17]/95 via-[#1f261c]/90 to-[#4a6340]/80" />
+        {/* Hatched laurel accent, echoes the active chart bar */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full opacity-30"
+          style={{
+            backgroundColor: '#5e7a52',
+            backgroundImage: 'repeating-linear-gradient(135deg, #78966b 0 2px, transparent 2px 9px)',
+          }}
+        />
 
         <div className="relative z-10 flex w-full flex-col justify-between p-10 xl:p-14">
           {/* Logo */}
           <div className="flex items-center gap-3">
-            <img
-              src="/Image1.png"
-              alt="ARS Tunisie"
-              className="h-10 w-auto brightness-0 invert"
-            />
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#FCF9F0]">
+              <img src="/Image1.png" alt="ARS Tunisie" className="h-7 w-7 object-contain" />
+            </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-white">ARS Tunisie</h1>
-              <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#e3c888]/80">
+              <h1 className="text-xl font-bold tracking-[-0.02em] text-white">ARS Tunisie</h1>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#DCE5D5]/80">
                 Plateforme de Réassurance
               </p>
             </div>
@@ -46,14 +53,12 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
 
           {/* Hero copy */}
           <div className="flex flex-1 flex-col justify-center max-w-md py-12">
-            <h2 className="mb-4 text-3xl font-bold leading-tight text-white xl:text-4xl">
+            <h2 className="mb-4 text-3xl font-bold leading-tight tracking-[-0.02em] text-white xl:text-4xl">
               Votre portail de
               <br />
-              <span className="bg-gradient-to-r from-[#c5a15d] via-[#e3c888] to-white bg-clip-text text-transparent">
-                réassurance intelligent
-              </span>
+              <span className="text-[#DCE5D5]">réassurance intelligent</span>
             </h2>
-            <p className="mb-10 text-base leading-relaxed text-[#c7c2b3]">
+            <p className="mb-10 text-base leading-relaxed text-[#cfd3c4]">
               Gérez vos opérations, vos accès et vos workflows dans une interface claire,
               premium et conçue pour les usages professionnels d'ARS Tunisie.
             </p>
@@ -77,29 +82,31 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
             </div>
           </div>
 
-          <p className="text-xs text-[#83806f]">
+          <p className="text-xs tabular-nums text-[#9aa08f]">
             © {new Date().getFullYear()} ARS Tunisie. Tous droits réservés.
           </p>
         </div>
       </div>
 
       {/* ── Right panel ────────────────────────────────────────────── */}
-      <div className="flex flex-1 items-center justify-center bg-gradient-to-br from-[#faf8f3] via-white to-[#c5a15d]/5 p-4 sm:p-6 md:p-8 lg:p-12">
-        <div className="w-full max-w-[440px]">
+      <div className="flex flex-1 items-center justify-center bg-background p-4 sm:p-6 md:p-8 lg:p-12">
+        <div className="w-full max-w-[460px]">
           {/* Mobile logo */}
           <div className="mb-8 text-center lg:hidden">
-            <img src="/Image1.png" alt="ARS Tunisie" className="mx-auto mb-3 h-11 w-auto" />
-            <h1 className="text-xl font-bold text-[#171f1a]">ARS Tunisie</h1>
-            <p className="mt-1 text-xs uppercase tracking-[0.18em] text-[#5b6358]">
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-border bg-card shadow-card">
+              <img src="/Image1.png" alt="ARS Tunisie" className="h-8 w-8 object-contain" />
+            </div>
+            <h1 className="text-xl font-bold tracking-[-0.02em] text-foreground">ARS Tunisie</h1>
+            <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
               Plateforme de Réassurance
             </p>
           </div>
 
           {/* Card */}
-          <div className="rounded-[28px] border border-[#e8e2d2] bg-white p-6 shadow-[0_20px_60px_rgba(15,23,42,0.08)] sm:p-8">
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold tracking-tight text-[#171f1a]">{title}</h2>
-              <p className="mt-1 text-sm leading-6 text-[#5b6358]">{subtitle}</p>
+          <div className="rounded-[2rem] border border-border bg-card p-6 shadow-card sm:p-9">
+            <div className="mb-7">
+              <h2 className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-[28px]">{title}</h2>
+              <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{subtitle}</p>
             </div>
             {children}
           </div>
@@ -120,12 +127,12 @@ function FeatureItem({
 }) {
   return (
     <div className="group flex items-start gap-3.5">
-      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[#e3c888] backdrop-blur-sm transition-colors group-hover:bg-white/15">
+      <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/10 text-[#DCE5D5] backdrop-blur-sm transition-all duration-200 group-hover:scale-105 group-hover:bg-white/15">
         {icon}
       </div>
       <div>
         <h3 className="text-sm font-semibold text-white">{title}</h3>
-        <p className="mt-0.5 text-xs leading-relaxed text-[#9a988a]">{description}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-[#aab09e]">{description}</p>
       </div>
     </div>
   );

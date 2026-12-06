@@ -13,7 +13,7 @@ import { todayLocal, toErrorMessages } from './bordereau-helpers';
 
 interface Props { isOpen: boolean; onClose: () => void; bordereau: Bordereau }
 
-const fieldCls = 'w-full border border-border bg-background rounded-lg px-4 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2';
+const fieldCls = 'w-full border border-border bg-background rounded-2xl px-4 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2';
 const ZERO = BigInt(0);
 
 export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Props) {
@@ -87,7 +87,7 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
         <div className="p-6">
           <div className="mb-6 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="rounded-lg bg-success/15 p-2"><DollarSign className="text-success" size={24} /></div>
+              <div className="rounded-xl bg-success/15 p-2"><DollarSign className="text-success" size={24} /></div>
               <div>
                 <h2 className="text-2xl font-bold text-foreground">Enregistrer un paiement</h2>
                 <p className="text-muted-foreground">Bordereau {bordereau.numero}</p>
@@ -96,7 +96,7 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
             <Button variant="ghost" size="sm" onClick={onClose} aria-label="Fermer"><X size={20} /></Button>
           </div>
 
-          <div className="mb-6 rounded-lg border border-primary/30 bg-primary/10 p-4">
+          <div className="mb-6 rounded-2xl border border-primary/30 bg-primary/10 p-4">
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <span className="text-muted-foreground">Solde actuel</span>

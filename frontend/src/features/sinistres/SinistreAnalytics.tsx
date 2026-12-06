@@ -12,7 +12,7 @@ const PIE_GRADIENTS: [string, string][] = [
   ['hsl(var(--chart-2))', 'hsl(var(--chart-2) / 0.65)'],
   ['hsl(var(--chart-3))', 'hsl(var(--chart-3) / 0.65)'],
   ['hsl(var(--chart-4))', 'hsl(var(--chart-4) / 0.65)'],
-  ['hsl(var(--chart-5))', 'hsl(var(--chart-5) / 0.65)'],
+  ['hsl(var(--muted-foreground))', 'hsl(var(--muted-foreground) / 0.65)'],
 ];
 
 function GlassChartTooltip({ active, payload, label, dotColors, formatValue }: any) {
@@ -75,7 +75,7 @@ export default function SinistreAnalytics() {
 
   return (
     <div className="p-8 space-y-6">
-      <h1 className="font-display text-3xl font-semibold text-foreground">Analytiques Sinistres</h1>
+      <h1 className="font-display text-3xl font-bold text-foreground">Analytiques Sinistres</h1>
 
       {kpis && (
         <div className="grid grid-cols-4 gap-4">
@@ -83,22 +83,22 @@ export default function SinistreAnalytics() {
           <div className="relative bg-card p-4 rounded-[var(--radius)] border border-primary/30 overflow-hidden">
             <div className="absolute -top-10 -right-10 w-32 h-32 bg-primary/15 rounded-full blur-2xl pointer-events-none" />
             <div className="relative text-sm text-muted-foreground">Réserves Totales</div>
-            <div className="relative text-2xl font-display font-semibold text-primary">{formatCurrency(kpis.reservesTotales)}</div>
+            <div className="relative text-2xl font-display font-bold text-primary">{formatCurrency(kpis.reservesTotales)}</div>
           </div>
 
           <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
             <div className="text-sm text-muted-foreground">Part Réassureurs</div>
-            <div className="text-2xl font-display font-semibold" style={{ color: 'hsl(var(--chart-4))' }}>{formatCurrency(kpis.partReassureursTotale)}</div>
+            <div className="text-2xl font-display font-bold" style={{ color: 'hsl(var(--chart-4))' }}>{formatCurrency(kpis.partReassureursTotale)}</div>
           </div>
 
           <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
             <div className="text-sm text-muted-foreground">SAP Total</div>
-            <div className="text-2xl font-display font-semibold" style={{ color: 'hsl(var(--chart-3))' }}>{formatCurrency(kpis.sapTotal)}</div>
+            <div className="text-2xl font-display font-bold" style={{ color: 'hsl(var(--chart-3))' }}>{formatCurrency(kpis.sapTotal)}</div>
           </div>
 
           <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
             <div className="text-sm text-muted-foreground">Total Sinistres ({kpis.year})</div>
-            <div className="text-2xl font-display font-semibold text-foreground">{kpis.totalSinistres}</div>
+            <div className="text-2xl font-display font-bold text-foreground">{kpis.totalSinistres}</div>
           </div>
         </div>
       )}
@@ -107,7 +107,7 @@ export default function SinistreAnalytics() {
         <div className="relative bg-card/80 backdrop-blur-xl rounded-[var(--radius)] p-6 border border-border overflow-hidden">
           <div className="absolute -top-16 -right-16 w-56 h-56 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-20 -left-10 w-48 h-48 bg-[hsl(var(--chart-3)/0.10)] rounded-full blur-3xl pointer-events-none" />
-          <h3 className="relative text-lg font-display font-semibold text-foreground mb-4">Évolution (12 mois)</h3>
+          <h3 className="relative text-lg font-display font-bold text-foreground mb-4">Évolution (12 mois)</h3>
           <div className="relative">
             <ResponsiveContainer width="100%" height={300}>
               <ComposedChart data={evolution}>
@@ -136,9 +136,9 @@ export default function SinistreAnalytics() {
         </div>
 
         <div className="relative bg-card/80 backdrop-blur-xl rounded-[var(--radius)] p-6 border border-border overflow-hidden">
-          <div className="absolute -top-16 -left-16 w-56 h-56 bg-[hsl(var(--chart-5)/0.10)] rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -top-16 -left-16 w-56 h-56 bg-[hsl(var(--chart-4)/0.10)] rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-16 -right-16 w-48 h-48 bg-[hsl(var(--chart-3)/0.10)] rounded-full blur-3xl pointer-events-none" />
-          <h3 className="relative text-lg font-display font-semibold text-foreground mb-4">Par Statut</h3>
+          <h3 className="relative text-lg font-display font-bold text-foreground mb-4">Par Statut</h3>
           <div className="relative">
             <ResponsiveContainer width="100%" height={300}>
               <PieChart>
@@ -165,7 +165,7 @@ export default function SinistreAnalytics() {
         <div className="relative bg-card/80 backdrop-blur-xl rounded-[var(--radius)] p-6 border border-border overflow-hidden">
           <div className="absolute -top-16 -right-16 w-56 h-56 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-20 -left-10 w-48 h-48 bg-[hsl(var(--chart-4)/0.08)] rounded-full blur-3xl pointer-events-none" />
-          <h3 className="relative text-lg font-display font-semibold text-foreground mb-4">Top Cédantes</h3>
+          <h3 className="relative text-lg font-display font-bold text-foreground mb-4">Top Cédantes</h3>
           <div className="relative">
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={byCedante}>
@@ -179,7 +179,7 @@ export default function SinistreAnalytics() {
                 <XAxis dataKey="cedante" angle={-45} textAnchor="end" height={100} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} axisLine={{ stroke: 'hsl(var(--border))' }} tickLine={false} />
                 <YAxis tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} axisLine={false} tickLine={false} />
                 <Tooltip content={<GlassChartTooltip formatValue={formatCurrency} dotColors={{ amount: 'hsl(var(--chart-1))' }} />} cursor={{ fill: 'hsl(var(--primary) / 0.05)' } as any} />
-                <Bar dataKey="amount" name="Montant" fill="url(#barGradCedante)" radius={[8, 8, 0, 0]} maxBarSize={44} animationDuration={800} />
+                <Bar dataKey="amount" name="Montant" fill="url(#barGradCedante)" radius={[12, 12, 12, 12]} maxBarSize={44} animationDuration={800} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -188,7 +188,7 @@ export default function SinistreAnalytics() {
         <div className="relative bg-card/80 backdrop-blur-xl rounded-[var(--radius)] p-6 border border-border overflow-hidden">
           <div className="absolute -top-16 -left-16 w-56 h-56 bg-[hsl(var(--chart-2)/0.10)] rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-16 -right-16 w-48 h-48 bg-[hsl(var(--chart-2)/0.06)] rounded-full blur-3xl pointer-events-none" />
-          <h3 className="relative text-lg font-display font-semibold text-foreground mb-4">Analyse d'Âge (sinistres ouverts)</h3>
+          <h3 className="relative text-lg font-display font-bold text-foreground mb-4">Analyse d'Âge (sinistres ouverts)</h3>
           <div className="relative">
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={agingData}>
@@ -202,7 +202,7 @@ export default function SinistreAnalytics() {
                 <XAxis dataKey="name" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} axisLine={{ stroke: 'hsl(var(--border))' }} tickLine={false} />
                 <YAxis tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} axisLine={false} tickLine={false} />
                 <Tooltip content={<GlassChartTooltip formatValue={formatCurrency} dotColors={{ amount: 'hsl(var(--chart-2))' }} />} cursor={{ fill: 'hsl(var(--chart-2) / 0.06)' } as any} />
-                <Bar dataKey="amount" name="Montant" fill="url(#barGradAge)" radius={[8, 8, 0, 0]} maxBarSize={44} animationDuration={800} />
+                <Bar dataKey="amount" name="Montant" fill="url(#barGradAge)" radius={[12, 12, 12, 12]} maxBarSize={44} animationDuration={800} />
               </BarChart>
             </ResponsiveContainer>
           </div>

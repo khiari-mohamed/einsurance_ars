@@ -45,12 +45,12 @@ export default function FourStepPaymentWizard({ affaireId, onComplete }: Props) 
       </div>
 
       {affaire.modePaiement !== 'PAR_AFFAIRE' && (
-        <div className="p-3 bg-red-50 border-l-4 border-red-500 rounded text-sm text-red-800">
+        <div className="p-3 bg-red-50 border-l-4 border-red-500 rounded-2xl text-sm text-red-800">
           Cette affaire est réglée par situation (batch netting) — le flux 4 étapes ne s'applique qu'au mode "Par Affaire".
         </div>
       )}
 
-      <div className="p-4 bg-gray-50 rounded-lg space-y-2 text-sm">
+      <div className="p-4 bg-gray-50 rounded-2xl space-y-2 text-sm">
         <div className="flex justify-between"><span className="text-gray-600">Prime cédée</span><span className="font-semibold">{formatCurrency(affaire.facultativeData?.primeCedee ?? 0, affaire.currency)}</span></div>
         <div className="flex justify-between"><span className="text-gray-600">Commission cédante</span><span className="font-semibold">{formatCurrency(affaire.facultativeData?.commissionCedante ?? 0, affaire.currency)}</span></div>
         <div className="flex justify-between"><span className="text-gray-600">Commission ARS (total)</span><span className="font-semibold text-purple-600">{formatCurrency(totalArsCommission, affaire.currency)}</span></div>
@@ -61,7 +61,7 @@ export default function FourStepPaymentWizard({ affaireId, onComplete }: Props) 
         <button
           onClick={() => executeMutation.mutate()}
           disabled={executeMutation.isPending || affaire.modePaiement !== 'PAR_AFFAIRE'}
-          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 font-medium"
+          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white rounded-full hover:bg-green-700 disabled:opacity-50 font-medium"
         >
           <DollarSign size={18} />
           {executeMutation.isPending ? 'Exécution en cours...' : 'Exécuter le flux 4 étapes'}
@@ -70,7 +70,7 @@ export default function FourStepPaymentWizard({ affaireId, onComplete }: Props) 
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-green-700 font-medium"><CheckCircle size={20} /> Flux exécuté — taux appliqué : {result.tauxApplique}</div>
           {result.steps.map((s: any, i: number) => (
-            <div key={i} className={`p-3 rounded-lg text-sm flex items-center justify-between ${s.type === 'WARNING' ? 'bg-amber-50' : 'bg-gray-50'}`}>
+            <div key={i} className={`p-3 rounded-2xl text-sm flex items-center justify-between ${s.type === 'WARNING' ? 'bg-amber-50' : 'bg-gray-50'}`}>
               <div className="flex items-center gap-2">
                 {s.type === 'WARNING' ? <AlertTriangle size={16} className="text-amber-600" /> : <CheckCircle size={16} className="text-green-600" />}
                 <span>Étape {s.step} — {s.type}{s.reassureur ? ` (${s.reassureur})` : ''}{s.message ? `: ${s.message}` : ''}</span>

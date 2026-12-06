@@ -18,7 +18,7 @@ type Props = {
 };
 
 const fieldClass =
-  'w-full rounded-xl border border-border bg-secondary px-3 py-2 text-[13px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary';
+  'w-full rounded-2xl border border-border bg-secondary px-3 py-2 text-[13px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary';
 const labelClass = 'block text-[12px] font-medium text-muted-foreground mb-1.5';
 
 const labels: Record<ReferenceKind, string> = {
@@ -128,13 +128,13 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
   return createPortal(
     (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <form onSubmit={submit} className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
+      <form onSubmit={submit} className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-pop">
         <div className="flex shrink-0 items-center justify-between border-b border-border p-5">
           <div>
-            <h2 className="font-display text-lg font-semibold text-foreground">Ajouter {labels[kind]}</h2>
+            <h2 className="font-display text-lg font-bold text-foreground">Ajouter {labels[kind]}</h2>
             <p className="mt-1 text-[12px] text-muted-foreground">La fiche sera créée directement dans le Référentiel.</p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" title="Fermer">
+          <button type="button" onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" title="Fermer">
             <X size={18} />
           </button>
         </div>
@@ -223,7 +223,7 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
                         const next = { ...freeFields };
                         delete next[key];
                         setFreeFields(next);
-                      }} className="rounded-lg px-2 text-destructive hover:bg-destructive/10" title="Supprimer le champ">X</button>
+                      }} className="rounded-full px-2 text-destructive hover:bg-destructive/10" title="Supprimer le champ">X</button>
                     </div>
                   ))}
                   <button type="button" onClick={() => setFreeFields({ ...freeFields, [`champ${Object.keys(freeFields).length + 1}`]: '' })} className="text-[12px] font-medium text-primary hover:text-primary/80">+ Ajouter un champ</button>
@@ -233,7 +233,7 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
           )}
 
           {kind === 'reassureur' && (
-            <p className="rounded-lg border border-warning/25 bg-warning/10 p-3 text-[11px] text-foreground">
+            <p className="rounded-2xl border border-warning/25 bg-warning/10 p-3 text-[11px] text-foreground">
               Cette création rapide n'inclut pas les coordonnées bancaires. Le code SWIFT/BIC devra être
               renseigné depuis la fiche complète du Référentiel avant tout ordre de virement vers ce réassureur.
             </p>
@@ -260,7 +260,7 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
           )}
 
           {kind !== 'assure' && (
-            <div className="space-y-3 rounded-xl border border-border p-3">
+            <div className="space-y-3 rounded-2xl border border-border p-3">
               <label className="flex items-center gap-2 text-[13px] text-foreground">
                 <input type="checkbox" checked={resident} onChange={(event) => setResident(event.target.checked)} className="h-4 w-4 accent-primary" />
                 Résident Tunisien: {resident ? 'Oui' : 'Non'}
@@ -274,12 +274,12 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
             </div>
           )}
 
-          {error && <p className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-[12px] text-destructive">{error}</p>}
+          {error && <p className="rounded-2xl border border-destructive/20 bg-destructive/10 p-3 text-[12px] text-destructive">{error}</p>}
         </div>
 
         <div className="flex shrink-0 justify-end gap-3 border-t border-border p-5">
-          <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] font-medium text-foreground hover:bg-secondary">Annuler</button>
-          <button type="submit" disabled={mutation.isPending} className="rounded-xl bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+          <button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-[13px] font-medium text-foreground hover:bg-secondary">Annuler</button>
+          <button type="submit" disabled={mutation.isPending} className="rounded-full bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
             {mutation.isPending ? 'Création...' : 'Créer et sélectionner'}
           </button>
         </div>

@@ -53,7 +53,7 @@ export default function AffaireWorkflowActions({ affaire }: Props) {
       </div>
 
       {error && (
-        <div className="p-2.5 bg-destructive/10 border border-destructive/30 rounded-lg text-[12px] text-destructive flex items-start gap-2">
+        <div className="p-2.5 bg-destructive/10 border border-destructive/30 rounded-2xl text-[12px] text-destructive flex items-start gap-2">
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
@@ -70,7 +70,7 @@ export default function AffaireWorkflowActions({ affaire }: Props) {
                 key={target}
                 onClick={() => statusMutation.mutate(target)}
                 disabled={statusMutation.isPending}
-                className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-[13px] font-medium transition-colors disabled:opacity-50 ${
+                className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-[13px] font-medium transition-colors disabled:opacity-50 ${
                   isForward ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'bg-card border border-border text-muted-foreground hover:bg-muted'
                 }`}
               >
@@ -86,7 +86,7 @@ export default function AffaireWorkflowActions({ affaire }: Props) {
         <button
           onClick={() => recalcMutation.mutate()}
           disabled={recalcMutation.isPending}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-card border border-border text-foreground rounded-lg hover:bg-muted transition-colors text-[13px] font-medium disabled:opacity-50"
+          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-card border border-border text-foreground rounded-full hover:bg-muted transition-colors text-[13px] font-medium disabled:opacity-50"
         >
           <RotateCcw size={16} />
           {recalcMutation.isPending ? 'Recalcul...' : 'Recalculer les commissions'}

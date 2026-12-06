@@ -26,11 +26,11 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onCancel}>
-      <DialogContent className="w-full max-w-md rounded-2xl border border-border p-0 overflow-hidden">
+      <DialogContent className="w-full max-w-md rounded-3xl border border-border p-0 overflow-hidden">
         <div className="p-5">
           <DialogHeader className="mb-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-warning/25 bg-warning/15 text-warning">
+              <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-warning/25 bg-warning/15 text-warning">
                 <AlertTriangle size={18} />
               </div>
               <DialogTitle className="font-display text-base text-foreground">{title}</DialogTitle>
@@ -41,13 +41,13 @@ export function ConfirmDialog({
         <div className="flex justify-end gap-2 border-t border-border bg-secondary/40 px-5 py-3">
           <button
             onClick={onCancel}
-            className="rounded-xl px-3.5 py-2 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="rounded-full px-4 py-2 text-[13px] font-semibold text-foreground transition-all hover:bg-secondary active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             {cancelLabel}
           </button>
           <button
             onClick={onConfirm}
-            className={`rounded-xl border px-3.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+            className={`rounded-full border px-4 py-2 text-[13px] font-semibold transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
               confirmVariant === 'danger'
                 ? 'border-destructive-border bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive'
                 : 'border-primary-border bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-primary'

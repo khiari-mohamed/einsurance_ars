@@ -109,7 +109,7 @@ export default function BordereauGenerateModal({ isOpen, onClose }: Props) {
         <div className="p-6">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-primary/15 rounded-lg"><Zap className="text-primary" size={24} /></div>
+              <div className="p-2 bg-primary/15 rounded-full"><Zap className="text-primary" size={24} /></div>
               <div>
                 <h2 className="text-2xl font-bold">Génération Automatique</h2>
                 <p className="text-muted-foreground">À partir des données d'une affaire ou d'une cédante placée</p>
@@ -145,7 +145,7 @@ export default function BordereauGenerateModal({ isOpen, onClose }: Props) {
                     key={t.value}
                     type="button"
                     onClick={() => { setErrors([]); setFormData({ ...formData, type: t.value, reassureurId: '' }); }}
-                    className={`p-4 border-2 rounded-lg text-left transition-all ${formData.type === t.value ? 'border-primary bg-primary/10' : 'border-border hover:border-primary/50'}`}
+                    className={`p-4 border-2 rounded-2xl text-left transition-all ${formData.type === t.value ? 'border-primary bg-primary/10' : 'border-border hover:border-primary/50'}`}
                   >
                     <p className="font-semibold">{t.label}</p>
                     <p className="text-sm text-muted-foreground mt-1">{t.description}</p>
@@ -160,7 +160,7 @@ export default function BordereauGenerateModal({ isOpen, onClose }: Props) {
                 <select
                   value={formData.cedanteId}
                   onChange={(event) => setFormData({ ...formData, cedanteId: event.target.value })}
-                  className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                  className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                   required
                 >
                   <option value="">Sélectionner une cédante</option>
@@ -172,7 +172,7 @@ export default function BordereauGenerateModal({ isOpen, onClose }: Props) {
             ) : (
               <div>
               <label className="block text-sm font-medium mb-2">Affaire (placée) <span className="text-red-500">*</span></label>
-                <select value={formData.affaireId} onChange={(e) => setFormData({ ...formData, affaireId: e.target.value })} className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" required>
+                <select value={formData.affaireId} onChange={(e) => setFormData({ ...formData, affaireId: e.target.value })} className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" required>
                 <option value="">Sélectionner une affaire</option>
                 {affaires?.data?.data?.map((a: any) => (
                   <option key={a.id} value={a.id}>{a.numero} — {a.cedante?.raisonSociale}</option>
@@ -184,7 +184,7 @@ export default function BordereauGenerateModal({ isOpen, onClose }: Props) {
             {(formData.type === 'CESSION_REASSUREUR' || isXolInvoice(formData.type)) && (
               <div>
                 <label className="block text-sm font-medium mb-2">Réassureur (optionnel — sinon un bordereau par réassureur)</label>
-                <select value={formData.reassureurId} onChange={(e) => setFormData({ ...formData, reassureurId: e.target.value })} className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
+                <select value={formData.reassureurId} onChange={(e) => setFormData({ ...formData, reassureurId: e.target.value })} className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
                   <option value="">Tous les réassureurs de l'affaire</option>
                   {reassureurs?.data?.map((r: any) => <option key={r.id} value={r.id}>{r.raisonSociale}</option>)}
                 </select>
@@ -194,19 +194,19 @@ export default function BordereauGenerateModal({ isOpen, onClose }: Props) {
             <div className="grid grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium mb-2">Date Début {formData.type === 'SINISTRE_FACULTATIVE' && <span className="text-red-500">*</span>}</label>
-                <input type="date" value={formData.datePeriodeDebut} onChange={(e) => setFormData({ ...formData, datePeriodeDebut: e.target.value })} className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" required={formData.type === 'SINISTRE_FACULTATIVE'} />
+                <input type="date" value={formData.datePeriodeDebut} onChange={(e) => setFormData({ ...formData, datePeriodeDebut: e.target.value })} className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" required={formData.type === 'SINISTRE_FACULTATIVE'} />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-2">Date Fin {formData.type === 'SINISTRE_FACULTATIVE' && <span className="text-red-500">*</span>}</label>
-                <input type="date" value={formData.datePeriodeFin} onChange={(e) => setFormData({ ...formData, datePeriodeFin: e.target.value })} className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" min={formData.datePeriodeDebut} required={formData.type === 'SINISTRE_FACULTATIVE'} />
+                <input type="date" value={formData.datePeriodeFin} onChange={(e) => setFormData({ ...formData, datePeriodeFin: e.target.value })} className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" min={formData.datePeriodeDebut} required={formData.type === 'SINISTRE_FACULTATIVE'} />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-2">Date Limite Paiement</label>
-                <input type="date" value={formData.dateLimitePaiement} onChange={(e) => setFormData({ ...formData, dateLimitePaiement: e.target.value })} className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
+                <input type="date" value={formData.dateLimitePaiement} onChange={(e) => setFormData({ ...formData, dateLimitePaiement: e.target.value })} className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
               </div>
             </div>
 
-            <div className="bg-primary/10 border border-primary/30 rounded-lg p-4">
+            <div className="bg-primary/10 border border-primary/30 rounded-2xl p-4">
               <p className="text-sm text-foreground">
                 <strong>Note :</strong> l'affaire doit être au statut <code>PLACEMENT_REALISE</code>. Une facture XOL requiert un calendrier de tranches pour chaque placement. Pour "Sinistre Facultative", seuls les paiements validés (ou plus avancés) sur la période sélectionnée sont inclus.
               </p>

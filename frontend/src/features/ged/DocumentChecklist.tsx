@@ -175,7 +175,7 @@ export default function DocumentChecklist({ affaireId, affaireNumero }: Document
         {checklist.items.map((item) => (
           <div
             key={item.id}
-            className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 transition-colors"
+            className="flex items-center justify-between p-4 border rounded-2xl hover:bg-gray-50 transition-colors"
           >
             <div className="flex items-center gap-3 flex-1">
               {getStatusIcon(item.statut)}
@@ -199,7 +199,7 @@ export default function DocumentChecklist({ affaireId, affaireNumero }: Document
                 <button
                   type="button"
                   onClick={() => handleDownload(item)}
-                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg"
+                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-full"
                 >
                   <Download size={18} />
                 </button>
@@ -217,7 +217,7 @@ export default function DocumentChecklist({ affaireId, affaireNumero }: Document
                     }}
                     disabled={uploadingItemId === item.id}
                   />
-                  <div className="p-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2">
+                  <div className="p-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 flex items-center gap-2">
                     <Upload size={18} />
                     <span className="text-xs">
                       {uploadingItemId === item.id ? 'Upload...' : 'Upload'}
@@ -230,7 +230,7 @@ export default function DocumentChecklist({ affaireId, affaireNumero }: Document
         ))}
       </div>
 
-      <div className="mt-6 p-4 bg-blue-50 rounded-lg">
+      <div className="mt-6 p-4 bg-blue-50 rounded-2xl">
         <div className="flex items-center gap-2 text-sm">
           <FileText className="text-blue-600" size={18} />
           <span className="font-medium">

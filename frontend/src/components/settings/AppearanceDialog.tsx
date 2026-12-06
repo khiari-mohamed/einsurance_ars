@@ -10,11 +10,11 @@ interface Props {
 }
 
 const COLORS = [
-  { name: 'Or', hex: '#c5a15d' },
-  { name: 'Rose', hex: '#b9837f' },
-  { name: 'Sauge', hex: '#7c8b7a' },
-  { name: 'Bleu', hex: '#7fa8c2' },
-  { name: 'Violet', hex: '#9c88b3' },
+  { name: 'Laurier', hex: '#5e7a52' },
+  { name: 'Sauge', hex: '#8aa67c' },
+  { name: 'Encre', hex: '#1d201b' },
+  { name: 'Ocre', hex: '#b8914e' },
+  { name: 'Pomodoro', hex: '#d9412e' },
 ];
 
 const SidebarSVG = () => (
@@ -72,14 +72,14 @@ export default function AppearanceDialog({ open, onClose }: Props) {
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center">
       {/* Backdrop */}
-      <div onClick={onClose} className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+      <div onClick={onClose} className="absolute inset-0 bg-[hsl(96_9%_8%/0.55)] backdrop-blur-sm" />
 
       {/* Dialog */}
-      <div className="relative z-10 w-full max-w-[440px] mx-4 bg-ars-dialog border border-ars-border rounded-[14px] shadow-2xl">
+      <div className="relative z-10 w-full max-w-[440px] mx-4 bg-ars-dialog border border-ars-border rounded-3xl shadow-pop">
         {/* Header */}
         <div className="flex items-center justify-between p-6 pb-0">
-          <h2 className="font-display text-base font-semibold text-ars-text m-0">{t('appearance.title')}</h2>
-          <button onClick={onClose} className="appearance-btn w-8 h-8 p-0 flex items-center justify-center">
+          <h2 className="font-display text-lg font-bold text-ars-text m-0">{t('appearance.title')}</h2>
+          <button onClick={onClose} className="appearance-btn w-10 h-10 p-0 flex items-center justify-center">
             <X size={14} />
           </button>
         </div>
@@ -119,9 +119,9 @@ export default function AppearanceDialog({ open, onClose }: Props) {
                   className="w-10 h-10 rounded-full transition-transform"
                   style={{
                     background: c.hex,
-                    border: primaryColor === c.hex ? '2px solid rgba(255,255,255,0.85)' : '2px solid transparent',
+                    border: primaryColor === c.hex ? '3px solid hsl(var(--card))' : '3px solid transparent',
                     transform: primaryColor === c.hex ? 'scale(1.12)' : 'scale(1)',
-                    boxShadow: primaryColor === c.hex ? `0 0 12px ${c.hex}99` : 'none',
+                    boxShadow: primaryColor === c.hex ? `0 0 0 2px ${c.hex}` : 'none',
                   }}
                 />
               ))}

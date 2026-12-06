@@ -49,14 +49,14 @@ export default function EntityDocuments({ entityType, entityId }: Props) {
         <div className="flex gap-2">
           <button
             onClick={() => setIsUploadOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700"
           >
             <Plus className="w-4 h-4" />
             Ajouter
           </button>
           <button
             onClick={() => setIsBulkUploadOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+            className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-full hover:bg-green-700"
           >
             <Upload className="w-4 h-4" />
             Groupé

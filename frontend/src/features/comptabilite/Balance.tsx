@@ -22,8 +22,8 @@ export default function Balance() {
       <h1 className="text-2xl font-bold mb-6">Balance Générale</h1>
 
       <div className="flex gap-3 mb-4">
-        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="px-3 py-2 border border-border bg-background rounded-lg text-sm w-28 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
-        <select value={mois} onChange={(e) => setMois(e.target.value ? Number(e.target.value) : '')} className="px-3 py-2 border border-border bg-background rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
+        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="px-3 py-2 border border-border bg-background rounded-2xl text-sm w-28 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" />
+        <select value={mois} onChange={(e) => setMois(e.target.value ? Number(e.target.value) : '')} className="px-3 py-2 border border-border bg-background rounded-2xl text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
           <option value="">Année entière</option>
           {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
         </select>

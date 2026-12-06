@@ -45,7 +45,7 @@ export default function DocumentUploadModal({ isOpen, onClose, entityType, entit
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-6 border-b">
           <h2 className="text-xl font-semibold">Télécharger un document</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
@@ -56,7 +56,7 @@ export default function DocumentUploadModal({ isOpen, onClose, entityType, entit
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
             <label className="block text-sm font-medium mb-2">Fichier *</label>
-            <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+            <div className="border-2 border-dashed border-gray-300 rounded-2xl p-6 text-center">
               {file ? (
                 <div className="flex items-center justify-center gap-2">
                   <File className="w-5 h-5 text-blue-600" />
@@ -73,7 +73,7 @@ export default function DocumentUploadModal({ isOpen, onClose, entityType, entit
                 <>
                   <Upload className="mx-auto h-10 w-10 text-gray-400" />
                   <label className="mt-2 inline-block cursor-pointer">
-                    <span className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
+                    <span className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700">
                       Sélectionner un fichier
                     </span>
                     <input
@@ -92,7 +92,7 @@ export default function DocumentUploadModal({ isOpen, onClose, entityType, entit
             <select
               value={documentType}
               onChange={(e) => setDocumentType(e.target.value as DocumentType)}
-              className="w-full border rounded-lg px-3 py-2"
+              className="w-full border rounded-2xl px-3 py-2"
               required
             >
               <option value={DocumentType.OTHER}>Autre</option>
@@ -112,7 +112,7 @@ export default function DocumentUploadModal({ isOpen, onClose, entityType, entit
             <textarea
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              className="w-full border rounded-lg px-3 py-2"
+              className="w-full border rounded-2xl px-3 py-2"
               rows={3}
             />
           </div>
@@ -121,14 +121,14 @@ export default function DocumentUploadModal({ isOpen, onClose, entityType, entit
             <button
               type="submit"
               disabled={!file || loading}
-              className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-300"
+              className="flex-1 bg-blue-600 text-white py-2 rounded-full hover:bg-blue-700 disabled:bg-gray-300"
             >
               {loading ? 'Téléchargement...' : 'Télécharger'}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="px-6 py-2 border rounded-lg hover:bg-gray-50"
+              className="px-6 py-2 border rounded-full hover:bg-gray-50"
             >
               Annuler
             </button>

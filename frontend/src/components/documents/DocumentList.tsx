@@ -90,14 +90,14 @@ export default function DocumentList({ entityType, entityId, onRefresh }: Props)
       {documents.map((doc) => (
         <div
           key={doc.id}
-          className="border rounded-lg p-4 hover:bg-gray-50 transition-colors"
+          className="border rounded-2xl p-4 hover:bg-gray-50 transition-colors"
         >
           <div className="flex items-start justify-between">
             <div className="flex-1">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-blue-600" />
                 <h3 className="font-medium">{doc.originalName ?? doc.nom}</h3>
-                <span className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded">
+                <span className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded-full">
                   {(doc.documentType ?? 'OTHER').replace(/_/g, ' ')}
                 </span>
               </div>
@@ -118,14 +118,14 @@ export default function DocumentList({ entityType, entityId, onRefresh }: Props)
             <div className="flex gap-2 ml-4">
               <button
                 onClick={() => handleDownload(doc)}
-                className="p-2 text-blue-600 hover:bg-blue-50 rounded"
+                className="p-2 text-blue-600 hover:bg-blue-50 rounded-full"
                 title="Télécharger"
               >
                 <Download className="w-4 h-4" />
               </button>
               <button
                 onClick={() => handleDelete(doc.id)}
-                className="p-2 text-red-600 hover:bg-red-50 rounded"
+                className="p-2 text-red-600 hover:bg-red-50 rounded-full"
                 title="Supprimer"
               >
                 <Trash2 className="w-4 h-4" />

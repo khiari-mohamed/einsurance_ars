@@ -97,11 +97,11 @@ export default function SituationBuilder({ onCreated }: Props) {
             </div>
             <div>
               <Label>Date Début *</Label>
-              <input type="date" value={dateDebut} onChange={(e) => setDateDebut(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" required />
+              <input type="date" value={dateDebut} onChange={(e) => setDateDebut(e.target.value)} className="w-full border rounded-2xl px-3 py-2 text-sm" required />
             </div>
             <div>
               <Label>Date Fin *</Label>
-              <input type="date" value={dateFin} onChange={(e) => setDateFin(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" required />
+              <input type="date" value={dateFin} onChange={(e) => setDateFin(e.target.value)} className="w-full border rounded-2xl px-3 py-2 text-sm" required />
             </div>
             <div>
               <Label>Devise</Label>
@@ -135,28 +135,28 @@ export default function SituationBuilder({ onCreated }: Props) {
             </div>
 
             <div className="grid grid-cols-3 gap-4">
-              <div className="bg-green-50 p-4 rounded-lg">
+              <div className="bg-green-50 p-4 rounded-2xl">
                 <p className="text-sm text-muted-foreground">DÉBIT (Primes)</p>
                 <p className="text-xl font-bold text-green-700">{formatCurrency(result.totalDebit ?? 0, result.currency)}</p>
               </div>
-              <div className="bg-red-50 p-4 rounded-lg">
+              <div className="bg-red-50 p-4 rounded-2xl">
                 <p className="text-sm text-gray-600">CRÉDIT (Sinistres)</p>
                 <p className="text-xl font-bold text-red-700">{formatCurrency(result.totalCredit ?? 0, result.currency)}</p>
               </div>
-              <div className="bg-blue-50 p-4 rounded-lg">
+              <div className="bg-blue-50 p-4 rounded-2xl">
                 <p className="text-sm text-gray-600">SOLDE NET</p>
                 <p className="text-xl font-bold text-blue-700">{formatCurrency(result.soldeNet ?? 0, result.currency)}</p>
               </div>
             </div>
 
             {result.soldeDirection && (
-              <div className="flex items-center gap-2 p-3 bg-gray-50 rounded-lg text-sm">
+              <div className="flex items-center gap-2 p-3 bg-gray-50 rounded-2xl text-sm">
                 <AlertCircle size={16} className="text-gray-500" />
                 {soldeDirectionLabels[result.soldeDirection]}
               </div>
             )}
 
-            <div className="border rounded-lg overflow-hidden">
+            <div className="border rounded-2xl overflow-hidden">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50">
                   <tr>

@@ -72,12 +72,12 @@ export default function CashCallManager({ sinistreId, cashCall }: Props) {
                 type="number" step="0.001" required
                 value={montantDemande}
                 onChange={(e) => setMontantDemande(Number(e.target.value))}
-                className="w-full border rounded-lg px-3 py-2"
+                className="w-full border rounded-2xl px-3 py-2"
               />
             </div>
             <div>
               <label className="block text-sm font-medium mb-2">Notes</label>
-              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full border rounded-lg px-3 py-2" />
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full border rounded-2xl px-3 py-2" />
             </div>
             <div className="flex gap-2">
               <Button type="submit" disabled={triggerMutation.isPending}>
@@ -147,7 +147,7 @@ export default function CashCallManager({ sinistreId, cashCall }: Props) {
                 type="number" step="0.001" required
                 value={montantRecu}
                 onChange={(e) => setMontantRecu(Number(e.target.value))}
-                className="w-full border rounded-lg px-3 py-2"
+                className="w-full border rounded-2xl px-3 py-2"
               />
             </div>
             <div className="flex gap-2">

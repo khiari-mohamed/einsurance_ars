@@ -63,7 +63,7 @@ export default function FinancialDashboard() {
       <div className="flex justify-between items-center">
         <div>
           <p className="font-mono-label text-[11px] text-primary mb-1">Pilotage financier</p>
-          <h1 className="font-display text-3xl font-semibold text-foreground">Tableau de Bord Financier</h1>
+          <h1 className="font-display text-3xl font-bold text-foreground">Tableau de Bord Financier</h1>
         </div>
         <div className="flex gap-2">
           <Select value={period} onValueChange={setPeriod}>
@@ -99,7 +99,7 @@ export default function FinancialDashboard() {
               </div>
             </CardHeader>
             <CardContent className="relative">
-              <div className="text-2xl font-display font-semibold" style={{ color: 'hsl(var(--chart-3))' }}>{formatCurrency(cashFlow.totalEncaissements)}</div>
+              <div className="text-2xl font-display font-bold" style={{ color: 'hsl(var(--chart-3))' }}>{formatCurrency(cashFlow.totalEncaissements)}</div>
               <p className="text-xs text-muted-foreground mt-1">{cashFlow.encaissements} transactions</p>
             </CardContent>
           </Card>
@@ -113,7 +113,7 @@ export default function FinancialDashboard() {
               </div>
             </CardHeader>
             <CardContent className="relative">
-              <div className="text-2xl font-display font-semibold text-destructive">{formatCurrency(cashFlow.totalDecaissements)}</div>
+              <div className="text-2xl font-display font-bold text-destructive">{formatCurrency(cashFlow.totalDecaissements)}</div>
               <p className="text-xs text-muted-foreground mt-1">{cashFlow.decaissements} transactions</p>
             </CardContent>
           </Card>
@@ -128,7 +128,7 @@ export default function FinancialDashboard() {
               </div>
             </CardHeader>
             <CardContent className="relative">
-              <div className={`text-2xl font-display font-semibold ${soldePositif ? 'text-primary' : 'text-destructive'}`}>
+              <div className={`text-2xl font-display font-bold ${soldePositif ? 'text-primary' : 'text-destructive'}`}>
                 {formatCurrency(cashFlow.soldeNet)}
               </div>
             </CardContent>
@@ -138,7 +138,7 @@ export default function FinancialDashboard() {
 
       <Card className="bg-card/80 backdrop-blur-xl border-border rounded-[var(--radius)]">
         <CardHeader>
-          <CardTitle className="font-display font-semibold text-foreground">Encaissements vs Décaissements — période sélectionnée</CardTitle>
+          <CardTitle className="font-display font-bold text-foreground">Encaissements vs Décaissements — période sélectionnée</CardTitle>
         </CardHeader>
         <CardContent>
           <ResponsiveContainer width="100%" height={280}>
@@ -173,7 +173,7 @@ export default function FinancialDashboard() {
       <div className="grid grid-cols-2 gap-6">
         <Card className="bg-card border-border rounded-[var(--radius)]">
           <CardHeader>
-            <CardTitle className="font-display font-semibold text-foreground">Créances par Ancienneté</CardTitle>
+            <CardTitle className="font-display font-bold text-foreground">Créances par Ancienneté</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {agingCreances?.ranges?.map((r: any, i: number) => (
@@ -182,14 +182,14 @@ export default function FinancialDashboard() {
                   <p className="font-medium text-foreground">{r.label}</p>
                   <p className="text-sm text-muted-foreground">{r.count} mouvement(s)</p>
                 </div>
-                <p className="text-lg font-display font-semibold" style={{ color: 'hsl(var(--chart-4))' }}>{formatCurrency(r.montant)}</p>
+                <p className="text-lg font-display font-bold" style={{ color: 'hsl(var(--chart-4))' }}>{formatCurrency(r.montant)}</p>
               </div>
             ))}
           </CardContent>
         </Card>
         <Card className="bg-card border-border rounded-[var(--radius)]">
           <CardHeader>
-            <CardTitle className="font-display font-semibold text-foreground">Dettes par Ancienneté</CardTitle>
+            <CardTitle className="font-display font-bold text-foreground">Dettes par Ancienneté</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {agingDettes?.ranges?.map((r: any, i: number) => (
@@ -198,7 +198,7 @@ export default function FinancialDashboard() {
                   <p className="font-medium text-foreground">{r.label}</p>
                   <p className="text-sm text-muted-foreground">{r.count} mouvement(s)</p>
                 </div>
-                <p className="text-lg font-display font-semibold text-destructive">{formatCurrency(r.montant)}</p>
+                <p className="text-lg font-display font-bold text-destructive">{formatCurrency(r.montant)}</p>
               </div>
             ))}
           </CardContent>

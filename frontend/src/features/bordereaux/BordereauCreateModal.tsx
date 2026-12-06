@@ -25,7 +25,7 @@ const BORDEREAU_TYPES = Object.entries(TYPE_LABELS).map(([value, label]) => ({ v
 const ACCEPTED_FILES = '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg';
 const ALLOWED_MIME = ['application/pdf', 'image/png', 'image/jpeg'];
 
-const fieldCls = 'w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2';
+const fieldCls = 'w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2';
 
 const initialForm = (): CreateBordereauDto => ({ type: 'CESSION_CEDANTE', currency: 'TND', notes: '' });
 const initialUpload = (): { file: File | null; type: BordereauDocumentType; description: string } =>
@@ -242,23 +242,23 @@ export default function BordereauCreateModal({ isOpen, onClose }: Props) {
 
             <div>
               <label className="mb-2 block text-sm font-medium">Notes</label>
-              <textarea value={formData.notes ?? ''} maxLength={2000} disabled={locked} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="w-full rounded-lg border border-border bg-background px-3 py-2" rows={3} />
+              <textarea value={formData.notes ?? ''} maxLength={2000} disabled={locked} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="w-full rounded-2xl border border-border bg-background px-3 py-2" rows={3} />
             </div>
 
             {!createdBordereau && (
               <div>
                 <label className="mb-2 block text-sm font-medium">Document attaché (optionnel)</label>
                 <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-3">
-                  <input type="file" accept={ACCEPTED_FILES} onChange={(e) => pickFile(e.target.files?.[0] ?? null)} className="block w-full cursor-pointer rounded-lg border border-border bg-background text-sm" />
+                  <input type="file" accept={ACCEPTED_FILES} onChange={(e) => pickFile(e.target.files?.[0] ?? null)} className="block w-full cursor-pointer rounded-2xl border border-border bg-background text-sm" />
                   <div>
                     <label className="text-xs text-muted-foreground">Type de document</label>
-                    <select value={uploadData.type} onChange={(e) => setUploadData({ ...uploadData, type: e.target.value as BordereauDocumentType })} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm">
+                    <select value={uploadData.type} onChange={(e) => setUploadData({ ...uploadData, type: e.target.value as BordereauDocumentType })} className="w-full rounded-2xl border border-border bg-background px-3 py-2 text-sm">
                       {DOCUMENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                     </select>
                   </div>
                   <div>
                     <label className="text-xs text-muted-foreground">Description</label>
-                    <input type="text" maxLength={500} value={uploadData.description} onChange={(e) => setUploadData({ ...uploadData, description: e.target.value })} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" placeholder="Facultatif" />
+                    <input type="text" maxLength={500} value={uploadData.description} onChange={(e) => setUploadData({ ...uploadData, description: e.target.value })} className="w-full rounded-2xl border border-border bg-background px-3 py-2 text-sm" placeholder="Facultatif" />
                   </div>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">PDF, PNG ou JPEG — 10 Mo maximum.</p>

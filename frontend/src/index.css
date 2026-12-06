@@ -1,10 +1,7 @@
 /* ─────────────────────────────────────────
-   FONTS — same family as Maison Lumière admin
-   Fraunces = display/headings, Manrope = body,
-   Space Mono = tracked uppercase labels,
-   Cormorant Garamond = optional editorial accent
+   FONTS — Plus Jakarta Sans is loaded from index.html
+   (<link>), no @import needed here.
 ───────────────────────────────────────── */
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Manrope:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -17,9 +14,11 @@
 }
 
 body {
-  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
 }
 
 html {
@@ -27,82 +26,91 @@ html {
   scroll-behavior: smooth;
 }
 
-/* ─────────────────────────────────────────
-   APPEARANCE SYSTEM (Maison Lumière — ink & gold)
-   Single source of truth: full HSL token set,
-   identical key names in :root (light / bright
-   variant) and .dark (deep variant). Gold
-   (--primary / --ars-primary) is IDENTICAL in
-   both — it's the one saturated accent, never
-   reused for anything else.
+h1, h2, h3, h4 {
+  letter-spacing: -0.02em;
+}
 
-   These are also mapped 1:1 into tailwind.config.js
-   under the same key names shadcn/ui uses, so future
-   component passes can switch to bg-background,
-   text-foreground, bg-primary, bg-card, border-border,
-   etc. with zero extra work.
+/* Money, counts and percentages always line up */
+table, td, th, input[inputmode='decimal'], input[type='number'], .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─────────────────────────────────────────
+   APPEARANCE SYSTEM — Custard Cream / Laurel Green / Pomodoro Red
+   60%  Custard cream  → canvas, cards, ink
+   30%  Laurel green   → structure, charts, positive states
+   10%  Pomodoro red   → urgent alerts, negative deltas, critical CTAs
+
+   Same HSL key names as before (shadcn-style), so every component
+   that already uses bg-background / bg-card / text-foreground /
+   bg-primary / border-border re-themes without touching its code.
 ───────────────────────────────────────── */
 
 :root {
-  --radius: 0.85rem;
+  --radius: 1rem;
 
-  /* ── LIGHT (bright variant) — pale sage, never white/cream ── */
-  --background: 150 30% 95%;
-  --foreground: 150 35% 11%;
+  /* ── LIGHT ── */
+  --background: 44 56% 92%;              /* #F6F0DF canvas        */
+  --foreground: 96 9% 11%;               /* #1D201B ink           */
 
-  --card: 150 24% 97%;
-  --card-foreground: 150 35% 11%;
+  --card: 45 67% 96%;                    /* #FCF9F0 bento panels  */
+  --card-foreground: 96 9% 11%;
 
-  --popover: 150 26% 96%;
-  --popover-foreground: 150 35% 11%;
+  --popover: 45 67% 97%;
+  --popover-foreground: 96 9% 11%;
 
-  --primary: 39 47% 50%;
-  --primary-foreground: 150 30% 7%;
-  --primary-border: 39 47% 38%;
+  --primary: 102 22% 35%;                /* #5E7A52 laurel        */
+  --primary-foreground: 45 67% 97%;
+  --primary-border: 102 22% 28%;
 
-  --secondary: 150 20% 90%;
-  --secondary-foreground: 150 30% 16%;
-  --secondary-border: 150 18% 82%;
+  --secondary: 44 48% 91%;               /* inset surfaces        */
+  --secondary-foreground: 96 9% 14%;
+  --secondary-border: 43 41% 85%;
 
-  --muted: 150 18% 88%;
-  --muted-foreground: 150 14% 38%;
+  --muted: 43 38% 88%;
+  --muted-foreground: 46 7% 39%;         /* #6B685E               */
 
-  --accent: 150 20% 89%;
-  --accent-foreground: 39 55% 32%;
+  --accent: 94 21% 85%;                  /* #DCE5D5 pale laurel   */
+  --accent-foreground: 102 22% 26%;
 
-  --destructive: 6 62% 46%;
-  --destructive-foreground: 42 30% 98%;
-  --destructive-border: 6 55% 55%;
+  --destructive: 7 69% 52%;              /* #D9412E pomodoro      */
+  --destructive-foreground: 45 67% 98%;
+  --destructive-border: 7 60% 44%;
 
-  --success: 142 35% 34%;
-  --success-foreground: 142 40% 97%;
+  --success: 102 22% 35%;
+  --success-foreground: 45 67% 97%;
 
-  --warning: 35 82% 40%;
-  --warning-foreground: 35 80% 97%;
+  --warning: 38 70% 40%;
+  --warning-foreground: 45 67% 97%;
 
-  --border: 150 18% 82%;
-  --input: 150 18% 85%;
-  --ring: 39 47% 46%;
+  --border: 43 41% 85%;                  /* #E8DFC8               */
+  --input: 43 41% 85%;
+  --ring: 102 22% 35%;
 
-  --sidebar-background: 150 32% 93%;
-  --sidebar-foreground: 150 30% 16%;
-  --sidebar-primary: 39 47% 48%;
-  --sidebar-accent: 150 20% 88%;
-  --sidebar-accent-foreground: 39 55% 32%;
-  --sidebar-border: 150 18% 80%;
+  /* Navigation rail */
+  --rail-active: 96 6% 10%;              /* #181A17 charcoal pill */
+  --rail-active-foreground: 45 67% 97%;
 
-  --chart-1: 39 47% 50%;
-  --chart-2: 6 55% 55%;
-  --chart-3: 142 30% 40%;
-  --chart-4: 200 35% 45%;
-  --chart-5: 280 25% 50%;
+  --sidebar-background: 45 67% 96%;
+  --sidebar-foreground: 96 9% 14%;
+  --sidebar-primary: 102 22% 35%;
+  --sidebar-accent: 44 48% 91%;
+  --sidebar-accent-foreground: 102 22% 26%;
+  --sidebar-border: 43 41% 85%;
 
-  /* Compatibility layer — used inline via var(--ars-primary)
-     in SidebarNav / HorizontalNav / AppearanceDialog.
-     Default = gold; AppearanceDialog's setPrimaryColor()
-     overrides --ars-primary directly (5-color picker),
-     independent of theme mode. */
-  --ars-primary: #c5a15d;
+  /* Charts: laurel family first, pomodoro only for the critical series */
+  --chart-1: 102 22% 35%;                /* #5E7A52 */
+  --chart-2: 100 17% 51%;                /* #8AA67C */
+  --chart-3: 44 35% 62%;                 /* sand    */
+  --chart-4: 102 12% 24%;                /* deep laurel */
+  --chart-5: 7 69% 52%;                  /* #D9412E */
+
+  /* Warm, subtle elevation */
+  --shadow-card: 0 1px 0 hsl(43 41% 85% / 0.6), 0 10px 28px -16px hsl(40 30% 25% / 0.22);
+  --shadow-pop: 0 18px 48px -12px hsl(40 30% 20% / 0.28), 0 2px 6px hsl(40 30% 20% / 0.08);
+
+  /* Compatibility layer — used inline via var(--ars-primary) */
+  --ars-primary: #5e7a52;
   --ars-bg: hsl(var(--background));
   --ars-surface: hsl(var(--sidebar-background));
   --ars-dialog: hsl(var(--card));
@@ -110,76 +118,79 @@ html {
   --ars-border-dim: hsl(var(--secondary-border));
   --ars-text: hsl(var(--foreground));
   --ars-text-sec: hsl(var(--muted-foreground));
-  --ars-text-muted: hsl(150 12% 55%);
+  --ars-text-muted: hsl(46 7% 55%);
 }
 
 .dark {
-  /* ── DARK (deep variant) — matches Maison Lumière admin exactly ── */
-  --background: 150 22% 5%;
-  --foreground: 42 28% 92%;
+  /* ── DARK — same family, inverted weight ── */
+  --background: 96 9% 7%;
+  --foreground: 44 40% 92%;
 
-  --card: 150 20% 6.5%;
-  --card-foreground: 42 28% 92%;
+  --card: 96 8% 10%;
+  --card-foreground: 44 40% 92%;
 
-  --popover: 150 22% 6%;
-  --popover-foreground: 42 28% 92%;
+  --popover: 96 8% 11%;
+  --popover-foreground: 44 40% 92%;
 
-  --primary: 39 47% 57%;
-  --primary-foreground: 150 30% 7%;
-  --primary-border: 39 47% 40%;
+  --primary: 101 22% 52%;
+  --primary-foreground: 96 12% 8%;
+  --primary-border: 101 20% 40%;
 
-  --secondary: 150 16% 11%;
-  --secondary-foreground: 42 22% 88%;
-  --secondary-border: 150 16% 17%;
+  --secondary: 96 7% 13%;
+  --secondary-foreground: 44 30% 88%;
+  --secondary-border: 96 7% 19%;
 
-  --muted: 150 14% 13%;
-  --muted-foreground: 42 12% 63%;
+  --muted: 96 7% 15%;
+  --muted-foreground: 44 10% 62%;
 
-  --accent: 150 16% 13%;
-  --accent-foreground: 39 47% 72%;
+  --accent: 100 14% 18%;
+  --accent-foreground: 100 25% 76%;
 
-  --destructive: 6 62% 54%;
-  --destructive-foreground: 42 30% 96%;
-  --destructive-border: 6 55% 38%;
+  --destructive: 7 69% 56%;
+  --destructive-foreground: 45 67% 97%;
+  --destructive-border: 7 60% 40%;
 
-  --success: 142 35% 44%;
-  --success-foreground: 142 40% 94%;
+  --success: 101 24% 52%;
+  --success-foreground: 96 12% 8%;
 
-  --warning: 35 82% 56%;
-  --warning-foreground: 35 80% 10%;
+  --warning: 38 70% 55%;
+  --warning-foreground: 38 70% 10%;
 
-  --border: 150 15% 17%;
-  --input: 150 15% 16%;
-  --ring: 39 47% 57%;
+  --border: 96 7% 18%;
+  --input: 96 7% 17%;
+  --ring: 101 22% 52%;
 
-  --sidebar-background: 150 26% 4%;
-  --sidebar-foreground: 42 22% 85%;
-  --sidebar-primary: 39 47% 57%;
-  --sidebar-accent: 150 16% 10%;
-  --sidebar-accent-foreground: 39 47% 72%;
-  --sidebar-border: 150 15% 13%;
+  --rail-active: 44 40% 92%;
+  --rail-active-foreground: 96 9% 11%;
 
-  --chart-1: 39 47% 57%;
-  --chart-2: 6 55% 62%;
-  --chart-3: 142 30% 48%;
-  --chart-4: 200 35% 55%;
-  --chart-5: 280 25% 60%;
+  --sidebar-background: 96 8% 10%;
+  --sidebar-foreground: 44 30% 88%;
+  --sidebar-primary: 101 22% 52%;
+  --sidebar-accent: 96 7% 14%;
+  --sidebar-accent-foreground: 100 25% 76%;
+  --sidebar-border: 96 7% 18%;
 
-  --ars-primary: #c5a15d;
+  --chart-1: 101 22% 52%;
+  --chart-2: 100 17% 66%;
+  --chart-3: 44 30% 58%;
+  --chart-4: 100 12% 38%;
+  --chart-5: 7 69% 58%;
+
+  --shadow-card: 0 1px 0 hsl(96 7% 18% / 0.8), 0 10px 28px -16px hsl(0 0% 0% / 0.6);
+  --shadow-pop: 0 18px 48px -12px hsl(0 0% 0% / 0.7), 0 2px 6px hsl(0 0% 0% / 0.3);
+
+  --ars-primary: #6f8c62;
   --ars-bg: hsl(var(--background));
   --ars-surface: hsl(var(--sidebar-background));
   --ars-dialog: hsl(var(--card));
   --ars-border: hsl(var(--border));
-  --ars-border-dim: hsl(150 15% 11%);
+  --ars-border-dim: hsl(96 7% 14%);
   --ars-text: hsl(var(--foreground));
   --ars-text-sec: hsl(var(--muted-foreground));
-  --ars-text-muted: hsl(42 12% 38%);
+  --ars-text-muted: hsl(44 10% 40%);
 }
 
-/* ── Primary color retrofit ──────────────────────────────
-   Targets the literal arbitrary-value classes used across
-   the app (bg-[#d52b36], text-[#d52b36], border-[#d52b36])
-   wherever they appear, without touching component files. */
+/* ── Primary color retrofit (legacy red literal) ─────────── */
 .bg-\[\#d52b36\] { background-color: var(--ars-primary) !important; }
 .text-\[\#d52b36\] { color: var(--ars-primary) !important; }
 .border-\[\#d52b36\] { border-color: var(--ars-primary) !important; }
@@ -187,29 +198,91 @@ html {
 .hover\:text-\[\#d52b36\]:hover { color: var(--ars-primary) !important; }
 .focus\:ring-\[\#d52b36\]:focus { --tw-ring-color: var(--ars-primary) !important; }
 
-/* ── Shell background retrofit (both modes) ──────────────
-   The literal bg-[#f7f4ee] dark:bg-[#09110d] hardcoded in
-   DashboardLayout/HorizontalNav now pulls from the token
-   system instead of a disconnected hex, so it always tracks
-   the palette above. */
-.bg-\[\#f7f4ee\] { background-color: hsl(var(--sidebar-background)) !important; }
+/* ── Shell background retrofit ───────────────────────────── */
+.bg-\[\#f7f4ee\] { background-color: hsl(var(--background)) !important; }
 .dark .bg-\[\#f7f4ee\] { background-color: hsl(var(--background)) !important; }
 
-/* ── LIGHT MODE retrofit (raw Tailwind gray/white classes) ── */
+/* ── Legacy gold literal → laurel (until each file is migrated) ── */
+.text-\[\#c5a15d\] { color: var(--ars-primary) !important; }
+.bg-\[\#c5a15d\] { background-color: var(--ars-primary) !important; }
+.border-\[\#c5a15d\] { border-color: var(--ars-primary) !important; }
+.focus\:border-\[\#c5a15d\]:focus { border-color: var(--ars-primary) !important; }
+.focus\:ring-\[\#c5a15d\]\/20:focus { --tw-ring-color: color-mix(in srgb, var(--ars-primary) 20%, transparent) !important; }
+.bg-\[\#c5a15d\]\/5 { background-color: color-mix(in srgb, var(--ars-primary) 5%, transparent) !important; }
+.bg-\[\#c5a15d\]\/15 { background-color: color-mix(in srgb, var(--ars-primary) 15%, transparent) !important; }
+.border-\[\#c5a15d\]\/20 { border-color: color-mix(in srgb, var(--ars-primary) 20%, transparent) !important; }
+.border-\[\#c5a15d\]\/25 { border-color: color-mix(in srgb, var(--ars-primary) 25%, transparent) !important; }
+.from-\[\#c5a15d\] { --tw-gradient-from: var(--ars-primary) var(--tw-gradient-from-position) !important; --tw-gradient-to: transparent var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.to-\[\#b8914e\] { --tw-gradient-to: color-mix(in srgb, var(--ars-primary) 82%, black) var(--tw-gradient-to-position) !important; }
+.hover\:from-\[\#b8914e\]:hover { --tw-gradient-from: color-mix(in srgb, var(--ars-primary) 82%, black) var(--tw-gradient-from-position) !important; --tw-gradient-to: transparent var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.text-\[\#8f7038\] { color: color-mix(in srgb, var(--ars-primary) 80%, black) !important; }
+.hover\:text-\[\#8f7038\]:hover { color: color-mix(in srgb, var(--ars-primary) 80%, black) !important; }
+
+/* ── Legacy rust literal → Pomodoro red ─────────────────── */
+.text-\[\#d1503a\] { color: hsl(var(--destructive)) !important; }
+.bg-\[\#d1503a\] { background-color: hsl(var(--destructive)) !important; }
+.bg-\[\#d1503a\]\/10 { background-color: hsl(var(--destructive) / 0.10) !important; }
+.bg-\[\#d1503a\]\/15 { background-color: hsl(var(--destructive) / 0.15) !important; }
+.border-\[\#d1503a\]\/25 { border-color: hsl(var(--destructive) / 0.25) !important; }
+
+/* ── Raw Tailwind palette retrofit ───────────────────────────
+   49 buttons use bg-blue-600, 42 labels use text-red-600, etc.
+   Mapping them here re-themes the whole app (lists, details,
+   modals, finance, compta…) without touching those files.      */
+
+/* blue / indigo → laurel */
+.bg-blue-600, .bg-blue-500, .bg-indigo-600, .bg-indigo-500 { background-color: var(--ars-primary) !important; }
+.bg-blue-700, .bg-indigo-700,
+.hover\:bg-blue-700:hover, .hover\:bg-blue-600:hover, .hover\:bg-indigo-700:hover {
+  background-color: color-mix(in srgb, var(--ars-primary) 86%, black) !important;
+}
+.bg-blue-50, .bg-indigo-50 { background-color: color-mix(in srgb, var(--ars-primary) 9%, transparent) !important; }
+.bg-blue-100, .bg-indigo-100 { background-color: color-mix(in srgb, var(--ars-primary) 16%, transparent) !important; }
+.hover\:bg-blue-50:hover, .hover\:bg-blue-100:hover { background-color: color-mix(in srgb, var(--ars-primary) 14%, transparent) !important; }
+.text-blue-400, .text-blue-500, .text-blue-600, .text-blue-700, .text-blue-800,
+.text-indigo-500, .text-indigo-600, .text-indigo-700 { color: color-mix(in srgb, var(--ars-primary) 88%, black) !important; }
+.dark .text-blue-400, .dark .text-blue-500, .dark .text-blue-600, .dark .text-blue-700, .dark .text-blue-800,
+.dark .text-indigo-500, .dark .text-indigo-600, .dark .text-indigo-700 { color: color-mix(in srgb, var(--ars-primary) 70%, white) !important; }
+.border-blue-200, .border-blue-300, .border-blue-500, .border-indigo-200 { border-color: color-mix(in srgb, var(--ars-primary) 32%, transparent) !important; }
+.focus\:ring-blue-500:focus, .focus\:ring-blue-600:focus, .focus\:ring-indigo-500:focus { --tw-ring-color: color-mix(in srgb, var(--ars-primary) 45%, transparent) !important; }
+.focus\:border-blue-500:focus, .focus\:border-blue-600:focus { border-color: var(--ars-primary) !important; }
+
+/* purple / violet → deep laurel */
+.bg-purple-600, .bg-violet-600 { background-color: hsl(var(--chart-4)) !important; }
+.bg-purple-100 { background-color: hsl(var(--chart-4) / 0.14) !important; }
+.text-purple-500, .text-purple-600, .text-purple-700, .text-violet-600 { color: hsl(var(--chart-4)) !important; }
+.dark .text-purple-500, .dark .text-purple-600, .dark .text-purple-700, .dark .text-violet-600 { color: hsl(var(--chart-2)) !important; }
+
+/* red → Pomodoro (kept for real alerts / destructive actions) */
+.bg-red-600, .bg-red-500 { background-color: hsl(var(--destructive)) !important; }
+.bg-red-700, .hover\:bg-red-700:hover, .hover\:bg-red-600:hover { background-color: hsl(var(--destructive-border)) !important; }
+.bg-red-100 { background-color: hsl(var(--destructive) / 0.14) !important; }
+.text-red-500, .text-red-600, .text-red-700, .text-red-800 { color: hsl(var(--destructive)) !important; }
+.border-red-200, .border-red-300 { border-color: hsl(var(--destructive) / 0.28) !important; }
+
+/* green / emerald → laurel (positive states) */
+.bg-green-600, .bg-emerald-600, .bg-green-500 { background-color: hsl(var(--success)) !important; }
+.bg-green-700, .hover\:bg-green-700:hover, .hover\:bg-emerald-700:hover { background-color: hsl(var(--primary-border)) !important; }
+.bg-green-100, .bg-emerald-100 { background-color: hsl(var(--success) / 0.15) !important; }
+.text-green-500, .text-green-600, .text-green-700, .text-green-800,
+.text-emerald-600, .text-emerald-700 { color: hsl(var(--success)) !important; }
+.border-green-200, .border-emerald-200 { border-color: hsl(var(--success) / 0.28) !important; }
+
+/* ── LIGHT MODE retrofit (raw gray/white classes) ── */
 .light .bg-white        { background-color: hsl(var(--card)) !important; }
 .light .bg-gray-50       { background-color: hsl(var(--secondary)) !important; }
 .light .bg-gray-100      { background-color: hsl(var(--muted)) !important; }
 .light .bg-gray-200      { background-color: hsl(var(--accent)) !important; }
 
 .light .text-gray-900    { color: hsl(var(--foreground)) !important; }
-.light .text-gray-800    { color: hsl(150 30% 16%) !important; }
-.light .text-gray-700    { color: hsl(150 22% 26%) !important; }
+.light .text-gray-800    { color: hsl(96 9% 16%) !important; }
+.light .text-gray-700    { color: hsl(96 7% 25%) !important; }
 .light .text-gray-600    { color: hsl(var(--muted-foreground)) !important; }
-.light .text-gray-500    { color: hsl(150 12% 48%) !important; }
-.light .text-gray-400    { color: hsl(150 10% 60%) !important; }
-.light .text-gray-300    { color: hsl(150 22% 26%) !important; }
+.light .text-gray-500    { color: hsl(46 7% 46%) !important; }
+.light .text-gray-400    { color: hsl(46 7% 58%) !important; }
+.light .text-gray-300    { color: hsl(96 7% 25%) !important; }
 
-.light .border-gray-100  { border-color: hsl(150 20% 90%) !important; }
+.light .border-gray-100  { border-color: hsl(43 38% 90%) !important; }
 .light .border-gray-200  { border-color: hsl(var(--border)) !important; }
 .light .border-gray-300  { border-color: hsl(var(--secondary-border)) !important; }
 
@@ -217,83 +290,110 @@ html {
 .light .hover\:bg-gray-100:hover { background-color: hsl(var(--muted)) !important; }
 .light .hover\:bg-white:hover    { background-color: hsl(var(--secondary)) !important; }
 
-.light .bg-red-50     { background-color: hsl(var(--destructive) / 0.10) !important; }
-.light .bg-blue-50     { background-color: hsl(200 35% 55% / 0.10) !important; }
+.light .bg-red-50     { background-color: hsl(var(--destructive) / 0.08) !important; }
 .light .bg-green-50     { background-color: hsl(var(--success) / 0.10) !important; }
 .light .bg-amber-50     { background-color: hsl(var(--warning) / 0.10) !important; }
 .light .bg-emerald-50     { background-color: hsl(var(--success) / 0.10) !important; }
-.light .bg-purple-50     { background-color: hsl(280 25% 50% / 0.10) !important; }
+.light .bg-purple-50     { background-color: hsl(var(--chart-4) / 0.08) !important; }
 
 .light input, .light select, .light textarea {
-  background-color: hsl(var(--card)) !important;
+  background-color: hsl(var(--secondary)) !important;
   color: hsl(var(--foreground)) !important;
   border-color: hsl(var(--border)) !important;
 }
-.light input::placeholder, .light textarea::placeholder { color: hsl(150 12% 55%) !important; }
+.light input::placeholder, .light textarea::placeholder { color: hsl(46 7% 55%) !important; }
 
-/* ── DARK MODE retrofit (raw Tailwind gray/white classes) ── */
+/* ── DARK MODE retrofit (raw gray/white classes) ── */
 .dark .bg-white        { background-color: hsl(var(--card)) !important; }
 .dark .bg-gray-50       { background-color: hsl(var(--secondary)) !important; }
 .dark .bg-gray-100      { background-color: hsl(var(--muted)) !important; }
 .dark .bg-gray-200      { background-color: hsl(var(--accent)) !important; }
 
 .dark .text-gray-900    { color: hsl(var(--foreground)) !important; }
-.dark .text-gray-800    { color: hsl(42 22% 86%) !important; }
-.dark .text-gray-700    { color: hsl(42 14% 76%) !important; }
+.dark .text-gray-800    { color: hsl(44 30% 86%) !important; }
+.dark .text-gray-700    { color: hsl(44 18% 76%) !important; }
 .dark .text-gray-600    { color: hsl(var(--muted-foreground)) !important; }
-.dark .text-gray-500    { color: hsl(42 8% 48%) !important; }
-.dark .text-gray-400    { color: hsl(42 8% 36%) !important; }
-.dark .text-gray-300    { color: hsl(42 14% 76%) !important; }
+.dark .text-gray-500    { color: hsl(44 8% 50%) !important; }
+.dark .text-gray-400    { color: hsl(44 8% 38%) !important; }
+.dark .text-gray-300    { color: hsl(44 18% 76%) !important; }
 
-.dark .border-gray-100  { border-color: hsl(150 16% 10%) !important; }
+.dark .border-gray-100  { border-color: hsl(96 7% 13%) !important; }
 .dark .border-gray-200  { border-color: hsl(var(--border)) !important; }
-.dark .border-gray-300  { border-color: hsl(150 15% 22%) !important; }
+.dark .border-gray-300  { border-color: hsl(96 7% 24%) !important; }
 
 .dark .hover\:bg-gray-50:hover  { background-color: hsl(var(--secondary)) !important; }
 .dark .hover\:bg-gray-100:hover { background-color: hsl(var(--muted)) !important; }
 .dark .hover\:bg-white:hover    { background-color: hsl(var(--secondary)) !important; }
 
 .dark .bg-red-50     { background-color: hsl(var(--destructive) / 0.12) !important; }
-.dark .bg-blue-50     { background-color: hsl(200 35% 55% / 0.12) !important; }
 .dark .bg-green-50     { background-color: hsl(var(--success) / 0.12) !important; }
 .dark .bg-amber-50     { background-color: hsl(var(--warning) / 0.12) !important; }
 .dark .bg-emerald-50     { background-color: hsl(var(--success) / 0.12) !important; }
-.dark .bg-purple-50     { background-color: hsl(280 25% 50% / 0.12) !important; }
+.dark .bg-purple-50     { background-color: hsl(var(--chart-4) / 0.18) !important; }
 
 .dark input, .dark select, .dark textarea {
   background-color: hsl(var(--secondary)) !important;
   color: hsl(var(--foreground)) !important;
   border-color: hsl(var(--border)) !important;
 }
-.dark input::placeholder, .dark textarea::placeholder { color: hsl(42 8% 36%) !important; }
+.dark input::placeholder, .dark textarea::placeholder { color: hsl(44 8% 38%) !important; }
 
 /* ── Appearance dialog own styling ────────────────────── */
 .bg-ars-dialog { background: var(--ars-dialog); }
 .border-ars-border { border-color: var(--ars-border); }
 .text-ars-text { color: var(--ars-text); }
 
-.appearance-btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; border-radius: calc(var(--radius) - 2px); font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s ease; background: hsl(var(--muted) / 0.5); border: 1px solid var(--ars-border-dim); color: var(--ars-text-sec); }
+.appearance-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 14px; border-radius: 9999px; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s ease;
+  background: hsl(var(--secondary)); border: 1px solid var(--ars-border-dim); color: var(--ars-text-sec);
+}
 .dark .appearance-btn { background: rgba(255,255,255,0.04); }
-.appearance-btn:hover { border-color: var(--ars-border); color: var(--ars-text); }
-.appearance-btn-active { background: color-mix(in srgb, var(--ars-primary) 10%, transparent); border-color: var(--ars-primary); color: var(--ars-text); }
+.appearance-btn:hover { border-color: var(--ars-border); color: var(--ars-text); transform: translateY(-1px); }
+.appearance-btn:active { transform: translateY(0) scale(0.98); }
+.appearance-btn-active {
+  background: hsl(var(--rail-active)); border-color: hsl(var(--rail-active));
+  color: hsl(var(--rail-active-foreground));
+}
+.appearance-btn-active:hover { color: hsl(var(--rail-active-foreground)); }
 
 /* ─────────────────────────────────────────
-   PREMIUM UTILITIES — ported from Maison
-   Lumière admin, ready for the component pass.
-   Purely additive: nothing uses these yet,
-   so nothing existing changes.
+   DESIGN UTILITIES
 ───────────────────────────────────────── */
-.font-display    { font-family: 'Fraunces', Georgia, serif; }
-.font-garamond    { font-family: 'Cormorant Garamond', serif; }
-.font-mono-label  { font-family: 'Space Mono', monospace; letter-spacing: .16em; text-transform: uppercase; }
+.font-display    { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: -0.02em; }
+.font-garamond   { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: -0.02em; }
+.font-mono-label {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+}
+
+/* Soft bento panel (use on any div) */
+.bento-card {
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 1.5rem;
+  box-shadow: var(--shadow-card);
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.bento-card-hover:hover { transform: translateY(-2px); box-shadow: var(--shadow-pop); }
+
+/* Active chart bar: laurel with lighter diagonal hatching */
+.bar-hatch {
+  background-color: #5e7a52;
+  background-image: repeating-linear-gradient(135deg, #78966b 0 2px, transparent 2px 7px);
+}
+
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 .glass-panel {
-  background: linear-gradient(180deg, hsl(var(--foreground) / 0.05), hsl(var(--foreground) / 0.015));
+  background: linear-gradient(180deg, hsl(var(--foreground) / 0.04), hsl(var(--foreground) / 0.012));
   border: 1px solid hsl(var(--border));
   backdrop-filter: blur(18px);
 }
 .gold-text {
-  background: linear-gradient(90deg, #e3c888, #c5a15d 55%, #8f7038);
+  background: linear-gradient(90deg, #8aa67c, #5e7a52 55%, #3f5636);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -304,7 +404,7 @@ html {
 }
 .stat-card-glow {
   position: absolute; inset: -1px; border-radius: inherit; opacity: 0; transition: opacity .35s ease;
-  background: radial-gradient(120px 80px at 20% 0%, rgba(197,161,93,0.22), transparent 70%);
+  background: radial-gradient(120px 80px at 20% 0%, rgba(94,122,82,0.20), transparent 70%);
 }
 .group:hover .stat-card-glow { opacity: 1; }
 
@@ -322,3 +422,45 @@ html {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 8px; }
 ::-webkit-scrollbar-thumb:hover { background: hsl(var(--primary) / 0.5); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ─────────────────────────────────────────
+   TOASTS (sonner, richColors) — laurel for success, pomodoro for errors,
+   ochre for warnings, cream for neutral. Rounded to match the bento cards.
+───────────────────────────────────────── */
+[data-sonner-toast] {
+  border-radius: 1.25rem !important;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
+  box-shadow: var(--shadow-pop) !important;
+}
+[data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='success'] {
+  background: hsl(94 21% 92%) !important;
+  color: hsl(102 22% 24%) !important;
+  border: 1px solid hsl(102 22% 35% / 0.30) !important;
+}
+[data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='error'] {
+  background: hsl(7 69% 96%) !important;
+  color: hsl(7 60% 38%) !important;
+  border: 1px solid hsl(7 69% 52% / 0.30) !important;
+}
+[data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='warning'] {
+  background: hsl(38 70% 94%) !important;
+  color: hsl(38 70% 28%) !important;
+  border: 1px solid hsl(38 70% 40% / 0.30) !important;
+}
+[data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='info'] {
+  background: hsl(44 56% 94%) !important;
+  color: hsl(96 9% 20%) !important;
+  border: 1px solid hsl(43 41% 85%) !important;
+}
+.dark [data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='success'] { background: hsl(100 14% 16%) !important; color: hsl(100 25% 76%) !important; border-color: hsl(101 22% 52% / 0.35) !important; }
+.dark [data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='error'] { background: hsl(7 30% 14%) !important; color: hsl(7 80% 78%) !important; border-color: hsl(7 69% 56% / 0.4) !important; }
+.dark [data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='warning'] { background: hsl(38 30% 14%) !important; color: hsl(38 70% 72%) !important; }
+.dark [data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='info'] { background: hsl(96 8% 12%) !important; color: hsl(44 30% 88%) !important; border-color: hsl(96 7% 20%) !important; }

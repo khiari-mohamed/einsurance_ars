@@ -41,7 +41,7 @@ export default function WorkflowHistory() {
 
   return (
     <div className="p-4 lg:p-6 max-w-4xl mx-auto">
-      <h1 className="font-display text-[22px] font-semibold text-foreground mb-6">Historique Workflow</h1>
+      <h1 className="font-display text-[22px] font-bold text-foreground mb-6">Historique Workflow</h1>
 
       <div className="bg-card rounded-[var(--radius)] border border-border">
         {isLoading ? (
@@ -70,7 +70,7 @@ export default function WorkflowHistory() {
                   </div>
                 </div>
                 {entry.entityId && entry.entityType === 'Affaire' && (
-                  <button onClick={() => navigate(`/affaires/${entry.entityId}`)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors shrink-0" title="Voir l'affaire">
+                  <button onClick={() => navigate(`/affaires/${entry.entityId}`)} className="p-1.5 rounded-full hover:bg-gray-100 text-gray-500 transition-colors shrink-0" title="Voir l'affaire">
                     <ArrowRight size={15} />
                   </button>
                 )}
@@ -82,10 +82,10 @@ export default function WorkflowHistory() {
         <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
           <p className="text-[12px] text-gray-500">Page {page} / {totalPages}</p>
           <div className="flex gap-2">
-            <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1} className="px-3 py-1.5 text-[12px] rounded-lg border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50">
+            <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1} className="px-3 py-1.5 text-[12px] rounded-full border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50">
               Précédent
             </button>
-            <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-3 py-1.5 text-[12px] rounded-lg border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50">
+            <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-3 py-1.5 text-[12px] rounded-full border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50">
               Suivant
             </button>
           </div>

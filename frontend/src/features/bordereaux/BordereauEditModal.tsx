@@ -23,7 +23,7 @@ interface Props {
   bordereau: Bordereau;
 }
 
-const fieldCls = 'w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2';
+const fieldCls = 'w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2';
 
 const headerOf = (b: Bordereau) => ({
   affaireId: b.affaireId ?? undefined,
@@ -208,7 +208,7 @@ export default function BordereauEditModal({ isOpen, onClose, bordereau }: Props
 
             {linesLocked ? (
               <div className="space-y-2">
-                <p className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
+                <p className="rounded-2xl border border-warning/30 bg-warning/10 p-3 text-sm">
                   Les lignes de cette facture ont été générées depuis les placements XOL (avec leurs lignes globales) et ne sont pas modifiables ici.
                   Pour les corriger, corrigez le placement puis annulez ce brouillon et régénérez la facture.
                 </p>
@@ -220,7 +220,7 @@ export default function BordereauEditModal({ isOpen, onClose, bordereau }: Props
 
             <div>
               <label className="mb-2 block text-sm font-medium">Notes</label>
-              <textarea value={formData.notes ?? ''} maxLength={2000} disabled={pending} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="w-full rounded-lg border border-border bg-background px-3 py-2" rows={3} />
+              <textarea value={formData.notes ?? ''} maxLength={2000} disabled={pending} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="w-full rounded-2xl border border-border bg-background px-3 py-2" rows={3} />
             </div>
 
             <BordereauErrorBanner errors={errors} onDismiss={() => setErrors([])} />

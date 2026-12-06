@@ -27,13 +27,13 @@ export default function PDFViewer({ isOpen, onClose, documentUrl, documentName }
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg w-full max-w-6xl h-[90vh] flex flex-col">
+      <div className="bg-white rounded-2xl w-full max-w-6xl h-[90vh] flex flex-col">
         <div className="flex items-center justify-between p-4 border-b">
           <h2 className="text-lg font-semibold truncate">{documentName}</h2>
           <div className="flex items-center gap-2">
             <button
               onClick={handleZoomOut}
-              className="p-2 hover:bg-gray-100 rounded"
+              className="p-2 hover:bg-gray-100 rounded-full"
               title="Zoom arrière"
             >
               <ZoomOut className="w-5 h-5" />
@@ -41,28 +41,28 @@ export default function PDFViewer({ isOpen, onClose, documentUrl, documentName }
             <span className="text-sm text-gray-600 min-w-[60px] text-center">{zoom}%</span>
             <button
               onClick={handleZoomIn}
-              className="p-2 hover:bg-gray-100 rounded"
+              className="p-2 hover:bg-gray-100 rounded-full"
               title="Zoom avant"
             >
               <ZoomIn className="w-5 h-5" />
             </button>
             <button
               onClick={handleRotate}
-              className="p-2 hover:bg-gray-100 rounded"
+              className="p-2 hover:bg-gray-100 rounded-full"
               title="Rotation"
             >
               <RotateCw className="w-5 h-5" />
             </button>
             <button
               onClick={handleDownload}
-              className="p-2 hover:bg-gray-100 rounded"
+              className="p-2 hover:bg-gray-100 rounded-full"
               title="Télécharger"
             >
               <Download className="w-5 h-5" />
             </button>
             <button
               onClick={onClose}
-              className="p-2 hover:bg-gray-100 rounded"
+              className="p-2 hover:bg-gray-100 rounded-full"
               title="Fermer"
             >
               <X className="w-5 h-5" />

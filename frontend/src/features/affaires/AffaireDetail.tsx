@@ -149,7 +149,7 @@ export default function AffaireDetail() {
             {affaire.statut !== AffaireStatut.PLACEMENT_REALISE && (
               <button
                 onClick={() => setShowEditModal(true)}
-                className="rounded-xl p-2 text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className="rounded-full p-2 text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 title="Modifier"
               >
                 <Edit2 size={18} />
@@ -158,7 +158,7 @@ export default function AffaireDetail() {
             {affaire.statut !== AffaireStatut.PLACEMENT_REALISE && (
               <button
                 onClick={handleDelete}
-                className="rounded-xl p-2 text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className="rounded-full p-2 text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 title="Supprimer"
               >
                 <Trash2 size={18} />
@@ -169,9 +169,9 @@ export default function AffaireDetail() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-6">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <div className="rounded-3xl border border-border bg-card p-5 shadow-card">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[hsl(var(--chart-4)/0.3)] bg-[hsl(var(--chart-4)/0.15)]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[hsl(var(--chart-4)/0.3)] bg-[hsl(var(--chart-4)/0.15)]">
               <DollarSign size={20} className="text-[hsl(var(--chart-4))]" />
             </div>
             <div>
@@ -182,9 +182,9 @@ export default function AffaireDetail() {
             </div>
           </div>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <div className="rounded-3xl border border-border bg-card p-5 shadow-card">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-success/25 bg-success/15">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-success/25 bg-success/15">
               <TrendingUp size={20} className="text-success" />
             </div>
             <div>
@@ -193,10 +193,10 @@ export default function AffaireDetail() {
             </div>
           </div>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <div className="rounded-3xl border border-border bg-card p-5 shadow-card">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[hsl(var(--chart-5)/0.3)] bg-[hsl(var(--chart-5)/0.15)]">
-              <Users size={20} className="text-[hsl(var(--chart-5))]" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[hsl(var(--chart-4)/0.3)] bg-[hsl(var(--chart-4)/0.15)]">
+              <Users size={20} className="text-[hsl(var(--chart-4))]" />
             </div>
             <div>
               <p className="text-[11px] uppercase font-medium text-muted-foreground">Réassureurs</p>
@@ -204,9 +204,9 @@ export default function AffaireDetail() {
             </div>
           </div>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <div className="rounded-3xl border border-border bg-card p-5 shadow-card">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-warning/25 bg-warning/15">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-warning/25 bg-warning/15">
               <AlertTriangle size={20} className="text-warning" />
             </div>
             <div>
@@ -219,7 +219,7 @@ export default function AffaireDetail() {
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-6">
         <div className="lg:col-span-3">
-          <div className="rounded-2xl border border-border bg-card shadow-sm">
+          <div className="rounded-3xl border border-border bg-card shadow-card">
             <div className="border-b border-border px-6 py-4">
               <div className="flex gap-6">
                 {['overview', 'financials', 'reinsurers', 'renewal', 'related'].map((tab) => (
@@ -300,13 +300,13 @@ export default function AffaireDetail() {
                       <div>
                         <h3 className="text-[14px] font-semibold text-foreground mb-4">Données de Base</h3>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                          <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Prime 100%</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.facultativeData.prime100Pct), affaire.currency)}</p></div>
-                          <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Taux Cession</p><p className="text-[15px] font-semibold text-foreground">{affaire.facultativeData.tauxCession}%</p></div>
-                          <div className="rounded-xl border border-[hsl(var(--chart-4)/0.2)] bg-[hsl(var(--chart-4)/0.10)] p-4"><p className="text-[11px] uppercase font-medium text-[hsl(var(--chart-4))] mb-1">Prime Cédée</p><p className="text-[15px] font-semibold text-[hsl(var(--chart-4))]">{formatCurrency(Number(affaire.facultativeData.primeCedee ?? 0), affaire.currency)}</p></div>
-                          <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Commission Cédante</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.facultativeData.commissionCedante ?? 0), affaire.currency)}</p></div>
-                          <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Capitaux assurés</p><p className="text-[15px] font-semibold text-foreground">{capitauxAssuresDisplay}</p></div>
+                          <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Prime 100%</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.facultativeData.prime100Pct), affaire.currency)}</p></div>
+                          <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Taux Cession</p><p className="text-[15px] font-semibold text-foreground">{affaire.facultativeData.tauxCession}%</p></div>
+                          <div className="rounded-2xl border border-[hsl(var(--chart-4)/0.2)] bg-[hsl(var(--chart-4)/0.10)] p-4"><p className="text-[11px] uppercase font-medium text-[hsl(var(--chart-4))] mb-1">Prime Cédée</p><p className="text-[15px] font-semibold text-[hsl(var(--chart-4))]">{formatCurrency(Number(affaire.facultativeData.primeCedee ?? 0), affaire.currency)}</p></div>
+                          <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Commission Cédante</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.facultativeData.commissionCedante ?? 0), affaire.currency)}</p></div>
+                          <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Capitaux assurés</p><p className="text-[15px] font-semibold text-foreground">{capitauxAssuresDisplay}</p></div>
                           {affaire.currency !== 'TND' && (
-                            <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                            <div className="rounded-2xl border border-border bg-secondary/40 p-4">
                               <p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">ROE vers TND</p>
                               <p className="text-[15px] font-semibold text-foreground">{effectiveRoe(affaire.currency, affaire.roe == null ? null : Number(affaire.roe)) ?? 'Non renseigné'}</p>
                             </div>
@@ -330,10 +330,10 @@ export default function AffaireDetail() {
                       <div>
                         <h3 className="text-[14px] font-semibold text-foreground mb-4">Données de Base</h3>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                          <div className="rounded-xl border border-[hsl(var(--chart-4)/0.2)] bg-[hsl(var(--chart-4)/0.10)] p-4"><p className="text-[11px] uppercase font-medium text-[hsl(var(--chart-4))] mb-1">Prime Prévisionnelle</p><p className="text-[15px] font-semibold text-[hsl(var(--chart-4))]">{formatCurrency(Number(affaire.traiteData.primePrevisionnelle ?? 0), affaire.currency)}</p></div>
-                          <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">PMD</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.traiteData.pmd ?? 0), affaire.currency)}</p></div>
-                          <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Commission Cédante</p><p className="text-[15px] font-semibold text-foreground">{affaire.traiteData.tauxCommissionCedante ?? 0}%</p></div>
-                          <div className="rounded-xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Seuil Notification</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.traiteData.seuilNotification ?? 0), affaire.currency)}</p></div>
+                          <div className="rounded-2xl border border-[hsl(var(--chart-4)/0.2)] bg-[hsl(var(--chart-4)/0.10)] p-4"><p className="text-[11px] uppercase font-medium text-[hsl(var(--chart-4))] mb-1">Prime Prévisionnelle</p><p className="text-[15px] font-semibold text-[hsl(var(--chart-4))]">{formatCurrency(Number(affaire.traiteData.primePrevisionnelle ?? 0), affaire.currency)}</p></div>
+                          <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">PMD</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.traiteData.pmd ?? 0), affaire.currency)}</p></div>
+                          <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Commission Cédante</p><p className="text-[15px] font-semibold text-foreground">{affaire.traiteData.tauxCommissionCedante ?? 0}%</p></div>
+                          <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Seuil Notification</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.traiteData.seuilNotification ?? 0), affaire.currency)}</p></div>
                         </div>
                       </div>
 
@@ -361,7 +361,7 @@ export default function AffaireDetail() {
                   {affaire.type === AffaireType.FACULTATIVE && facRubriques && affaire.facultativeData ? (
                     <>
                       {staleFacCalculations && (
-                        <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-[12px] text-warning">
+                        <div className="flex items-start gap-2 rounded-2xl border border-warning/30 bg-warning/10 p-3 text-[12px] text-warning">
                           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                           <span>Les montants enregistrés ne correspondent pas aux calculs actuels. Modifiez puis enregistrez l'affaire pour recalculer les rubriques.</span>
                         </div>
@@ -392,7 +392,7 @@ export default function AffaireDetail() {
                       />
                     </>
                   ) : affaire.reassureurs.map((r) => (
-                    <div key={r.id} className="rounded-xl border border-border p-4">
+                    <div key={r.id} className="rounded-2xl border border-border p-4">
                       <div className="flex items-center justify-between mb-3">
                         <div>
                           <p className="text-[14px] font-medium text-foreground">{r.reassureur?.raisonSociale}</p>
@@ -435,7 +435,7 @@ export default function AffaireDetail() {
                     ) : (
                       <div className="space-y-2">
                         {affaire.sinistres!.map((s: any) => (
-                          <div key={s.id} className="flex items-center justify-between rounded-xl border border-border p-3">
+                          <div key={s.id} className="flex items-center justify-between rounded-2xl border border-border p-3">
                             <span className="text-[13px] font-mono text-foreground">{s.numero}</span>
                             <span className="text-[12px] text-muted-foreground">{s.statut}</span>
                           </div>
@@ -450,7 +450,7 @@ export default function AffaireDetail() {
                     ) : (
                       <div className="space-y-2">
                         {affaire.bordereaux!.map((b: any) => (
-                          <div key={b.id} className="flex items-center justify-between rounded-xl border border-border p-3">
+                          <div key={b.id} className="flex items-center justify-between rounded-2xl border border-border p-3">
                             <span className="text-[13px] font-mono text-foreground">{b.numero}</span>
                             <span className="text-[12px] text-muted-foreground">{b.type} · {b.statut}</span>
                           </div>
@@ -465,7 +465,7 @@ export default function AffaireDetail() {
         </div>
 
         <div className="lg:col-span-1">
-          <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+          <div className="rounded-3xl border border-border bg-card p-5 shadow-card">
             <h3 className="text-[14px] font-semibold text-foreground mb-4">Actions Workflow</h3>
             <AffaireWorkflowActions affaire={affaire} />
           </div>

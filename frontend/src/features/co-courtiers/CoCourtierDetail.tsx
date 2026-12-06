@@ -43,7 +43,7 @@ function CurrencySelect({ value, onChange }: { value: string; onChange: (v: stri
       <button
         type="button"
         onClick={() => { setOpen((v) => !v); setSearch(''); }}
-        className="w-full flex items-center justify-between px-3 py-2 border border-border rounded-lg text-[13px] bg-background focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+        className="w-full flex items-center justify-between px-3 py-2 border border-border rounded-2xl text-[13px] bg-background focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
       >
         <span className={selected ? 'text-gray-900' : 'text-gray-400'}>
           {selected ? `${selected.code} — ${selected.name}` : 'Sélectionner une devise...'}
@@ -51,7 +51,7 @@ function CurrencySelect({ value, onChange }: { value: string; onChange: (v: stri
         <ChevronDown size={14} className={`text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-lg overflow-hidden">
+        <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-3xl overflow-hidden">
           <div className="p-2 border-b border-gray-100">
             <input
               autoFocus
@@ -59,7 +59,7 @@ function CurrencySelect({ value, onChange }: { value: string; onChange: (v: stri
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher (code ou nom)..."
-              className="w-full px-2 py-1.5 text-[12px] border border-border bg-background rounded-md focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+              className="w-full px-2 py-1.5 text-[12px] border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             />
           </div>
           <ul className="max-h-48 overflow-y-auto">
@@ -287,7 +287,7 @@ export default function CoCourtierDetail() {
 
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div className="flex items-center gap-3">
-          <button onClick={() => navigate('/co-courtiers')} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors">
+          <button onClick={() => navigate('/co-courtiers')} className="p-2 rounded-full hover:bg-gray-100 text-gray-500 transition-colors">
             <ArrowLeft size={20} />
           </button>
           <div>
@@ -307,7 +307,7 @@ export default function CoCourtierDetail() {
             <button
               onClick={() => statusMutation.mutate(true)}
               disabled={statusMutation.isPending}
-              className="flex items-center gap-2 bg-green-600 text-white px-4 py-2.5 rounded-lg hover:bg-green-700 transition-colors text-[13px] font-medium disabled:opacity-50"
+              className="flex items-center gap-2 bg-green-600 text-white px-4 py-2.5 rounded-full hover:bg-green-700 transition-colors text-[13px] font-medium disabled:opacity-50"
             >
               <RotateCcw size={16} />
               Réactiver
@@ -324,7 +324,7 @@ export default function CoCourtierDetail() {
                   },
                 })
               }
-              className="flex items-center gap-2 bg-white border border-red-200 text-red-700 px-4 py-2.5 rounded-lg hover:bg-red-50 transition-colors text-[13px] font-medium"
+              className="flex items-center gap-2 bg-white border border-red-200 text-red-700 px-4 py-2.5 rounded-full hover:bg-red-50 transition-colors text-[13px] font-medium"
             >
               <Trash2 size={16} />
               Désactiver
@@ -333,14 +333,14 @@ export default function CoCourtierDetail() {
         </div>
       </div>
 
-      <div className="flex gap-1 bg-gray-100 rounded-lg p-1 mb-6 overflow-x-auto">
+      <div className="flex gap-1 bg-gray-100 rounded-xl p-1 mb-6 overflow-x-auto">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-1.5 px-3 py-2 text-[12px] font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`flex items-center gap-1.5 px-3 py-2 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
                 activeTab === tab.key ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'
               }`}
             >
@@ -438,13 +438,13 @@ export default function CoCourtierDetail() {
           <div className="bg-card rounded-[var(--radius)] border border-border w-full max-w-sm overflow-hidden">
             <div className="flex items-center justify-between p-6 border-b border-border">
               <h2 className="text-[16px] font-semibold text-foreground">Modifier le code (Admin)</h2>
-              <button onClick={() => setOverrideCodeOpen(false)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
+              <button onClick={() => setOverrideCodeOpen(false)} className="p-2 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
                 <X size={18} />
               </button>
             </div>
             <div className="p-6">
               {overrideError && (
-                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-[12px] text-red-700">
+                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-2xl text-[12px] text-red-700">
                   {overrideError}
                 </div>
               )}
@@ -454,18 +454,18 @@ export default function CoCourtierDetail() {
                 value={overrideCodeValue}
                 onChange={(e) => setOverrideCodeValue(e.target.value.toUpperCase())}
                 placeholder="CCO-0099"
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
               <p className="mt-1 text-[11px] text-gray-400">Format : CCO-XXXX. Code actuel : {coCourtier.code}</p>
             </div>
             <div className="flex items-center justify-end gap-3 px-6 pb-6">
-              <button onClick={() => setOverrideCodeOpen(false)} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+              <button onClick={() => setOverrideCodeOpen(false)} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-full transition-colors">
                 Annuler
               </button>
               <button
                 onClick={() => overrideCodeMutation.mutate(overrideCodeValue)}
                 disabled={overrideCodeMutation.isPending || !overrideCodeValue}
-                className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+                className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50"
               >
                 {overrideCodeMutation.isPending ? 'Enregistrement...' : 'Confirmer'}
               </button>
@@ -547,7 +547,7 @@ function InfoTab({
           <div className="flex items-center gap-2">
             <button
               onClick={onOverrideCode}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-gray-600 border border-gray-200 rounded-full hover:bg-gray-50 transition-colors"
               title="Réservé aux administrateurs"
             >
               <ShieldCheck size={14} />
@@ -555,7 +555,7 @@ function InfoTab({
             </button>
             <button
               onClick={startEdit}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors"
             >
               <Edit2 size={14} />
               Modifier
@@ -607,16 +607,16 @@ function InfoTab({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="md:col-span-2">
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Raison Sociale</label>
-          <input name="raisonSociale" value={form.raisonSociale || ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+          <input name="raisonSociale" value={form.raisonSociale || ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
         </div>
         <div>
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Forme Juridique</label>
-          <input name="formeJuridique" value={form.formeJuridique || ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+          <input name="formeJuridique" value={form.formeJuridique || ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
         </div>
         <div>
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Résident Tunisien</label>
           <div className="flex items-center gap-2 mt-1.5">
-            <input type="checkbox" name="resident" checked={form.resident === true} onChange={handleChange} className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500" />
+            <input type="checkbox" name="resident" checked={form.resident === true} onChange={handleChange} className="w-4 h-4 text-blue-600 rounded-md border-gray-300 focus:ring-blue-500" />
             <span className="text-[13px] text-gray-700">Oui</span>
           </div>
         </div>
@@ -629,17 +629,17 @@ function InfoTab({
             value={form.identifiantUnique || ''}
             onChange={handleChange}
             placeholder="1234567A"
-            className={`w-full px-3 py-2 border ${errors.identifiantUnique ? 'border-red-500' : 'border-gray-200'} rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
+            className={`w-full px-3 py-2 border ${errors.identifiantUnique ? 'border-red-500' : 'border-gray-200'} rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
           />
           {errors.identifiantUnique && <p className="mt-1 text-[11px] text-red-500">{errors.identifiantUnique}</p>}
         </div>
         <div>
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">RNE</label>
-          <input name="rne" value={form.rne || ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+          <input name="rne" value={form.rne || ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
         </div>
         <div className="md:col-span-2">
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Adresse</label>
-          <input name="adresse" value={form.adresse || ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+          <input name="adresse" value={form.adresse || ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
         </div>
         <div>
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Pays</label>
@@ -650,7 +650,7 @@ function InfoTab({
         </div>
         <div>
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Capital</label>
-          <input type="number" name="capital" value={form.capital ?? ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+          <input type="number" name="capital" value={form.capital ?? ''} onChange={handleChange} className="w-full px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
         </div>
         <div>
           <label className="block text-[12px] font-medium text-gray-700 mb-1.5">Devise par défaut</label>
@@ -662,10 +662,10 @@ function InfoTab({
       </div>
 
       <div className="flex items-center justify-end gap-3 mt-6 pt-6 border-t border-gray-100">
-        <button onClick={() => setEditing(false)} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+        <button onClick={() => setEditing(false)} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-full transition-colors">
           Annuler
         </button>
-        <button onClick={handleSave} disabled={isSaving} className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50">
+        <button onClick={handleSave} disabled={isSaving} className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50">
           {isSaving ? 'Enregistrement...' : 'Enregistrer'}
         </button>
       </div>
@@ -692,7 +692,7 @@ function ContactsTab({
     <div>
       <div className="flex items-center justify-between mb-5">
         <h3 className="text-[15px] font-semibold text-gray-900">Contacts</h3>
-        <button onClick={onAdd} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+        <button onClick={onAdd} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors">
           <Plus size={14} />
           Ajouter un contact
         </button>
@@ -701,7 +701,7 @@ function ContactsTab({
       {contacts.length === 0 ? (
         <p className="text-[13px] text-gray-500 text-center py-8">Aucun contact enregistré.</p>
       ) : (
-        <div className="border border-gray-100 rounded-lg overflow-hidden overflow-x-auto">
+        <div className="border border-gray-100 rounded-2xl overflow-hidden overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
@@ -723,8 +723,8 @@ function ContactsTab({
                   <td className="px-4 py-2.5 text-[13px] text-gray-600">{c.email || '-'}</td>
                   <td className="px-4 py-2.5 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button onClick={() => onEdit(c)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors"><Edit2 size={14} /></button>
-                      <button onClick={() => onDelete(c.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors"><Trash2 size={14} /></button>
+                      <button onClick={() => onEdit(c)} className="p-1.5 rounded-full hover:bg-blue-50 text-blue-600 transition-colors"><Edit2 size={14} /></button>
+                      <button onClick={() => onDelete(c.id)} className="p-1.5 rounded-full hover:bg-red-50 text-red-600 transition-colors"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>
@@ -756,7 +756,7 @@ function ConventionsTab({
     <div>
       <div className="flex items-center justify-between mb-2">
         <h3 className="text-[15px] font-semibold text-gray-900">Conventions de co-courtage (GED)</h3>
-        <button onClick={onAttach} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+        <button onClick={onAttach} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors">
           <Upload size={14} />
           Joindre une convention
         </button>
@@ -768,13 +768,13 @@ function ConventionsTab({
       </p>
 
       {conventions.length === 0 ? (
-        <p className="text-[13px] text-gray-500 text-center py-8 border border-dashed border-gray-200 rounded-lg">
+        <p className="text-[13px] text-gray-500 text-center py-8 border border-dashed border-gray-200 rounded-2xl">
           Aucune convention enregistrée.
         </p>
       ) : (
         <div className="space-y-3 mb-8">
           {conventions.map((conv: any) => (
-            <div key={conv.id} className="flex items-center justify-between p-3 border border-gray-100 rounded-lg">
+            <div key={conv.id} className="flex items-center justify-between p-3 border border-gray-100 rounded-2xl">
               <div className="flex items-center gap-3">
                 <FileText size={18} className="text-gray-400" />
                 <div>
@@ -790,7 +790,7 @@ function ConventionsTab({
                 </div>
               </div>
               {conv.isActive && (
-                <button onClick={() => onDeactivate(conv.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors" title="Archiver">
+                <button onClick={() => onDeactivate(conv.id)} className="p-1.5 rounded-full hover:bg-red-50 text-red-600 transition-colors" title="Archiver">
                   <Trash2 size={14} />
                 </button>
               )}
@@ -805,7 +805,7 @@ function ConventionsTab({
       ) : (
         <div className="space-y-2">
           {documents.map((d: any) => (
-            <div key={d.id} className="flex items-center gap-3 p-2.5 border border-gray-100 rounded-lg">
+            <div key={d.id} className="flex items-center gap-3 p-2.5 border border-gray-100 rounded-2xl">
               <FileText size={16} className="text-gray-400" />
               <p className="text-[13px] text-gray-700">{d.document?.originalName || d.document?.nom}</p>
             </div>
@@ -844,7 +844,7 @@ function BankAccountsTab({
             </p>
           )}
         </div>
-        <button onClick={onAdd} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+        <button onClick={onAdd} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors">
           <Plus size={14} />
           Ajouter un compte
         </button>
@@ -853,7 +853,7 @@ function BankAccountsTab({
       {accounts.length === 0 ? (
         <p className="text-[13px] text-gray-500 text-center py-8">Aucun compte bancaire enregistré.</p>
       ) : (
-        <div className="border border-gray-100 rounded-lg overflow-hidden overflow-x-auto">
+        <div className="border border-gray-100 rounded-2xl overflow-hidden overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
@@ -881,8 +881,8 @@ function BankAccountsTab({
                   <td className="px-4 py-2.5 text-[13px]">{a.isDefault && <CheckCircle2 size={14} className="text-green-600" />}</td>
                   <td className="px-4 py-2.5 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button onClick={() => onEdit(a)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors"><Edit2 size={14} /></button>
-                      <button onClick={() => onDelete(a.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors"><Trash2 size={14} /></button>
+                      <button onClick={() => onEdit(a)} className="p-1.5 rounded-full hover:bg-blue-50 text-blue-600 transition-colors"><Edit2 size={14} /></button>
+                      <button onClick={() => onDelete(a.id)} className="p-1.5 rounded-full hover:bg-red-50 text-red-600 transition-colors"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>
@@ -905,7 +905,7 @@ function FreeFieldsTab({ freeFields, onEdit }: { freeFields: Record<string, any>
     <div>
       <div className="flex items-center justify-between mb-5">
         <h3 className="text-[15px] font-semibold text-gray-900">Champs Libres</h3>
-        <button onClick={onEdit} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+        <button onClick={onEdit} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors">
           <Edit2 size={14} />
           Gérer les champs
         </button>

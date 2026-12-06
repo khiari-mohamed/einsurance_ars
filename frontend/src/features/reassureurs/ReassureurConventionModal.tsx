@@ -71,16 +71,16 @@ export default function ReassureurConventionModal({ reassureurId, onClose }: Pro
 
   return (
     <div className="fixed inset-0 bg-background/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="rounded-2xl border border-border bg-card shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
+      <div className="rounded-3xl border border-border bg-card shadow-pop w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
         <div className="flex items-center justify-between p-6 border-b border-border shrink-0">
-          <h2 className="font-display text-lg font-semibold text-foreground">Nouvelle convention</h2>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-secondary/60 text-muted-foreground hover:text-foreground transition-colors">
+          <h2 className="font-display text-lg font-bold text-foreground">Nouvelle convention</h2>
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-4">
-          {globalError && <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/25 text-[13px] text-destructive">{globalError}</div>}
+          {globalError && <div className="p-3 rounded-2xl bg-destructive/10 border border-destructive/25 text-[13px] text-destructive">{globalError}</div>}
 
           <div>
             <label className="block text-[12px] font-medium text-muted-foreground mb-1.5">
@@ -90,7 +90,7 @@ export default function ReassureurConventionModal({ reassureurId, onClose }: Pro
               onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}
               onDragOver={(e) => e.preventDefault()}
               onClick={() => inputRef.current?.click()}
-              className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border p-6 cursor-pointer hover:bg-secondary/40 transition-colors"
+              className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border p-6 cursor-pointer hover:bg-secondary/40 transition-colors"
             >
               <Upload size={24} className="text-muted-foreground/70" />
               <span className="text-[13px] text-muted-foreground">Cliquez ou glissez-déposez vos fichiers</span>
@@ -102,7 +102,7 @@ export default function ReassureurConventionModal({ reassureurId, onClose }: Pro
           {files.length > 0 && (
             <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
               {files.map((entry) => (
-                <div key={entry.id} className={`flex items-center justify-between p-2.5 rounded-xl border text-[12px] ${
+                <div key={entry.id} className={`flex items-center justify-between p-2.5 rounded-2xl border text-[12px] ${
                   entry.status === 'done' ? 'border-success/25 bg-success/10' :
                   entry.status === 'error' ? 'border-destructive/25 bg-destructive/10' :
                   entry.status === 'uploading' ? 'border-[hsl(var(--chart-4)/0.3)] bg-[hsl(var(--chart-4)/0.1)]' : 'border-border'
@@ -118,7 +118,7 @@ export default function ReassureurConventionModal({ reassureurId, onClose }: Pro
                     </div>
                   </div>
                   {entry.status !== 'uploading' && entry.status !== 'done' && (
-                    <button type="button" onClick={() => setFiles((p) => p.filter((f) => f.id !== entry.id))} className="p-1 rounded hover:bg-destructive/10 text-destructive shrink-0 ml-2">
+                    <button type="button" onClick={() => setFiles((p) => p.filter((f) => f.id !== entry.id))} className="p-1 rounded-full hover:bg-destructive/10 text-destructive shrink-0 ml-2">
                       <Trash2 size={12} />
                     </button>
                   )}
@@ -131,19 +131,19 @@ export default function ReassureurConventionModal({ reassureurId, onClose }: Pro
             <div>
               <label className="block text-[12px] font-medium text-muted-foreground mb-1.5">Date de signature</label>
               <input type="date" value={dateSignature} onChange={(e) => setDateSignature(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20" />
             </div>
             <div>
               <label className="block text-[12px] font-medium text-muted-foreground mb-1.5">Date d'effet</label>
               <input type="date" value={dateEffet} onChange={(e) => setDateEffet(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20" />
             </div>
           </div>
 
           <div>
             <label className="block text-[12px] font-medium text-muted-foreground mb-1.5">Notes</label>
             <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
-              className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none" />
+              className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none" />
             {files.length > 1 && <p className="mt-1 text-[11px] text-muted-foreground/70">Ces métadonnées s'appliquent à tous les fichiers.</p>}
           </div>
         </form>
@@ -154,13 +154,13 @@ export default function ReassureurConventionModal({ reassureurId, onClose }: Pro
             {!submitting && files.length > 0 && `${files.length} fichier${files.length > 1 ? 's' : ''} sélectionné${files.length > 1 ? 's' : ''}`}
           </div>
           <div className="flex gap-3">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-xl transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-full transition-colors">
               Annuler
             </button>
             <button
               onClick={handleSubmit as any}
               disabled={submitting || files.length === 0}
-              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {submitting ? 'Envoi...' : 'Envoyer'}
             </button>

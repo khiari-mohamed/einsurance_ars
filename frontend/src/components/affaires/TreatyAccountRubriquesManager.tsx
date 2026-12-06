@@ -57,19 +57,19 @@ export function TreatyAccountRubriquesManager({ affaireId }: Props) {
             <Plus size={14} /> Ajouter
           </button>
           {isDirty && (
-            <button type="button" onClick={handleSave} disabled={saveMutation.isPending} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50">
+            <button type="button" onClick={handleSave} disabled={saveMutation.isPending} className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50">
               <Save size={13} /> {saveMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
             </button>
           )}
         </div>
       </div>
 
-      {error && <div className="mb-3 p-2.5 bg-red-50 border border-red-200 rounded-lg text-[12px] text-red-700 flex items-center gap-2"><AlertCircle size={14} />{error}</div>}
+      {error && <div className="mb-3 p-2.5 bg-red-50 border border-red-200 rounded-2xl text-[12px] text-red-700 flex items-center gap-2"><AlertCircle size={14} />{error}</div>}
 
       {rows.length === 0 ? (
-        <p className="text-[13px] text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-lg">Aucune rubrique. Cliquez sur "Ajouter".</p>
+        <p className="text-[13px] text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-2xl">Aucune rubrique. Cliquez sur "Ajouter".</p>
       ) : (
-        <div className="border border-gray-100 rounded-lg overflow-hidden">
+        <div className="border border-gray-100 rounded-2xl overflow-hidden">
           <table className="w-full">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
@@ -82,13 +82,13 @@ export function TreatyAccountRubriquesManager({ affaireId }: Props) {
               {rows.map((r, idx) => (
                 <tr key={idx}>
                   <td className="px-3 py-2">
-                    <input value={r.rubrique} onChange={(e) => updateRow(idx, { rubrique: e.target.value })} placeholder="Ex: Incendie" className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <input value={r.rubrique} onChange={(e) => updateRow(idx, { rubrique: e.target.value })} placeholder="Ex: Incendie" className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </td>
                   <td className="px-3 py-2">
-                    <input value={r.compteReference} onChange={(e) => updateRow(idx, { compteReference: e.target.value })} placeholder="Ex: 70510001" className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <input value={r.compteReference} onChange={(e) => updateRow(idx, { compteReference: e.target.value })} placeholder="Ex: 70510001" className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <button type="button" onClick={() => removeRow(idx)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors"><Trash2 size={14} /></button>
+                    <button type="button" onClick={() => removeRow(idx)} className="p-1.5 rounded-full hover:bg-red-50 text-red-600 transition-colors"><Trash2 size={14} /></button>
                   </td>
                 </tr>
               ))}

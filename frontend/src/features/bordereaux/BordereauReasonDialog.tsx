@@ -46,7 +46,7 @@ export default function BordereauReasonDialog({
               maxLength={REASON_MAX_LENGTH}
               onChange={(e) => setReason(e.target.value)}
               rows={4}
-              className="w-full rounded-lg border border-border bg-background p-2 text-sm"
+              className="w-full rounded-2xl border border-border bg-background p-2 text-sm"
             />
             <p className={`mt-1 text-xs ${trimmed.length > 0 && !valid ? 'text-destructive' : 'text-muted-foreground'}`}>
               {REASON_MIN_LENGTH} caractères minimum ({trimmed.length}/{REASON_MAX_LENGTH})

@@ -120,7 +120,7 @@ export default function PaymentOrdersPage() {
                 <div><p className="text-gray-500">Montant</p><p className="font-semibold">{formatCurrency(detail.montant, detail.currency)}</p></div>
               </div>
               {detail.bankAccount && (
-                <div className="p-3 bg-gray-50 rounded-lg space-y-1">
+                <div className="p-3 bg-gray-50 rounded-2xl space-y-1">
                   <p className="font-semibold">Coordonnées bancaires</p>
                   <p>Banque: {detail.bankAccount.banque}</p>
                   <p>RIB/IBAN: {detail.bankAccount.iban || detail.bankAccount.rib}</p>

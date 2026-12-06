@@ -78,7 +78,7 @@ export default function SinistreDocuments({ sinistreId }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="bg-gray-50 p-4 rounded-lg">
+      <div className="bg-gray-50 p-4 rounded-2xl">
         <h3 className="font-semibold mb-4">Ajouter un document</h3>
         <div className="flex gap-4 items-end">
           <div className="flex-1">
@@ -86,7 +86,7 @@ export default function SinistreDocuments({ sinistreId }: Props) {
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
-              className="w-full border rounded-lg px-3 py-2"
+              className="w-full border rounded-2xl px-3 py-2"
             >
               {SINISTRE_DOCUMENT_TYPES.map((type) => (
                 <option key={type} value={type}>{TYPE_LABELS[type]}</option>
@@ -98,14 +98,14 @@ export default function SinistreDocuments({ sinistreId }: Props) {
             <input
               type="file"
               onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-              className="w-full border rounded-lg px-3 py-2"
+              className="w-full border rounded-2xl px-3 py-2"
               accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg"
             />
           </div>
           <button
             onClick={() => uploadMutation.mutate()}
             disabled={!selectedFile || uploadMutation.isPending}
-            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-full hover:bg-blue-700 disabled:opacity-50"
           >
             {uploadMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}
             {uploadMutation.isPending ? 'Envoi...' : 'Ajouter'}
@@ -125,7 +125,7 @@ export default function SinistreDocuments({ sinistreId }: Props) {
             <Loader2 className="animate-spin text-gray-400" size={24} />
           </div>
         ) : rows.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg">
+          <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-2xl">
             Aucun document
           </div>
         ) : (
@@ -135,7 +135,7 @@ export default function SinistreDocuments({ sinistreId }: Props) {
               if (!doc) return null;
               const displayName = doc.originalName ?? doc.nom;
               return (
-                <div key={link.id} className="flex items-center justify-between p-4 bg-white border rounded-lg hover:bg-gray-50">
+                <div key={link.id} className="flex items-center justify-between p-4 bg-white border rounded-2xl hover:bg-gray-50">
                   <div className="flex items-center gap-3 min-w-0">
                     <FileText className="text-blue-600 shrink-0" size={24} />
                     <div className="min-w-0">
@@ -151,7 +151,7 @@ export default function SinistreDocuments({ sinistreId }: Props) {
                   <div className="flex gap-2 shrink-0">
                     <button
                       onClick={() => handleDownload(doc.id, displayName)}
-                      className="p-2 text-blue-600 hover:bg-blue-50 rounded"
+                      className="p-2 text-blue-600 hover:bg-blue-50 rounded-full"
                       title="Télécharger"
                     >
                       <Download size={18} />
@@ -161,7 +161,7 @@ export default function SinistreDocuments({ sinistreId }: Props) {
                         if (confirm(`Supprimer « ${displayName} » ?`)) deleteMutation.mutate(doc.id);
                       }}
                       disabled={deleteMutation.isPending}
-                      className="p-2 text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
+                      className="p-2 text-red-600 hover:bg-red-50 rounded-full disabled:opacity-50"
                       title="Supprimer"
                     >
                       <Trash2 size={18} />

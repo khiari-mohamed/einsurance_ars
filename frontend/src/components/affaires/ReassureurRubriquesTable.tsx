@@ -90,7 +90,7 @@ export default function ReassureurRubriquesTable({
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border">
+    <div className="overflow-x-auto rounded-2xl border border-border">
       <table className="w-full">
         <thead className="border-b border-border bg-secondary/40">
           <tr>

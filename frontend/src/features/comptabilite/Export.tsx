@@ -58,25 +58,25 @@ export default function Export() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-sm font-medium">Format</label>
-            <select value={format} onChange={(e) => setFormat(e.target.value as any)} className="w-full border rounded px-3 py-2 text-sm">
+            <select value={format} onChange={(e) => setFormat(e.target.value as any)} className="w-full border rounded-2xl px-3 py-2 text-sm">
               <option value="SAGE">SAGE</option>
               <option value="CSV_GENERIC">CSV générique</option>
             </select>
           </div>
           <div>
             <label className="text-sm font-medium">Code journal (optionnel)</label>
-            <input value={codeJournal} onChange={(e) => setCodeJournal(e.target.value)} className="w-full border rounded px-3 py-2 text-sm" placeholder="ex: ACH, VTE" />
+            <input value={codeJournal} onChange={(e) => setCodeJournal(e.target.value)} className="w-full border rounded-2xl px-3 py-2 text-sm" placeholder="ex: ACH, VTE" />
           </div>
           <div>
             <label className="text-sm font-medium">Date début</label>
-            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-full border rounded px-3 py-2 text-sm" />
+            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-full border rounded-2xl px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="text-sm font-medium">Date fin</label>
-            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-full border rounded px-3 py-2 text-sm" />
+            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-full border rounded-2xl px-3 py-2 text-sm" />
           </div>
         </div>
-        <button onClick={() => generateMutation.mutate()} disabled={generateMutation.isPending} className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm hover:bg-primary/90 disabled:opacity-50">
+        <button onClick={() => generateMutation.mutate()} disabled={generateMutation.isPending} className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-full text-sm hover:bg-primary/90 disabled:opacity-50">
           <Download size={16} /> {generateMutation.isPending ? 'Génération...' : 'Générer et Télécharger'}
         </button>
       </div>

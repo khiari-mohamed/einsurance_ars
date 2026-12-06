@@ -33,7 +33,7 @@ export default function CoCourtierFreeFieldsModal({ freeFields, onSave, onClose,
       <div className="bg-card rounded-[var(--radius)] border border-border w-full max-w-lg overflow-hidden">
         <div className="flex items-center justify-between p-6 border-b border-border">
           <h2 className="text-[16px] font-semibold text-gray-900">Champs libres</h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
             <X size={18} />
           </button>
         </div>
@@ -48,15 +48,15 @@ export default function CoCourtierFreeFieldsModal({ freeFields, onSave, onClose,
                   placeholder="Libellé"
                   value={row.key}
                   onChange={(e) => updateRow(idx, 'key', e.target.value)}
-                  className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="flex-1 px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
                 <input
                   placeholder="Valeur"
                   value={row.value}
                   onChange={(e) => updateRow(idx, 'value', e.target.value)}
-                  className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="flex-1 px-3 py-2 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
-                <button type="button" onClick={() => removeRow(idx)} className="p-2 rounded-lg hover:bg-red-50 text-red-600 transition-colors">
+                <button type="button" onClick={() => removeRow(idx)} className="p-2 rounded-full hover:bg-red-50 text-red-600 transition-colors">
                   <Trash2 size={16} />
                 </button>
               </div>
@@ -69,10 +69,10 @@ export default function CoCourtierFreeFieldsModal({ freeFields, onSave, onClose,
           </button>
 
           <div className="flex items-center justify-end gap-3 mt-6 pt-6 border-t border-gray-100">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-100 rounded-full transition-colors">
               Annuler
             </button>
-            <button type="submit" disabled={isSaving} className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50">
+            <button type="submit" disabled={isSaving} className="px-4 py-2 text-[13px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50">
               {isSaving ? 'Enregistrement...' : 'Enregistrer'}
             </button>
           </div>

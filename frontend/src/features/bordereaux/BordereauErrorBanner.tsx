@@ -10,7 +10,7 @@ interface Props {
 export default function BordereauErrorBanner({ errors, onDismiss, className = '' }: Props) {
   if (errors.length === 0) return null;
   return (
-    <div role="alert" className={`flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive ${className}`}>
+    <div role="alert" className={`flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive ${className}`}>
       <AlertCircle size={18} className="mt-0.5 flex-shrink-0" />
       <div className="flex-1 min-w-0">
         {errors.length === 1 ? (

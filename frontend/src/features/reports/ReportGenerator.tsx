@@ -110,7 +110,7 @@ export default function ReportGenerator({ affaireId, type }: ReportGeneratorProp
               <select
                 value={formData.cedanteId}
                 onChange={(e) => setFormData({ ...formData, cedanteId: e.target.value })}
-                className="w-full px-3 py-2 border border-border bg-background rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
               >
                 <option value="">Sélectionner...</option>
                 {/* Options will be populated dynamically */}
@@ -122,7 +122,7 @@ export default function ReportGenerator({ affaireId, type }: ReportGeneratorProp
                 <select
                   value={formData.reassureurId}
                   onChange={(e) => setFormData({ ...formData, reassureurId: e.target.value })}
-                  className="w-full px-3 py-2 border border-border bg-background rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                  className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                 >
                   <option value="">Sélectionner...</option>
                   {/* Options will be populated dynamically */}
@@ -141,7 +141,7 @@ export default function ReportGenerator({ affaireId, type }: ReportGeneratorProp
                   type="date"
                   value={formData.dateDebut}
                   onChange={(e) => setFormData({ ...formData, dateDebut: e.target.value })}
-                  className="w-full px-3 py-2 border border-border bg-background rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                  className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                 />
               </div>
               <div>
@@ -150,7 +150,7 @@ export default function ReportGenerator({ affaireId, type }: ReportGeneratorProp
                   type="date"
                   value={formData.dateFin}
                   onChange={(e) => setFormData({ ...formData, dateFin: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="w-full px-3 py-2 border rounded-2xl"
                 />
               </div>
             </div>
@@ -159,7 +159,7 @@ export default function ReportGenerator({ affaireId, type }: ReportGeneratorProp
               <select
                 value={formData.periode}
                 onChange={(e) => setFormData({ ...formData, periode: e.target.value })}
-                className="w-full px-3 py-2 border border-border bg-background rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+                className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
               >
                 <option value="Q1-2024">Q1 2024</option>
                 <option value="Q2-2024">Q2 2024</option>
@@ -190,7 +190,7 @@ export default function ReportGenerator({ affaireId, type }: ReportGeneratorProp
       <button
         onClick={generateReport}
         disabled={loading}
-        className="w-full flex items-center justify-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50"
+        className="w-full flex items-center justify-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 disabled:opacity-50"
       >
         <FileText size={18} />
         {loading ? 'Génération en cours...' : 'Générer le Rapport'}
@@ -204,26 +204,26 @@ export default function ReportGenerator({ affaireId, type }: ReportGeneratorProp
             <div className="flex gap-2">
               <button
                 onClick={printReport}
-                className="flex items-center gap-2 px-3 py-2 border border-border bg-card rounded-lg hover:bg-muted"
+                className="flex items-center gap-2 px-3 py-2 border border-border bg-card rounded-full hover:bg-muted"
               >
                 <Printer size={16} />
                 Imprimer
               </button>
               <button
                 onClick={downloadReport}
-                className="flex items-center gap-2 px-3 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90"
+                className="flex items-center gap-2 px-3 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90"
               >
                 <Download size={16} />
                 Télécharger
               </button>
             </div>
           </div>
-          <iframe src={pdfUrl} className="w-full h-[600px] border rounded-lg" />
+          <iframe src={pdfUrl} className="w-full h-[600px] border rounded-2xl" />
         </div>
       )}
 
       {/* Template Info */}
-      <div className="mt-6 p-4 bg-primary/10 border-l-4 border-primary rounded">
+      <div className="mt-6 p-4 bg-primary/10 border-l-4 border-primary rounded-2xl">
         <h4 className="font-semibold mb-2">Informations du Template</h4>
         <ul className="text-sm text-foreground space-y-1">
           {type === 'note_debit' && (

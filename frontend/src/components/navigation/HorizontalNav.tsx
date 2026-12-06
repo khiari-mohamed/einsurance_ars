@@ -10,6 +10,9 @@ interface Props {
   onOpenAppearance: () => void;
 }
 
+const ACTIVE_PILL = 'bg-rail text-rail-foreground shadow-[0_6px_14px_-6px_hsl(var(--rail-active)/0.55)]';
+const IDLE_ITEM = 'text-muted-foreground hover:bg-secondary hover:text-foreground';
+
 export default function HorizontalNav({ onOpenAppearance }: Props) {
   const { t } = useTranslation();
   const location = useLocation();
@@ -39,118 +42,110 @@ export default function HorizontalNav({ onOpenAppearance }: Props) {
   }, []);
 
   return (
-    <header className="fixed top-0 left-0 right-0 h-16 bg-card border-b border-border flex items-center px-4 lg:px-6 gap-1 z-[60] transition-colors">
-      <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary/25 to-transparent border border-primary/25 flex items-center justify-center flex-shrink-0 mr-2">
-        <img src="/Image1.png" alt="ARS" className="w-5 h-5 object-contain" />
-      </div>
-      <span className="font-display font-semibold text-foreground text-[14px] mr-4 hidden lg:block whitespace-nowrap tracking-wide">
-        {t('sidebar.appName')}
-      </span>
-
-      <div ref={containerRef} className="flex items-center gap-1 overflow-x-auto">
-        {filteredNavigation.map((item) => {
-          const Icon = item.icon;
-          const hasSubItems = !!item.subItems?.length;
-          const isActive = item.href ? location.pathname === item.href : false;
-          const isParentActive = hasSubItems && item.subItems!.some((sub) => isSubItemActive(sub.href));
-          const active = isActive || isParentActive;
-          const isOpen = openMenu === item.nameKey;
-          const label = t(item.nameKey);
-
-          if (item.href) {
-            return (
-              <Link
-                key={item.nameKey}
-                to={item.href}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors"
-                style={active
-                  ? { backgroundColor: 'color-mix(in srgb, var(--ars-primary) 10%, transparent)', color: 'var(--ars-primary)' }
-                  : undefined}
-              >
-                <span className={active ? '' : 'text-muted-foreground'}>
-                  <Icon size={15} />
-                </span>
-                <span className={active ? '' : 'text-secondary-foreground'}>{label}</span>
-              </Link>
-            );
-          }
-
-          return (
-            <div key={item.nameKey} className="relative">
-              <button
-                onClick={() => setOpenMenu(isOpen ? null : item.nameKey)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-secondary"
-                style={active
-                  ? { backgroundColor: 'color-mix(in srgb, var(--ars-primary) 10%, transparent)', color: 'var(--ars-primary)' }
-                  : undefined}
-              >
-                <span className={active ? '' : 'text-muted-foreground'}>
-                  <Icon size={15} />
-                </span>
-                <span className={active ? '' : 'text-secondary-foreground'}>{label}</span>
-                <ChevronDown size={13} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-              </button>
-
-              {isOpen && (
-                <div className="absolute top-full left-0 mt-1 w-56 bg-card border border-border rounded-lg shadow-2xl py-1 z-50">
-                  {item.subItems!
-                    .filter((sub) => canAccessRoute(role, sub.href))
-                    .map((sub) => {
-                      const subActive = isSubItemActive(sub.href);
-                      const subLabel = t(sub.nameKey);
-                      return (
-                        <Link
-                          key={sub.href}
-                          to={sub.href}
-                          onClick={() => setOpenMenu(null)}
-                          className="flex items-center gap-2 px-4 py-2 text-[12px] transition-colors"
-                          style={subActive
-                            ? { color: 'var(--ars-primary)', backgroundColor: 'color-mix(in srgb, var(--ars-primary) 8%, transparent)' }
-                            : undefined}
-                        >
-                          <span
-                            className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-border"
-                            style={subActive ? { backgroundColor: 'var(--ars-primary)' } : undefined}
-                          />
-                          <span className={subActive ? '' : 'text-muted-foreground'}>{subLabel}</span>
-                        </Link>
-                      );
-                    })}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="flex-1" />
-
-      <div className="flex items-center gap-2 flex-shrink-0">
-        <button
-          onClick={onOpenAppearance}
-          title={t('sidebar.appearanceTooltip')}
-          className="p-2 rounded-lg hover:bg-secondary text-muted-foreground transition-colors"
-        >
-          <Settings2 size={17} />
-        </button>
-
-        <div
-          className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 select-none"
-          style={{ backgroundColor: 'var(--ars-primary)', color: 'hsl(var(--primary-foreground))' }}
-        >
-          {initials()}
+    <header className="fixed top-0 left-0 right-0 z-[60] px-3 pt-3 lg:px-4">
+      <div className="flex h-[64px] items-center gap-1 rounded-full border border-border bg-card px-3 shadow-card transition-colors lg:px-4">
+        <div className="mr-2 flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary">
+          <img src="/Image1.png" alt="ARS" className="h-6 w-6 object-contain" />
         </div>
-        <span className="text-[13px] text-secondary-foreground hidden md:block whitespace-nowrap">
-          {displayName()}
+        <span className="mr-4 hidden whitespace-nowrap font-display text-[14px] font-bold tracking-[-0.02em] text-foreground lg:block">
+          {t('sidebar.appName')}
         </span>
 
-        <button
-          onClick={logout}
-          title={t('sidebar.logoutTooltip')}
-          className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-        >
-          <LogOut size={16} />
-        </button>
+        <div ref={containerRef} className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {filteredNavigation.map((item) => {
+            const Icon = item.icon;
+            const hasSubItems = !!item.subItems?.length;
+            const isActive = item.href ? location.pathname === item.href : false;
+            const isParentActive = hasSubItems && item.subItems!.some((sub) => isSubItemActive(sub.href));
+            const active = isActive || isParentActive;
+            const isOpen = openMenu === item.nameKey;
+            const label = t(item.nameKey);
+
+            const itemClass = `flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap transition-all duration-150 active:scale-[0.98] ${
+              active ? ACTIVE_PILL : IDLE_ITEM
+            }`;
+
+            if (item.href) {
+              return (
+                <Link key={item.nameKey} to={item.href} className={itemClass}>
+                  <Icon size={15} />
+                  <span>{label}</span>
+                </Link>
+              );
+            }
+
+            return (
+              <div key={item.nameKey} className="relative">
+                <button onClick={() => setOpenMenu(isOpen ? null : item.nameKey)} className={itemClass}>
+                  <Icon size={15} />
+                  <span>{label}</span>
+                  <ChevronDown size={13} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {isOpen && (
+                  <div className="absolute top-full left-0 z-50 mt-3 w-60 rounded-3xl border border-border bg-popover p-2 shadow-pop">
+                    {item.subItems!
+                      .filter((sub) => canAccessRoute(role, sub.href))
+                      .map((sub) => {
+                        const subActive = isSubItemActive(sub.href);
+                        const subLabel = t(sub.nameKey);
+                        return (
+                          <Link
+                            key={sub.href}
+                            to={sub.href}
+                            onClick={() => setOpenMenu(null)}
+                            className={`flex items-center gap-2.5 rounded-full px-3.5 py-2.5 text-[12.5px] transition-colors ${
+                              subActive
+                                ? 'bg-accent font-semibold text-accent-foreground'
+                                : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                            }`}
+                          >
+                            <span
+                              className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-border"
+                              style={subActive ? { backgroundColor: 'var(--ars-primary)' } : undefined}
+                            />
+                            <span>{subLabel}</span>
+                          </Link>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex-1" />
+
+        <div className="flex flex-shrink-0 items-center gap-1.5">
+          <button
+            onClick={onOpenAppearance}
+            title={t('sidebar.appearanceTooltip')}
+            aria-label={t('sidebar.appearanceTooltip')}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-secondary hover:text-foreground active:scale-95"
+          >
+            <Settings2 size={17} />
+          </button>
+
+          <div
+            className="flex h-10 w-10 flex-shrink-0 select-none items-center justify-center rounded-full text-[12px] font-bold"
+            style={{ backgroundColor: 'var(--ars-primary)', color: 'hsl(var(--primary-foreground))' }}
+          >
+            {initials()}
+          </div>
+          <span className="hidden whitespace-nowrap text-[13px] font-semibold text-foreground md:block">
+            {displayName()}
+          </span>
+
+          <button
+            onClick={logout}
+            title={t('sidebar.logoutTooltip')}
+            aria-label={t('sidebar.logoutTooltip')}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-destructive/10 hover:text-destructive active:scale-95"
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
       </div>
     </header>
   );

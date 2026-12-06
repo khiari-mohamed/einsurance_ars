@@ -64,7 +64,7 @@ export default function SinistreForm() {
         <button onClick={() => navigate('/sinistres')} className="text-muted-foreground hover:text-foreground">
           <ArrowLeft size={24} />
         </button>
-        <h1 className="font-display text-3xl font-semibold text-foreground">Nouveau Sinistre</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Nouveau Sinistre</h1>
       </div>
 
       <form onSubmit={handleSubmit} className="bg-card rounded-[var(--radius)] border border-border p-6 space-y-6">
@@ -75,7 +75,7 @@ export default function SinistreForm() {
               required
               value={formData.affaireId}
               onChange={(e) => selectAffaire(e.target.value)}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+              className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             >
               <option value="">Sélectionner une affaire</option>
               {affaires?.data?.map((a) => (
@@ -85,7 +85,7 @@ export default function SinistreForm() {
           </div>
 
           {selectedAffaire && (
-            <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3 text-sm">
               <strong>Affaire extraite :</strong> {selectedAffaire.numero} · {selectedAffaire.currency} · {selectedAffaire.cedante.raisonSociale}
               {selectedAffaire.facultativeData?.garantie && <span> · Couverture : {selectedAffaire.facultativeData.garantie}</span>}
             </div>
@@ -97,7 +97,7 @@ export default function SinistreForm() {
               type="text"
               value={formData.numerPolice}
               onChange={(e) => setFormData({ ...formData, numerPolice: e.target.value })}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+              className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             />
           </div>
 
@@ -108,7 +108,7 @@ export default function SinistreForm() {
               type="date"
               value={formData.dateSurvenance}
               onChange={(e) => setFormData({ ...formData, dateSurvenance: e.target.value })}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+              className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             />
           </div>
 
@@ -119,7 +119,7 @@ export default function SinistreForm() {
               placeholder="ex. 01/01/2026 - 31/12/2026"
               value={formData.periodeCouverture}
               onChange={(e) => setFormData({ ...formData, periodeCouverture: e.target.value })}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+              className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             />
           </div>
 
@@ -129,7 +129,7 @@ export default function SinistreForm() {
               type="number" step="0.001"
               value={formData.reserves ?? ''}
               onChange={(e) => setFormData({ ...formData, reserves: e.target.value ? Number(e.target.value) : undefined })}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+              className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             />
           </div>
 
@@ -139,7 +139,7 @@ export default function SinistreForm() {
               type="text"
               value={formData.cause}
               onChange={(e) => setFormData({ ...formData, cause: e.target.value })}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+              className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             />
           </div>
 
@@ -149,7 +149,7 @@ export default function SinistreForm() {
               type="text"
               value={formData.lieu}
               onChange={(e) => setFormData({ ...formData, lieu: e.target.value })}
-              className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+              className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             />
           </div>
         </div>
@@ -160,7 +160,7 @@ export default function SinistreForm() {
             value={formData.description}
             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
             rows={4}
-            className="w-full border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+            className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
           />
         </div>
 
@@ -169,13 +169,13 @@ export default function SinistreForm() {
             type="checkbox"
             checked={formData.appelAuComptant}
             onChange={(e) => setFormData({ ...formData, appelAuComptant: e.target.checked })}
-            className="rounded"
+            className="rounded-2xl"
           />
           <span className="text-sm">Appel au comptant anticipé</span>
         </label>
 
         {selectedAffaire && (
-          <div className="bg-primary/10 border border-primary/30 rounded-lg p-4">
+          <div className="bg-primary/10 border border-primary/30 rounded-2xl p-4">
             <p className="text-sm font-medium text-primary mb-2">
               Réassureurs sur cette affaire ({selectedAffaire.reassureurs?.length ?? 0})
             </p>
@@ -191,13 +191,13 @@ export default function SinistreForm() {
         )}
 
         <div className="flex justify-end gap-4">
-          <button type="button" onClick={() => navigate('/sinistres')} className="px-6 py-2 border border-border rounded-lg hover:bg-muted">
+          <button type="button" onClick={() => navigate('/sinistres')} className="px-6 py-2 border border-border rounded-full hover:bg-muted">
             Annuler
           </button>
           <button
             type="submit"
             disabled={createMutation.isPending}
-            className="px-6 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50"
+            className="px-6 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 disabled:opacity-50"
           >
             {createMutation.isPending ? 'Création...' : 'Créer Sinistre'}
           </button>

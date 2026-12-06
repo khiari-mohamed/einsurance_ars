@@ -11,7 +11,7 @@ const COLORS = [
   'hsl(var(--chart-1))',
   'hsl(var(--chart-3))',
   'hsl(var(--warning))',
-  'hsl(var(--chart-5))',
+  'hsl(var(--chart-4))',
   'hsl(var(--destructive))',
   'hsl(var(--chart-4))',
   'hsl(var(--chart-2))',
@@ -24,7 +24,7 @@ const PIE_GRADIENTS: [string, string][] = [
   ['hsl(var(--chart-1))', 'hsl(var(--chart-1) / 0.6)'],
   ['hsl(var(--chart-3))', 'hsl(var(--chart-3) / 0.6)'],
   ['hsl(var(--warning))', 'hsl(var(--warning) / 0.6)'],
-  ['hsl(var(--chart-5))', 'hsl(var(--chart-5) / 0.6)'],
+  ['hsl(var(--chart-4))', 'hsl(var(--chart-4) / 0.6)'],
   ['hsl(var(--destructive))', 'hsl(var(--destructive) / 0.6)'],
   ['hsl(var(--chart-4))', 'hsl(var(--chart-4) / 0.6)'],
   ['hsl(var(--chart-2))', 'hsl(var(--chart-2) / 0.6)'],
@@ -203,7 +203,7 @@ export default function PortfolioReport() {
       <div className="flex justify-between items-center">
         <div>
           <p className="font-mono-label text-[11px] text-primary mb-1">Portefeuille</p>
-          <h1 className="font-display text-2xl font-semibold text-foreground">Rapport Portfolio</h1>
+          <h1 className="font-display text-2xl font-bold text-foreground">Rapport Portfolio</h1>
         </div>
         <div className="flex gap-2">
           <button
@@ -291,7 +291,7 @@ export default function PortfolioReport() {
         <div className="relative bg-card/80 backdrop-blur-xl rounded-[var(--radius)] p-5 border border-border overflow-hidden">
           <div className="absolute -top-16 -right-16 w-56 h-56 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-20 -left-10 w-48 h-48 bg-[hsl(var(--chart-3)/0.10)] rounded-full blur-3xl pointer-events-none" />
-          <h3 className="relative font-display text-lg font-semibold text-foreground mb-4">Performance par {filters.groupBy === 'branche' ? 'Branche' : filters.groupBy === 'cedante' ? 'Cédante' : 'Type'}</h3>
+          <h3 className="relative font-display text-lg font-bold text-foreground mb-4">Performance par {filters.groupBy === 'branche' ? 'Branche' : filters.groupBy === 'cedante' ? 'Cédante' : 'Type'}</h3>
           <div className="relative">
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={perfArray} barGap={8} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -323,9 +323,9 @@ export default function PortfolioReport() {
         </div>
 
         <div className="relative bg-card/80 backdrop-blur-xl rounded-[var(--radius)] p-5 border border-border overflow-hidden">
-          <div className="absolute -top-16 -left-16 w-56 h-56 bg-[hsl(var(--chart-5)/0.10)] rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -top-16 -left-16 w-56 h-56 bg-[hsl(var(--chart-4)/0.10)] rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-16 -right-16 w-48 h-48 bg-[hsl(var(--warning)/0.10)] rounded-full blur-3xl pointer-events-none" />
-          <h3 className="relative font-display text-lg font-semibold text-foreground mb-4">Distribution des Primes</h3>
+          <h3 className="relative font-display text-lg font-bold text-foreground mb-4">Distribution des Primes</h3>
           <div className="relative">
             <ResponsiveContainer width="100%" height={300}>
               <PieChart>
@@ -363,14 +363,14 @@ export default function PortfolioReport() {
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
               <span className="text-[11px] font-mono-label text-muted-foreground">Total Primes</span>
-              <span className="text-lg font-display font-semibold text-foreground mt-0.5">{formatCurrency(totalPrimes)}</span>
+              <span className="text-lg font-display font-bold text-foreground mt-0.5">{formatCurrency(totalPrimes)}</span>
             </div>
           </div>
         </div>
       </div>
 
       <div className="bg-card rounded-[var(--radius)] p-5 border border-border">
-        <h3 className="font-display text-lg font-semibold text-foreground mb-4">Détails Performance</h3>
+        <h3 className="font-display text-lg font-bold text-foreground mb-4">Détails Performance</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-secondary/50">
@@ -414,7 +414,7 @@ export default function PortfolioReport() {
       </div>
 
       <div className="bg-card rounded-[var(--radius)] p-5 border border-border">
-        <h3 className="font-display text-lg font-semibold text-foreground mb-4">Concentration des Risques</h3>
+        <h3 className="font-display text-lg font-bold text-foreground mb-4">Concentration des Risques</h3>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div>
             <h4 className="text-sm font-medium text-muted-foreground mb-3">Top 10</h4>
@@ -464,7 +464,7 @@ function KPICard({ title, value, icon, color }: { title: string; value: string; 
         <p className="text-sm text-muted-foreground font-medium">{title}</p>
         <span className={s.icon}>{icon}</span>
       </div>
-      <p className="relative text-2xl font-display font-semibold text-foreground">{value}</p>
+      <p className="relative text-2xl font-display font-bold text-foreground">{value}</p>
     </div>
   );
 }

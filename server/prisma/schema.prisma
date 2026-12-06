@@ -1,6 +1,57 @@
 // ============================================================
-// ARS RÉASSURANCE ERP — Complete Prisma Schema
+// ARS RÉASSURANCE ERP — Prisma schema v4 (v3 + audit round 3 + FAC/OB meeting decision)
 // PostgreSQL + NestJS
+//
+// SOURCE HIERARCHY: CDC PDF + PR24 PDF > docx > core-archi.
+// Tags used in comments:
+//   [CDC p.x] / [PR24 p.x]  = required by the client PDFs
+//   [ASSUMPTION]            = our choice, not stated by the PDFs, confirm with ARS
+//   [OPEN]                  = business question still open with ARS, NOT enforced anywhere
+//   [DB-RULE]               = enforced by sql/03_contract.sql or sql/04_contract_v4.sql (CHECK / index / trigger)
+//   [SERVICE-RULE]          = cannot be enforced by the DB, must be enforced in code
+//
+// CONVENTIONS
+//   * Money            : Decimal(20,3)  (TND has 3 decimals, never Float)
+//   * Rates            : Decimal(15,6)  (FX rates, TND per 1 unit of currency)
+//   * Percentages      : Decimal(7,4), stored AS PERCENT (32.5 = 32.5 %), never 0.325
+//   * Shares (partPct) : % of the 100 % risk. NO "must total 100 %" rule [CDC p.10 sample = 17 %]
+//   * Currency codes   : always a FK to Currency.code (TND must be seeded)
+//   * Actor columns    : always a FK to User (audit trail integrity)
+//
+// CHANGES v4 (vs v3)
+//   FAC/OB (client meeting decision: "special case, treated like a Traité for now, no separate UI module,
+//   exact definition still unclear -> do not invent rules")
+//   - FacObAffaire, FacObCession, Sinistre.facObCessionId, Assure.facObCessions REMOVED
+//     (their capacity / declaration fields were our invention, not client rules).
+//   - FAC/OB is now an Affaire with type = FAC_OB whose detail row is a TraiteAffaire
+//     (TraiteAffaire.affaireType is TRAITE or FAC_OB). It therefore inherits, with ZERO new tables:
+//     sections + placements, XOL lines (PMD/priorité/portée), PMD instalments, parameter versions,
+//     situations, liquidations, claims, bordereaux, accounting, GED. This also closes AUDIT-037
+//     (no third XOL parent needed).
+//   - JournalEntryType.PASSATION_CA_FAC_OB REMOVED: FAC/OB uses PASSATION_CA_TRAITE.
+//   - Affaire.type = FAC_OB keeps it identifiable as a special case (filters, reports, future rules).
+//   Other fixes
+//   + NonProportionalLine.epi and tauxPrime are now OPTIONAL (client only confirmed "pas de XOL sans PMD")
+//   + TraiteSection.retention / capacite                         [PR24 p.8: rétention, capacité par forme de traité]
+//   + TreatyParameterVersion.tauxParticipationBeneficiaires      [PR24 p.8: participation aux bénéfices]
+//   + BordereauPayment.lettrageId (compensation traceability, AUDIT-036)
+//   + Bordereau: dateInception, businessLibelle, classeLibelle, anneeSouscription      [CDC p.19 claim account header]
+//   + Bordereau: montantCommissionCedante, montantCommissionArs, montantNet           [PR24 p.8-9 content]
+//   + sql/04_contract_v4.sql closes AUDIT-034, 035, 036, 039, 040, 041 (+ section/rubrique/claim consistency)
+//   * AUDIT-038 (leader required?) and AUDIT-042 (zero journal lines?) stay [OPEN], see the SQL file
+//
+// CHANGES v3 (vs v2), kept for history
+//   + FAC_OB affair type [CDC p.2 tree]
+//   + BANQUE_ARS removed from FinancialPartyType (banks are BankMovement, not a counterparty)
+//   + BordereauPayment now points at the real Encaissement / Decaissement
+//   + TreatyAccountRubrique can point at PlanComptable
+//   + DocumentLink covers Situation, Settlement, BankMovement, JournalEntry, Company
+//   + All actor scalars (…UserId, uploadedById, …) are real FKs to User
+//   + AffaireReassureur.commissionDecaissementId is a real FK
+//   + DataTransferJob / BackupJob for Fichier > Utilitaires           [CDC p.7]
+//   + 2 renamed fields (column names kept via @map):
+//       Sinistre.reglementCedanteVerifiePar -> reglementCedanteVerifieParId
+//       JournalEntry.validatedBy            -> validatedByUserId
 // ============================================================
 
 generator client {
@@ -17,28 +68,54 @@ datasource db {
 // ============================================================
 
 enum UserRole {
-  DIRECTION_COMMERCIALE // Prospection, deal creation, En cotation only
-  DIRECTION_REASSURANCE // Full technical access, validation, sinistres, placement
-  DIRECTION_GENERALE // Read-only all modules + KPI reports
-  DAF // Direction Administrative & Financière — Finances + Compta
-  SERVICE_IRDS // Sinistres module only — claim tracking
+  DIRECTION_COMMERCIALE // [ASSUMPTION] limited to EN_COTATION
+  DIRECTION_REASSURANCE
+  DIRECTION_GENERALE // read-only
+  DAF
+  SERVICE_IRDS
   SUPER_ADMIN
 }
 
+// Actors named in the PDFs that are functions, not menu profiles [CDC p.4-5, PR24 p.11-13]
+enum UserFonction {
+  CHARGE_DOSSIER // "chargé de dossier / chargé de compte"
+  DIRECTEUR_TECHNIQUE // validates quotation, bordereaux, claims
+  SERVICE_FINANCIER
+  SERVICE_COMPTABLE
+  RESPONSABLE_FINANCIER
+}
+
 enum AffaireStatut {
-  EN_COTATION
-  PREVISION
+  EN_COTATION // CDC wording: "Pour cotation"
+  PREVISION // meaning not defined in the PDFs [ASSUMPTION: linear flow]
   PLACEMENT_REALISE
 }
 
+// FAC_OB = "Fac/Ob", third branch of the classification tree [CDC p.2].
+// The PDFs name it but give NO fields and NO workflow. Client decision (meeting): it is a special case,
+// handled like a TRAITE for now, with no separate UI module, exact meaning still unclear.
+// => An Affaire of type FAC_OB carries a TraiteAffaire detail row (see TraiteAffaire.affaireType).
+// [OPEN] ask ARS: exact definition, capacity rules, who declares risks, how often, proportional vs XOL.
+// Do NOT add FAC/OB-specific columns until those answers exist.
 enum AffaireType {
   FACULTATIVE
   TRAITE
+  FAC_OB
+}
+
+enum AffaireOrigine {
+  NOUVELLE
+  RENOUVELLEMENT // [CDC p.3 "Prospection et/ou renouvellement"]
 }
 
 enum ModePaiement {
-  PAR_AFFAIRE // Paiement à part hors situation
-  PAR_SITUATION // Paiement inclus dans la situation — batched netting
+  PAR_AFFAIRE
+  PAR_SITUATION
+}
+
+enum PayeurPrime {
+  ASSURE // "Client ARS" flow: 4 records [CDC p.12]
+  CEDANTE
 }
 
 enum ReassuranceType {
@@ -80,36 +157,105 @@ enum NegotiationStatus {
   REFUSEE
 }
 
+enum CotationReponse {
+  EN_ATTENTE
+  OFFRE
+  REFUS
+  SANS_REPONSE
+}
+
+enum AffaireValidationGate {
+  COTATION // after slip de cotation [CDC p.4 first diamond]
+  BORDEREAUX // before accounting registration [CDC p.4 second diamond]
+}
+
+enum ValidationDecision {
+  VALIDE
+  REFUSE
+}
+
+enum TiersCategorie {
+  REASSUREUR
+  COMPAGNIE_ASSURANCE
+  COURTIER_REASSURANCE
+  CLIENT
+}
+
+// Order follows [CDC p.5 + PR24 p.12-13]
 enum SinistreStatut {
-  DECLARE
-  EN_COURS_VALIDATION
+  DECLARE // 1. declaration received from cédante / client
+  REGLEMENT_VERIFIE // 2. cédante has actually paid the claim
+  EN_COURS_VALIDATION // waiting for Directeur Technique
+  VALIDE // validated + registered in the app (step 3)
+  REJETE // refused, back to step 1
+  DECLARE_REASSUREURS // 4.
+  COMPTABILISE // 5. accounting entry of the claim
+  EN_RECUPERATION // 6. cash receipt or compensation
+  RECUPERE
+  FLUX_COMPTABILISES // 7.
+  CLOS
+}
+
+enum SinistreEventType {
+  DECLARATION_RECUE
+  REGLEMENT_CEDANTE_VERIFIE
+  VALIDATION_DEMANDEE
   VALIDE
   REJETE
-  DECLARE_REASSUREURS
-  EN_RECUPERATION
-  RECUPERE
+  ENREGISTRE
+  DECLARE_REASSUREUR // one event per reinsurer
+  RELANCE_REASSUREUR
+  REPONSE_REASSUREUR
+  BORDEREAU_SINISTRE_SIGNE_RECU // [PR24 p.13]
+  DEMANDE_REGLEMENT
+  COMPTABILISE
+  APPEL_COMPTANT_DECLENCHE
+  RECUPERATION_ENCAISSEE
+  RECUPERATION_COMPENSEE
+  SAP_DECLARE
+  MISE_A_JOUR
+  FLUX_COMPTABILISES
   CLOS
+  AUTRE
+}
+
+enum NotificationRelay {
+  CEDANTE_VERS_ARS
+  ARS_VERS_REASSUREUR // [PR24 p.12: cédante -> courtier -> réassureur]
 }
 
 enum CashCallStatut {
   DECLENCHE
-  REINSUREUR_CONTACTE
+  REASSUREUR_CONTACTE // typo fixed (was REINSUREUR_CONTACTE)
   EN_ATTENTE_PAIEMENT
   PAIEMENT_RECU
   LETTRE
 }
 
-enum RecoveryMethod {
-  ENCAISSEMENT_DIRECT
-  COMPENSATION // netted from next premium
+enum CashCallInitiateur {
+  CEDANTE // [CDC p.10, PR24 p.13-14]
+  ARS // docx claim, not in PDFs
 }
 
+enum RecoveryMethod {
+  ENCAISSEMENT_DIRECT
+  COMPENSATION // deducted from premium [CDC p.5]
+}
+
+enum SinistreRecoveryStatut {
+  ATTENDU
+  RECU
+  COMPENSE
+  ANNULE
+}
+
+// BANQUE_ARS removed: ARS's own bank is modelled by CompanyBankAccount + BankMovement,
+// never as the counterparty of a receipt or a payment.
 enum FinancialPartyType {
   ASSURE
   CEDANTE
   REASSUREUR
   CO_COURTIER
-  BANQUE_ARS
 }
 
 enum FinancialMovementType {
@@ -117,20 +263,36 @@ enum FinancialMovementType {
   DECAISSEMENT
 }
 
+// 4 records of the Client ARS flow [CDC p.12]. Order is NOT forced by the DB:
+// the questionnaire says "certaines étapes peuvent être regroupées".
+enum FluxFacStep {
+  ENC_ASSURE // 1. premium received from the insured
+  DEC_CEDANTE_100 // 2. 100 % paid to cédante, no brokerage deducted
+  ENC_CEDANTE_NET // 3. net of cédante commission received back
+  DEC_REASSUREURS // 4. net of ARS brokerage paid to reinsurers
+}
+
 enum SettlementMode {
   PAR_AFFAIRE
   PAR_SITUATION
 }
 
+enum SituationCote {
+  CEDANTE // [CDC p.12 a)]
+  REASSUREUR // [CDC p.12-13 b)]
+}
+
 enum SituationSoldeDirection {
-  CEDANTE_DOIT // DEBIT > CREDIT — cedant pays ARS
-  ARS_DOIT // CREDIT > DEBIT — ARS pays via reinsurers
+  CEDANTE_DOIT // cédante-side: DEBIT > CREDIT, cédante pays ARS
+  ARS_DOIT // cédante-side: CREDIT > DEBIT, ARS pays via reinsurers
+  ARS_DOIT_REASSUREUR // reinsurer-side: balance payable TO the reinsurer
+  REASSUREUR_DOIT // reinsurer-side: balance payable BY the reinsurer
   EQUILIBRE
 }
 
 enum TraiteLiquidationStatut {
-  SIMULATION // computed and saved, not yet confirmed
-  VALIDEE // confirmed — treated as the record of what was liquidated
+  SIMULATION
+  VALIDEE
 }
 
 enum OrdreVirementStatut {
@@ -140,43 +302,54 @@ enum OrdreVirementStatut {
   SWIFT_RECU
 }
 
+enum DecaissementStatut {
+  BROUILLON
+  APPROUVE
+  EXECUTE
+  REJETE
+}
+
 enum JournalEntryStatut {
   BROUILLON
   VALIDE
 }
 
+// PASSATION_CA_FAC_OB removed in v4: FAC/OB follows the Traité accounting scheme (client decision).
 enum JournalEntryType {
-  PASSATION_CA_FACULTATIVE // bordereau de cession — fac
-  PASSATION_CA_TRAITE // bordereau de cession — treaty (quarterly/annual)
-  ENCAISSEMENT_PRIME_CEDEE // bank debit, cedante credit
-  REGLEMENT_REASSUREUR // reassureur debit, bank credit
-  GAIN_DE_CHANGE // FX difference — positive
-  PERTE_DE_CHANGE // FX difference — negative
+  PASSATION_CA_FACULTATIVE
+  PASSATION_CA_TRAITE // also used for FAC_OB affaires
+  ENCAISSEMENT_PRIME_CEDEE
+  REGLEMENT_REASSUREUR
+  ENCAISSEMENT_ASSURE // Client ARS step 1 [ASSUMPTION: accounts not given in CDC]
+  REGLEMENT_CEDANTE_100 // Client ARS step 2 [ASSUMPTION]
+  COMPTABILISATION_SINISTRE // [CDC p.5 step 5]
+  RECUPERATION_SINISTRE_REASSUREUR
+  REGLEMENT_SINISTRE_CEDANTE
+  GAIN_DE_CHANGE
+  PERTE_DE_CHANGE
   SAP_RECONSTITUTION
   LIQUIDATION_TRAITE
-  RECUPERATION_SINISTRE_REASSUREUR
+  EXTOURNE // reversal of a validated entry
 }
 
 enum BordereauType {
-  CESSION_CEDANTE // Note de Débit / Bordereau cession — for cedant
-  CESSION_REASSUREUR // Bordereau cession — for reinsurer
-  SINISTRE_FACULTATIVE // Claim bordereau
-  SITUATION_TRAITE // Treaty statement of accounts
-  FACTURE_DEPOT_PRIME // Reinsurance premium invoice (XOL deposit)
-  NOTE_DE_CREDIT // Note de Crédit
-  ETAT_DE_TRANSFERT // Etat de Transfert
-  SITUATION_FINANCIERE // Situation Financière
-  FACTURE_PRIME_REASSURANCE_DEPOT // Reinsurance Premium Invoice — variant A (deposit)
-  FACTURE_PRIME_REASSURANCE_AJUSTEMENT // Reinsurance Premium Invoice — variant B (adjustment)
+  CESSION_CEDANTE
+  CESSION_REASSUREUR
+  SINISTRE_FACULTATIVE
+  SITUATION_TRAITE
+  FACTURE_DEPOT_PRIME
+  NOTE_DE_CREDIT
+  NOTE_DE_DEBIT
+  DECOMPTE
+  ETAT_DE_TRANSFERT
+  ETAT_CA_TRIMESTRIEL // [PR24 p.10]
+  SITUATION_FINANCIERE
+  FACTURE_PRIME_REASSURANCE_DEPOT
+  FACTURE_PRIME_REASSURANCE_AJUSTEMENT
+  ETAT_SINISTRES_PERIODIQUE_TRAITE // [PR24 p.13]
+  ETAT_SAP_ANNUEL_TRAITE // non-proportional, year-end [CDC p.11]
 }
 
-// ============================================================
-// CHANGED: BordereauStatut — extended from 3 to 6 states to support
-// the real validation → send → payment → archive lifecycle.
-// REJETE is intentionally NOT a persisted status — a rejection folds
-// the bordereau back to BROUILLON (see BordereauxService.reject());
-// the reason is snapshotted on `rejectionReason` and logged to AuditLog.
-// ============================================================
 enum BordereauStatut {
   BROUILLON
   EN_VALIDATION
@@ -187,7 +360,12 @@ enum BordereauStatut {
   ANNULE
 }
 
-// NEW
+// [PR24 p.8] the bordereau can be issued by ARS or by the local cédante
+enum BordereauEmetteur {
+  ARS
+  CEDANTE_LOCALE
+}
+
 enum PaymentMode {
   VIREMENT
   CHEQUE
@@ -203,6 +381,8 @@ enum DocumentStatut {
   REJETE
 }
 
+// Covers every record type that owns a GED panel [docx 10.1: "every record in every module"].
+// FAC_OB / TRAITE / FACULTATIVE details are reached through their AFFAIRE.
 enum DocumentEntityType {
   ASSURE
   CEDANTE
@@ -214,11 +394,35 @@ enum DocumentEntityType {
   DECAISSEMENT
   ORDRE_PAIEMENT
   BORDEREAU
+  SITUATION
+  SETTLEMENT
+  BANK_MOVEMENT
+  JOURNAL_ENTRY
+  COMPANY
+}
+
+// First 5 = PR24 p.6 physical file. Others = docx/CDC p.8-9 conventions, SWIFT [PR24 p.11]
+enum DocumentTypeCode {
+  NOTE_SYNTHESE
+  SLIP_COTATION
+  ORDRE_ASSURANCE
+  SLIP_COUVERTURE
+  BORDEREAU_CESSION_CEDANTE
+  BORDEREAU_CESSION_REASSUREUR
+  CONVENTION_CEDANTE
+  CONVENTION_REASSUREUR
+  CONVENTION_CO_COURTIER
+  DECLARATION_SINISTRE
+  BORDEREAU_SINISTRE_SIGNE
+  SWIFT
+  CONTRAT
+  KYC
+  AUTRE
 }
 
 enum CommissionMode {
-  CALCULABLE // Taux ARS × prime cédée par réassureur
-  FORFAITAIRE // flat fee — manually entered
+  CALCULABLE // Taux ARS x prime cédée par réassureur [CDC p.9]
+  FORFAITAIRE // free numeric amount [CDC p.9]
 }
 
 enum FxGainLossType {
@@ -226,14 +430,27 @@ enum FxGainLossType {
   PERTE
 }
 
+// Needed to sign a gain/loss correctly: same rate move is a gain on a receivable and a loss on a payable
+enum FxSens {
+  CREANCE // we receive foreign currency (encaissement)
+  DETTE // we pay foreign currency (décaissement)
+}
+
 enum WorkflowTaskType {
-  VALIDATION_SINISTRE // director must approve claim
-  CASH_CALL_FOLLOW_UP // IRDS follows up reinsurer payment
-  RENOUVELLEMENT_TRAITE // Jan 1st renewal reminder (threshold re-param)
-  SAP_ANNUEL_31_DEC // non-prop treaty SAP statement at year-end
-  AVIS_SINISTRE_REASSUREUR // proportional treaty — notify reinsurers above threshold
-  SITUATION_A_COMPILER // periodic situation due
-  INTER_DEPARTEMENT_HANDOFF // chargé de dossier → DAF handoff for treaty settlement
+  VALIDATION_COTATION
+  VALIDATION_BORDEREAUX
+  VALIDATION_SINISTRE
+  VERIFIER_REGLEMENT_CEDANTE
+  CASH_CALL_FOLLOW_UP
+  RENOUVELLEMENT_TRAITE
+  SAP_ANNUEL_31_DEC
+  AVIS_SINISTRE_REASSUREUR
+  SITUATION_A_COMPILER
+  INTER_DEPARTEMENT_HANDOFF
+  PRIME_ENCAISSEE_NOTIFIER // finance -> chargé de dossier [PR24 p.11]
+  ORDRE_REGLEMENT_REASSUREUR // chargé de dossier -> finance [PR24 p.11]
+  SWIFT_A_JOINDRE
+  ETAT_CA_TRIMESTRIEL_A_PRODUIRE
 }
 
 enum WorkflowTaskStatut {
@@ -248,58 +465,87 @@ enum IntegrationExportFormat {
   EXCEL
 }
 
+// Fichier > Utilitaires: import / export / backup [CDC p.7]
+enum DataTransferDirection {
+  IMPORT
+  EXPORT
+}
+
+enum DataTransferFormat {
+  TXT
+  EXCEL
+  PDF
+}
+
+enum DataTransferStatut {
+  EN_COURS
+  TERMINE
+  PARTIEL
+  ECHEC
+}
+
+enum BackupType {
+  MANUELLE
+  PROGRAMMEE
+}
+
+enum BackupStatut {
+  EN_COURS
+  REUSSI
+  ECHEC
+}
+
 // ============================================================
-// MODULE 1 — SYSTEM / FICHIER
+// MODULE 1 — FICHIER
 // ============================================================
 
 model CompanyProfile {
   id String @id @default(uuid())
 
-  // Tab 1 — Informations Générales
   raisonSociale String
   adresse       String?
   ville         String?
   codePostal    String?
   pays          String? @default("Tunisie")
 
-  // Tab 2 — Juridiques
   formeJuridique      String?
   capitalSocial       Decimal? @db.Decimal(20, 3)
   rne                 String   @unique
   objetSocial         String?
   representantsLegaux String[]
 
-  // Tab 3 — Fiscales
   matriculeFiscal String?
   regimeFiscal    String?
   assujettieATVA  Boolean  @default(false)
   tauxTVA         Decimal? @db.Decimal(5, 2)
   autresTaxes     String?
 
-  // Tab 4 — Contacts
-  contacts CompanyContact[]
-
-  // Tab 5 — Coordonnées bancaires (ARS's own accounts)
+  contacts     CompanyContact[]
   bankAccounts CompanyBankAccount[]
-
-  // Tab 6 — Zones libres
-  freeFields CompanyFreeField[]
+  freeFields   CompanyFreeField[]
+  documents    DocumentLink[]       @relation("companyDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model CompanyBankAccount {
-  id        String         @id @default(uuid())
-  companyId String
-  company   CompanyProfile @relation(fields: [companyId], references: [id])
-  banque    String
-  agence    String?
-  rib       String
-  swift     String?
-  currency  String // TND, USD, EUR...
-  isDefault Boolean        @default(false)
-  createdAt DateTime       @default(now())
+  id              String         @id @default(uuid())
+  companyId       String
+  company         CompanyProfile @relation(fields: [companyId], references: [id])
+  banque          String
+  agence          String?
+  rib             String
+  swift           String?
+  currency        String
+  currencyRef     Currency       @relation(fields: [currency], references: [code])
+  compteComptable String? // 532xxxxx [CDC p.14] [ASSUMPTION: per bank account]
+  codeJournal     String? // CJ BQ code (dossier tab "CJ BQ")
+  isDefault       Boolean        @default(false)
+  bankMovements   BankMovement[]
+  createdAt       DateTime       @default(now())
+
+  @@index([companyId])
 }
 
 model CompanyContact {
@@ -311,6 +557,8 @@ model CompanyContact {
   telephone String?
   email     String?
   createdAt DateTime       @default(now())
+
+  @@index([companyId])
 }
 
 model CompanyFreeField {
@@ -320,9 +568,10 @@ model CompanyFreeField {
   label     String
   valeur    String?
   ordre     Int            @default(0)
+
+  @@index([companyId])
 }
 
-// Password policy — system-wide, not per user
 model PasswordPolicy {
   id                  String   @id @default(uuid())
   longueurMin         Int      @default(8)
@@ -330,41 +579,94 @@ model PasswordPolicy {
   requireNumber       Boolean  @default(true)
   requireSymbol       Boolean  @default(true)
   expirationJours     Int      @default(90)
-  maxTentatives       Int      @default(5) // before lockout
+  maxTentatives       Int      @default(5)
   dureeLockoutMinutes Int      @default(30)
   updatedAt           DateTime @updatedAt
 }
 
-// Printer config per report type (Utilitaires tab)
 model PrinterConfig {
   id          String   @id @default(uuid())
-  reportType  String // 'BORDEREAU_CEDANTE', 'ORDRE_VIREMENT', etc.
+  reportType  String
   printerName String?
   paperFormat String?  @default("A4")
   isDefault   Boolean  @default(false)
   createdAt   DateTime @default(now())
 }
 
-// ============================================================
-// ============================================================
+// Utilitaires "Importation / Exportation des données" (TXT, Excel, PDF) [CDC p.7]
+model DataTransferJob {
+  id          String                @id @default(uuid())
+  direction   DataTransferDirection
+  format      DataTransferFormat
+  entite      String // "Cedante", "Reassureur", "Affaire", "Bordereau"...
+  fileName    String?
+  filePath    String?
+  statut      DataTransferStatut    @default(EN_COURS)
+  rowsTotal   Int                   @default(0)
+  rowsOk      Int                   @default(0)
+  rowsError   Int                   @default(0)
+  errorReport Json?
 
-model Currency {
-  id            String         @id @default(uuid())
-  code          String         @unique // TND, USD, EUR, GBP, JPY...
-  label         String
-  uniteCotation Int            @default(1) // BCT quote unit; stored exchange rates are normalized to one unit
-  isActive      Boolean        @default(true)
-  exchangeRates ExchangeRate[]
-  createdAt     DateTime       @default(now())
+  createdById String?
+  createdBy   User?     @relation("dtjCreator", fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([direction, createdAt])
+  @@index([createdById])
 }
 
+// Utilitaires "Sauvegarde des données" [CDC p.7] (docx: manual + scheduled)
+model BackupJob {
+  id           String       @id @default(uuid())
+  type         BackupType
+  statut       BackupStatut @default(EN_COURS)
+  schedule     String? // cron expression when type = PROGRAMMEE
+  filePath     String?
+  sizeBytes    BigInt?
+  errorMessage String?
+
+  createdById String?
+  createdBy   User?     @relation("backupCreator", fields: [createdById], references: [id])
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([type, startedAt])
+  @@index([createdById])
+}
+
+model Currency {
+  id            String   @id @default(uuid())
+  code          String   @unique
+  label         String
+  uniteCotation Int      @default(1)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  exchangeRates       ExchangeRate[]
+  companyBankAccounts CompanyBankAccount[]
+  bankAccounts        BankAccount[]
+  affaires            Affaire[]
+  encaissements       Encaissement[]
+  decaissements       Decaissement[]
+  settlements         Settlement[]
+  situations          Situation[]
+  ordresPaiement      OrdrePaiement[]
+  bankMovements       BankMovement[]
+  bordereaux          Bordereau[]
+  bordereauLines      BordereauLine[]
+  journalEntries      JournalEntry[]
+  journalLines        JournalLine[]
+  recoveries          SinistreRecovery[]
+}
+
+// Single FK on the code (the old currencyId + denormalized currencyCode could disagree)
 model ExchangeRate {
   id           String   @id @default(uuid())
-  currencyId   String
-  currency     Currency @relation(fields: [currencyId], references: [id])
-  currencyCode String // denormalized for fast lookup
-  taux         Decimal  @db.Decimal(15, 6) // TND per one unit of the foreign currency
-  dateEffet    DateTime // validity date — daily or monthly
+  currencyCode String
+  currency     Currency @relation(fields: [currencyCode], references: [code])
+  taux         Decimal  @db.Decimal(15, 6) // TND per 1 unit
+  dateEffet    DateTime
   source       String   @default("BCT")
   isMonthly    Boolean  @default(false)
   createdAt    DateTime @default(now())
@@ -377,23 +679,23 @@ model ExchangeRate {
 }
 
 // ============================================================
-// AUTH / USERS
+// AUTH
 // ============================================================
 
 model User {
-  id                String    @id @default(uuid())
-  email             String    @unique
+  id                String         @id @default(uuid())
+  email             String         @unique
   passwordHash      String
   nom               String
   prenom            String
   role              UserRole
-  isActive          Boolean   @default(true)
-  isLocked          Boolean   @default(false)
-  failedAttempts    Int       @default(0)
+  fonctions         UserFonction[] // e.g. [DIRECTEUR_TECHNIQUE] -> allowed to validate [ASSUMPTION: who validates claims = open question]
+  isActive          Boolean        @default(true)
+  isLocked          Boolean        @default(false)
+  failedAttempts    Int            @default(0)
   lockedUntil       DateTime?
   passwordExpiresAt DateTime?
   lastLoginAt       DateTime?
-  // JSON map of module-level permission overrides: { "FINANCES": "READ_ONLY", ... }
   modulePermissions Json?
 
   refreshTokens       RefreshToken[]
@@ -402,6 +704,35 @@ model User {
   createdTasks        WorkflowTask[]       @relation("createdTasks")
   sinistreEvents      SinistreEvent[]
   passwordResetTokens PasswordResetToken[]
+  affairesEnCharge    Affaire[]            @relation("affaireChargeDossier")
+
+  // Actor back-relations (every actor column is a real FK, v3)
+  affaireValidations         AffaireValidation[]      @relation("validationDecider")
+  negotiationsCreated        AffaireNegotiation[]     @relation("negotiationCreator")
+  treatyVersionsCreated      TreatyParameterVersion[] @relation("tpvCreator")
+  liquidationsCreated        TraiteLiquidation[]      @relation("liqCreator")
+  liquidationsValidated      TraiteLiquidation[]      @relation("liqValidator")
+  sinistresValidated         Sinistre[]               @relation("sinistreValidator")
+  sinistresReglementVerified Sinistre[]               @relation("sinistreReglementChecker")
+  sinistreAudits             SinistreAudit[]          @relation("sinistreAuditUser")
+  encaissementsValidated     Encaissement[]           @relation("encValidator")
+  decaissementsApproved      Decaissement[]           @relation("decApprover")
+  settlementsValidated       Settlement[]             @relation("settlementValidator")
+  ordresValidated            OrdrePaiement[]          @relation("ordreValidator")
+  fiscalPeriodsClosed        FiscalPeriod[]           @relation("fiscalCloser")
+  journalEntriesValidated    JournalEntry[]           @relation("jeValidator")
+  exportBatches              ExportBatch[]            @relation("batchExporter")
+  integrationExports         IntegrationExport[]      @relation("integExporter")
+  bordereauxCreated          Bordereau[]              @relation("bordCreator")
+  bordereauxValidated        Bordereau[]              @relation("bordValidator")
+  bordereauxAnnulled         Bordereau[]              @relation("bordAnnuler")
+  bordereauPaymentsRecorded  BordereauPayment[]       @relation("bpRecorder")
+  documentsUploaded          Document[]               @relation("docUploader")
+  documentVersionsUploaded   DocumentVersion[]        @relation("docVersionUploader")
+  documentSharesReceived     DocumentShare[]          @relation("docShareUser")
+  documentAccessLogs         DocumentAccessLog[]      @relation("docAccessUser")
+  dataTransferJobs           DataTransferJob[]        @relation("dtjCreator")
+  backupJobs                 BackupJob[]              @relation("backupCreator")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -415,6 +746,8 @@ model RefreshToken {
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model PasswordResetToken {
@@ -430,11 +763,12 @@ model PasswordResetToken {
 }
 
 // ============================================================
-// MODULE 2 — DONNÉES (Master Data)
+// MODULE 2 — DONNÉES
 // ============================================================
+
 model Sequence {
   id         String   @id @default(uuid())
-  entityType String   @unique // 'ASSURE', 'CEDANTE', 'REASSUREUR', 'COCOURTIER', 'AFFAIRE', 'SINISTRE', 'BORDEREAU', 'ORDRE_PAIEMENT'
+  entityType String   @unique
   lastValue  Int      @default(0)
   prefix     String?
   updatedAt  DateTime @updatedAt
@@ -442,13 +776,14 @@ model Sequence {
 
 model CodeRegistry {
   code       String   @id
-  entityType String // 'ASSURE' | 'CEDANTE' | 'REASSUREUR' | 'COCOURTIER'
+  entityType String
   entityId   String
   createdAt  DateTime @default(now())
 
   @@index([entityType])
 }
 
+// [DB-RULE] exactly one owner (num_nonnulls = 1)
 model Contact {
   id              String  @id @default(uuid())
   nom             String
@@ -469,17 +804,24 @@ model Contact {
   coCourtier   CoCourtier? @relation(fields: [coCourtId], references: [id])
 
   createdAt DateTime @default(now())
+
+  @@index([assureId])
+  @@index([cedanteId])
+  @@index([reassureurId])
+  @@index([coCourtId])
 }
 
+// [DB-RULE] exactly one owner. Assuré has no bank account (CDC p.7: no bank tab)
 model BankAccount {
-  id        String  @id @default(uuid())
-  banque    String
-  agence    String?
-  rib       String
-  iban      String?
-  swift     String? // mandatory for Reassureur (needed for wire transfers)
-  currency  String
-  isDefault Boolean @default(false)
+  id          String   @id @default(uuid())
+  banque      String
+  agence      String?
+  rib         String
+  iban        String?
+  swift       String? // needed for wire transfers to foreign reinsurers
+  currency    String
+  currencyRef Currency @relation(fields: [currency], references: [code])
+  isDefault   Boolean  @default(false)
 
   cedanteId    String?
   cedante      Cedante?    @relation(fields: [cedanteId], references: [id])
@@ -488,62 +830,76 @@ model BankAccount {
   coCourtId    String?
   coCourtier   CoCourtier? @relation(fields: [coCourtId], references: [id])
 
-  // Used as beneficiary bank in wire orders
   ordresPaiement OrdrePaiement[]
 
   createdAt DateTime @default(now())
+
+  @@index([cedanteId])
+  @@index([reassureurId])
+  @@index([coCourtId])
 }
 
-// Fiche Assuré (Client) — no compte comptable, 4 tabs only
+// Fiche Assuré: 4 tabs, no bank tab [CDC p.7].
+// RNE stays OPTIONAL: CDC says only "identifiant unique" + "champs obligatoires à convenir"; many assurés are foreign.
+// [SERVICE-RULE] require rne/identifiantUnique when the party is a Tunisian legal entity [ASSUMPTION]
 model Assure {
   id              String    @id @default(uuid())
-  code            String    @unique // auto-generated at validation
+  code            String    @unique
   raisonSociale   String
-  rne             String?   @unique // Optional for clients
+  rne             String?   @unique
   formeJuridique  String?
   adresse         String?
   pays            String?
   capital         Decimal?  @db.Decimal(20, 3)
-  // NEW: Audit trail for admin code modifications
-  codeModifiedBy  String? // User ID who last modified the auto-generated code
-  codeModifiedAt  DateTime? // Timestamp of last code modification
-  oldCode         String? // Previous code value (for rollback/audit)
-  // FIX (Low/deferred item, applied): open question 5.6.7 — added as a
-  // nullable, sensibly-defaulted field rather than left off entirely.
+  codeModifiedBy  String?
+  codeModifiedAt  DateTime?
+  oldCode         String?
   deviseParDefaut String?   @default("TND")
   freeFields      Json?
 
-  contacts     Contact[]
-  facultatives FacultativeAffaire[]
-  documents    DocumentLink[]       @relation("assureDocuments")
+  // [ASSUMPTION]: the CDC gives the Assuré no account, yet it pays cash in the Client ARS flow (step 1).
+  // Nullable until ARS states the account to use.
+  // [DB-RULE] compteComptable cannot change once isAccountLocked = true (trigger)
+  compteComptable String? @unique
+  isAccountLocked Boolean @default(false)
+
+  contacts          Contact[]
+  facultatives      FacultativeAffaire[]
+  documents         DocumentLink[]       @relation("assureDocuments")
+  encaissements     Encaissement[]
+  decaissements     Decaissement[]
+  ordresPaiement    OrdrePaiement[]
+  auxiliaryAccounts AuxiliaryAccount[]
+  lettrages         Lettrage[]
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
+// compteComptable: CDC says 411xxxxx (p.8) and the accounting tables use 41130000 (p.14).
+// The previous schema comment claimed 4012xxxx "per real data". UNRESOLVED -> no DB pattern check;
+// [SERVICE-RULE] validate the pattern only once ARS confirms it.
+// [DB-RULE] compteComptable cannot change once isAccountLocked = true (trigger)
 model Cedante {
-  id                String    @id @default(uuid())
-  code              String    @unique
-  compteComptable   String    @unique // pattern ^4012\d{4}$ per real data (e.g. 40121400, 40124000, 40129500) — ASSUMPTION, not client-confirmed (see note above)
-  isAccountLocked   Boolean   @default(false)
+  id                String          @id @default(uuid())
+  code              String          @unique
+  compteComptable   String          @unique
+  isAccountLocked   Boolean         @default(false)
   raisonSociale     String
-  rne               String?   @unique // Legacy RNE, kept for compatibility
-  // NEW: Identifiant Unique (7 digits + 1 letter) — mandatory for Tunisian entities
-  identifiantUnique String?   @unique
-  // NEW: Resident status (true = Tunisian resident, false = non-resident)
+  rne               String?         @unique
+  identifiantUnique String?         @unique
   resident          Boolean?
-  groupKey          String?
-  // FIX (Low/deferred item, applied): open question 5.6.7.
-  deviseParDefaut   String?   @default("TND")
+  categorie         TiersCategorie? // dossier: Affectation (4 categories)
+  groupKey          String? // links the 401/411 duplicates of one legal entity [dossier 12.2]
+  deviseParDefaut   String?         @default("TND")
   formeJuridique    String?
   adresse           String?
   pays              String?
-  capital           Decimal?  @db.Decimal(20, 3)
-  // NEW: Audit trail for admin code modifications
-  codeModifiedBy    String? // User ID who last modified the auto-generated code
-  codeModifiedAt    DateTime? // Timestamp of last code modification
-  oldCode           String? // Previous code value (for rollback/audit)
+  capital           Decimal?        @db.Decimal(20, 3)
+  codeModifiedBy    String?
+  codeModifiedAt    DateTime?
+  oldCode           String?
   freeFields        Json?
 
   contacts          Contact[]
@@ -551,10 +907,112 @@ model Cedante {
   affaires          Affaire[]
   situations        Situation[]
   encaissements     Encaissement[]
+  decaissements     Decaissement[]
+  ordresPaiement    OrdrePaiement[]
+  lettrages         Lettrage[]
   auxiliaryAccounts AuxiliaryAccount[]
   journalLines      JournalLine[]
   documents         DocumentLink[]     @relation("cedanteDocuments")
   bordereaux        Bordereau[]
+  conventions       Convention[]
+  budgetTargets     BudgetTarget[]
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([groupKey])
+}
+
+// compteComptable: CDC says 401xxxxx (p.8). Real data shows 401300xx. Pattern not enforced (see Cedante).
+// [DB-RULE] compteComptable cannot change once isAccountLocked = true (trigger)
+model Reassureur {
+  id                   String          @id @default(uuid())
+  code                 String          @unique
+  compteComptable      String          @unique
+  isAccountLocked      Boolean         @default(false)
+  raisonSociale        String
+  rne                  String? // optional: foreign reinsurers
+  identifiantUnique    String?         @unique
+  resident             Boolean?
+  categorie            TiersCategorie?
+  groupKey             String?
+  rating               String?
+  plafondParticipation Decimal?        @db.Decimal(20, 3)
+  deviseParDefaut      String?         @default("TND")
+  formeJuridique       String?
+  adresse              String?
+  pays                 String?
+  capital              Decimal?        @db.Decimal(20, 3)
+  codeModifiedBy       String?
+  codeModifiedAt       DateTime?
+  oldCode              String?
+  freeFields           Json?
+
+  contacts                      Contact[]
+  bankAccounts                  BankAccount[]
+  participations                AffaireReassureur[]
+  nonProportionalPlacements     NonProportionalPlacement[]
+  sectionPlacements             TraiteSectionPlacement[]
+  cotations                     CotationRequest[]
+  negotiations                  AffaireNegotiation[]
+  sinistreParticipations        SinistreParticipation[]
+  sinistrePaymentParticipations SinistrePaymentParticipation[]
+  sinistreEvents                SinistreEvent[]
+  recoveries                    SinistreRecovery[]
+  encaissements                 Encaissement[]
+  decaissements                 Decaissement[]
+  ordresPaiement                OrdrePaiement[]
+  lettrages                     Lettrage[]
+  situations                    Situation[]
+  situationLines                SituationLine[]
+  bordereaux                    Bordereau[]
+  bordereauLines                BordereauLine[]
+  auxiliaryAccounts             AuxiliaryAccount[]
+  journalLines                  JournalLine[]
+  documents                     DocumentLink[]                 @relation("reassureurDocuments")
+  conventions                   Convention[]
+  checklistItems                DocumentChecklistItem[]
+  budgetTargets                 BudgetTarget[]
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([groupKey])
+}
+
+// compteComptable format not given by the CDC [ASSUMPTION 401xxxxx]
+// [DB-RULE] compteComptable cannot change once isAccountLocked = true (trigger)
+model CoCourtier {
+  id                String          @id @default(uuid())
+  code              String          @unique
+  compteComptable   String          @unique
+  isAccountLocked   Boolean         @default(false)
+  raisonSociale     String
+  rne               String?
+  identifiantUnique String?         @unique
+  resident          Boolean?
+  categorie         TiersCategorie?
+  groupKey          String?
+  deviseParDefaut   String?         @default("TND")
+  codeModifiedBy    String?
+  codeModifiedAt    DateTime?
+  oldCode           String?
+  formeJuridique    String?
+  adresse           String?
+  pays              String?
+  capital           Decimal?        @db.Decimal(20, 3)
+  freeFields        Json?
+
+  contacts          Contact[]
+  bankAccounts      BankAccount[]
+  affaires          AffaireCoCourtier[]
+  encaissements     Encaissement[]
+  decaissements     Decaissement[]
+  ordresPaiement    OrdrePaiement[]
+  auxiliaryAccounts AuxiliaryAccount[]
+  documents         DocumentLink[]      @relation("coCourtierDocuments")
   conventions       Convention[]
 
   isActive  Boolean  @default(true)
@@ -564,89 +1022,7 @@ model Cedante {
   @@index([groupKey])
 }
 
-// Fiche Réassureur — compte 401300xx, locked after first save
-model Reassureur {
-  id                   String    @id @default(uuid())
-  code                 String    @unique
-  compteComptable      String    @unique // 401300xx — mandatory, locked
-  isAccountLocked      Boolean   @default(false)
-  raisonSociale        String
-  rne                  String? // Optional for foreign entities
-  // NEW: Identifiant Unique (7 digits + 1 letter) — mandatory for Tunisian reinsurers
-  identifiantUnique    String?   @unique
-  // NEW: Resident status (true = Tunisian resident, false = non-resident)
-  resident             Boolean?
-  groupKey             String?
-  rating               String?
-  plafondParticipation Decimal?  @db.Decimal(20, 3)
-  deviseParDefaut      String?   @default("TND")
-  formeJuridique       String?
-  adresse              String?
-  pays                 String?
-  capital              Decimal?  @db.Decimal(20, 3)
-  // NEW: Audit trail for admin code modifications
-  codeModifiedBy       String? // User ID who last modified the auto-generated code
-  codeModifiedAt       DateTime? // Timestamp of last code modification
-  oldCode              String? // Previous code value (for rollback/audit)
-  freeFields           Json?
-
-  contacts                  Contact[]
-  bankAccounts              BankAccount[]
-  participations            AffaireReassureur[]
-  nonProportionalPlacements NonProportionalPlacement[]
-  auxiliaryAccounts         AuxiliaryAccount[]
-  journalLines              JournalLine[]
-  documents                 DocumentLink[]             @relation("reassureurDocuments")
-  conventions               Convention[]
-
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([groupKey])
-}
-
-model CoCourtier {
-  id                String    @id @default(uuid())
-  code              String    @unique
-  compteComptable   String    @unique // 401300xx (confirmed by data)
-  isAccountLocked   Boolean   @default(false)
-  raisonSociale     String
-  // FIX (Co-Courtier pass): non-unique intentionally — same reasoning as
-  // Reassureur.rne. Co-courtiers are frequently foreign brokerage entities.
-  rne               String? // Optional for foreign courtiers
-  identifiantUnique String?   @unique
-  resident          Boolean?
-  groupKey          String?
-  // FIX (new, Co-Courtier pass): open question 5.6.7 (transversal, all
-  // fiches) — this field already existed on Assure/Cedante/Reassureur; it was
-  // missing on CoCourtier only.
-  deviseParDefaut   String?   @default("TND")
-  // NEW: Audit trail for admin code modifications
-  codeModifiedBy    String? // User ID who last modified the auto-generated code
-  codeModifiedAt    DateTime? // Timestamp of last code modification
-  oldCode           String? // Previous code value (for rollback/audit)
-  formeJuridique    String?
-  adresse           String?
-  pays              String?
-  capital           Decimal?  @db.Decimal(20, 3)
-  freeFields        Json?
-
-  contacts     Contact[]
-  bankAccounts BankAccount[]
-  documents    DocumentLink[] @relation("coCourtierDocuments")
-  conventions  Convention[]
-
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([groupKey])
-}
-
-// ============================================================
-// ============================================================
-
+// [DB-RULE] exactly one of cedanteId / reassureurId / coCourtId
 model Convention {
   id            String      @id @default(uuid())
   cedanteId     String?
@@ -662,32 +1038,55 @@ model Convention {
   notes         String?
   isActive      Boolean     @default(true)
   createdAt     DateTime    @default(now())
+
+  @@index([cedanteId])
+  @@index([reassureurId])
+  @@index([coCourtId])
 }
 
 // ============================================================
 // MODULE 3 — AFFAIRES
 // ============================================================
 
-// Affaire header — shared by Facultative and Traité
 model Affaire {
-  id                    String        @id @default(uuid())
-  numero                String        @unique // auto-incremented, never editable
-  statut                AffaireStatut @default(EN_COTATION)
-  type                  AffaireType
-  modePaiement          ModePaiement  @default(PAR_AFFAIRE)
-  currency              String        @default("TND")
-  roe                   Decimal?      @db.Decimal(15, 6) // taux de change devise → TND (null = TND)
-  chargeDossier         String?
+  id           String         @id @default(uuid())
+  numero       String         @unique // auto sequence, never editable
+  statut       AffaireStatut  @default(EN_COTATION)
+  type         AffaireType
+  origine      AffaireOrigine @default(NOUVELLE)
+  modePaiement ModePaiement   @default(PAR_AFFAIRE)
+
+  currency             String    @default("TND")
+  currencyRef          Currency  @relation(fields: [currency], references: [code])
+  roe                  Decimal?  @db.Decimal(15, 6) // taux de réalisation (TND per 1 unit); [DB-RULE] required when currency <> TND and statut <> EN_COTATION
+  dateComptabilisation DateTime? // date used to pick the taux de réalisation
+
+  chargeDossierId       String?
+  chargeDossierUser     User?   @relation("affaireChargeDossier", fields: [chargeDossierId], references: [id])
   nom                   String?
   renouvellementDetails String?
+
+  renouvelleDeId  String?
+  renouvelleDe    Affaire?  @relation("AffaireRenewal", fields: [renouvelleDeId], references: [id])
+  renouvellements Affaire[] @relation("AffaireRenewal")
 
   cedanteId String
   cedante   Cedante @relation(fields: [cedanteId], references: [id])
 
-  // Reinsurer participation table (facultative total equals tauxCession; treaty total equals 100%)
+  // Header-level reinsurer list with shares [CDC p.9-10]. Shares are % of the 100 % risk.
+  // Fac: sum should equal tauxCession [SERVICE-RULE, tolerance 0.0001]. Treaty / Fac-Ob: NO total rule.
+  // Proportional treaties refine this per line in TraiteSection/TraiteSectionPlacement.
   reassureurs AffaireReassureur[]
+  coCourtiers AffaireCoCourtier[]
+  cotations   CotationRequest[]
+  validations AffaireValidation[]
 
-  // Type-specific data (exactly one of these will be set)
+  // Exactly one detail row, matching `type`:
+  //   FACULTATIVE -> facultativeData
+  //   TRAITE      -> traiteData
+  //   FAC_OB      -> traiteData too (client decision: FAC/OB is handled like a Traité for now)
+  // [DB-RULE] composite FK pins the type (TraiteAffaire.affaireType IN (TRAITE, FAC_OB));
+  //           "exactly one detail" = deferred constraint triggers on insert/update/delete (sql/04, AUDIT-034)
   facultativeData FacultativeAffaire?
   traiteData      TraiteAffaire?
 
@@ -701,13 +1100,72 @@ model Affaire {
   workflowTasks  WorkflowTask[]
   documents      DocumentLink[]       @relation("affaireDocuments")
   negotiations   AffaireNegotiation[]
+  checklist      DocumentChecklist?
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([id, type])
   @@index([cedanteId, statut])
   @@index([type, statut])
+  @@index([chargeDossierId])
+  @@index([renouvelleDeId])
+}
+
+// Directeur Technique decisions [CDC p.4]. Refusal sends the deal back (service sets motif).
+model AffaireValidation {
+  id              String                @id @default(uuid())
+  affaireId       String
+  affaire         Affaire               @relation(fields: [affaireId], references: [id])
+  gate            AffaireValidationGate
+  decision        ValidationDecision
+  decidedByUserId String
+  decidedByUser   User                  @relation("validationDecider", fields: [decidedByUserId], references: [id])
+  decidedAt       DateTime              @default(now())
+  motif           String? // [SERVICE-RULE] required when decision = REFUSE
+
+  @@index([affaireId, gate])
+  @@index([decidedByUserId])
+}
+
+// Which reinsurers were approached / answered [PR24 p.5, CDC p.4 steps 3-5]
+model CotationRequest {
+  id               String          @id @default(uuid())
+  affaireId        String
+  affaire          Affaire         @relation(fields: [affaireId], references: [id])
+  reassureurId     String
+  reassureur       Reassureur      @relation(fields: [reassureurId], references: [id])
+  viaFilialeAon    Boolean         @default(false)
+  dateEnvoi        DateTime        @default(now())
+  dateReponse      DateTime?
+  reponse          CotationReponse @default(EN_ATTENTE)
+  partOfferte      Decimal?        @db.Decimal(7, 4)
+  tauxOffert       Decimal?        @db.Decimal(7, 4)
+  primeOfferte     Decimal?        @db.Decimal(20, 3)
+  conditions       String?
+  slipDocumentId   String?
+  slipDocument     Document?       @relation(fields: [slipDocumentId], references: [id])
+  retourAuMarcheAt DateTime? // "Retour aux réassureurs" after a refusal [CDC p.4]
+  isRetained       Boolean         @default(false)
+
+  @@unique([affaireId, reassureurId])
+  @@index([affaireId, reponse])
+  @@index([slipDocumentId])
+}
+
+// CDC p.12: payments go to "réassureurs et/ou co-courtier"
+model AffaireCoCourtier {
+  id          String     @id @default(uuid())
+  affaireId   String
+  affaire     Affaire    @relation(fields: [affaireId], references: [id])
+  coCourtId   String
+  coCourtier  CoCourtier @relation(fields: [coCourtId], references: [id])
+  tauxPartage Decimal?   @db.Decimal(7, 4) // sharing rule not in the PDFs [ASSUMPTION]
+  notes       String?
+
+  @@unique([affaireId, coCourtId])
+  @@index([coCourtId])
 }
 
 model AffaireNegotiation {
@@ -717,6 +1175,8 @@ model AffaireNegotiation {
   round           Int                @default(1)
   date            DateTime           @default(now())
   counterparty    String
+  reassureurId    String?
+  reassureur      Reassureur?        @relation(fields: [reassureurId], references: [id])
   subject         NegotiationSubject
   currentValue    String?
   proposedValue   String?
@@ -724,13 +1184,18 @@ model AffaireNegotiation {
   deadline        DateTime?
   notes           String?
   createdByUserId String?
+  createdByUser   User?              @relation("negotiationCreator", fields: [createdByUserId], references: [id])
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
   @@index([affaireId, date])
+  @@index([reassureurId])
+  @@index([createdByUserId])
 }
 
-// Reinsurer participation on a deal — the 100% share table
+// [DB-RULE] 0 < partPct <= 100; at most ONE leader per affaire (partial unique index);
+// commissionMode <-> commissionForfait consistency
+// [OPEN] AUDIT-038: must a PLACEMENT_REALISE affaire have exactly one leader? (CDC only says "en mentionnant le leader")
 model AffaireReassureur {
   id           String     @id @default(uuid())
   affaireId    String
@@ -738,19 +1203,18 @@ model AffaireReassureur {
   reassureurId String
   reassureur   Reassureur @relation(fields: [reassureurId], references: [id])
 
-  partPct                  Decimal   @db.Decimal(7, 4) // participation %
-  prime100Pct              Decimal?  @db.Decimal(20, 3) // reinsurer-specific 100% premium
-  tauxCommissionCedante    Decimal?  @db.Decimal(7, 4) // reinsurer-specific cedante commission rate
-  isLeader                 Boolean   @default(false)
+  partPct                  Decimal       @db.Decimal(7, 4) // % of the 100 % risk
+  prime100Pct              Decimal?      @db.Decimal(20, 3)
+  tauxCommissionCedante    Decimal?      @db.Decimal(7, 4)
+  isLeader                 Boolean       @default(false)
   commissionPaidAt         DateTime?
   commissionDecaissementId String?
+  commissionDecaissement   Decaissement? @relation("commissionPayment", fields: [commissionDecaissementId], references: [id])
 
-  // ARS commission per reinsurer (toggle: CALCULABLE or FORFAITAIRE)
   commissionMode    CommissionMode @default(CALCULABLE)
-  tauxCommissionArs Decimal?       @db.Decimal(7, 4) // used when CALCULABLE
-  commissionForfait Decimal?       @db.Decimal(20, 3) // used when FORFAITAIRE
+  tauxCommissionArs Decimal?       @db.Decimal(7, 4)
+  commissionForfait Decimal?       @db.Decimal(20, 3)
 
-  // Calculated — stored for reports and accounting
   primeBrute           Decimal? @db.Decimal(20, 3)
   commissionArs        Decimal? @db.Decimal(20, 3)
   commissionCedante    Decimal? @db.Decimal(20, 3)
@@ -759,20 +1223,23 @@ model AffaireReassureur {
 
   @@unique([affaireId, reassureurId])
   @@index([affaireId])
+  @@index([reassureurId])
+  @@index([commissionDecaissementId])
 }
 
 // ---- FACULTATIVE ----
 
 model FacultativeAffaire {
-  id        String  @id @default(uuid())
-  affaireId String  @unique
-  affaire   Affaire @relation(fields: [affaireId], references: [id])
+  id          String      @id @default(uuid())
+  affaireId   String      @unique
+  affaireType AffaireType @default(FACULTATIVE) // [DB-RULE] = FACULTATIVE
+  affaire     Affaire     @relation(fields: [affaireId, affaireType], references: [id, type])
 
-  // Tab A — Données Contractuelles
   reassuranceType     ReassuranceType
   assureId            String
   assure              Assure              @relation(fields: [assureId], references: [id])
-  numeroPoliceCedante String? // cedant's policy number
+  payeurPrime         PayeurPrime         @default(CEDANTE) // drives the 4-step flow [CDC p.12]
+  numeroPoliceCedante String?
   dateEffet           DateTime
   dateEcheance        DateTime
   modeRenouvellement  ModeRenouvellement?
@@ -781,20 +1248,20 @@ model FacultativeAffaire {
   produit             String?
   garantie            String?
 
-  // Tab B — Données Financières
-  prime100Pct           Decimal  @db.Decimal(20, 3) // 100% premium
+  prime100Pct           Decimal  @db.Decimal(20, 3)
   tauxPrime             Decimal? @db.Decimal(7, 4)
-  tauxCession           Decimal  @db.Decimal(7, 4)
-  primeCedee            Decimal? @db.Decimal(20, 3) // prime100 × tauxCession
+  tauxCession           Decimal  @db.Decimal(7, 4) // percent
+  primeCedee            Decimal? @db.Decimal(20, 3) // prime100 x tauxCession (unrounded calc, round last)
   tauxCommissionCedante Decimal? @db.Decimal(7, 4)
-  commissionCedante     Decimal? @db.Decimal(20, 3) // primeCedee × tauxCommCedante
+  commissionCedante     Decimal? @db.Decimal(20, 3)
 
-  // Tab B sub-table: one line per guarantee → capital 100%
   guaranteeLines       GuaranteeLine[]
   nonProportionalLines NonProportionalLine[]
+
+  @@unique([affaireId, affaireType])
+  @@index([assureId])
 }
 
-// Sub-table: capitaux assurés 100% per guarantee line
 model GuaranteeLine {
   id                 String             @id @default(uuid())
   facultativeId      String
@@ -802,10 +1269,20 @@ model GuaranteeLine {
   garantie           String
   capitauxAssures100 Decimal            @db.Decimal(20, 3)
   ordre              Int                @default(0)
+
+  @@index([facultativeId])
 }
 
-// XOL / non-proportional treaty layers. Client confirmation requires a
-// positive PMD for every layer; the year-end adjustment rule remains open.
+// ---- FAC/OB ----
+// v4: no dedicated models. FAC/OB = Affaire(type = FAC_OB) + TraiteAffaire detail (see below).
+// Client decision: "special case, same as Traité for now, no separate UI module, definition unclear".
+// Nothing about FAC/OB is invented here. When ARS defines it, add the missing columns to TraiteAffaire
+// (nullable) or introduce a dedicated model then, never before.
+
+// XOL layers. [DB-RULE] exactly one parent (traiteId XOR facultativeId).
+// A FAC_OB affaire reaches this table through its TraiteAffaire (traiteId): no third parent needed (AUDIT-037).
+// Client: "pas de XOL sans PMD" => pmd is REQUIRED. epi / tauxPrime are NOT confirmed as mandatory => optional (v4).
+// [CDC p.2] primeAnnuelle = tauxPrime x EPI when both are known; otherwise the service stores the agreed amount.
 model NonProportionalLine {
   id                    String                     @id @default(uuid())
   traiteId              String?
@@ -816,9 +1293,9 @@ model NonProportionalLine {
   priorite              Decimal                    @db.Decimal(20, 3)
   pmd                   Decimal                    @db.Decimal(20, 3)
   portee                Decimal                    @db.Decimal(20, 3)
-  epi                   Decimal                    @db.Decimal(20, 3)
-  tauxPrime             Decimal                    @db.Decimal(7, 4)
-  tauxCommissionCedante Decimal                    @default(0) @db.Decimal(7, 4)
+  epi                   Decimal?                   @db.Decimal(20, 3)
+  tauxPrime             Decimal?                   @db.Decimal(7, 4)
+  tauxCommissionCedante Decimal                    @default(0) @db.Decimal(7, 4) // default for placements; placement rate is authoritative
   tauxCommissionArs     Decimal                    @default(0) @db.Decimal(7, 4)
   primeAnnuelle         Decimal                    @db.Decimal(20, 3)
   commissionCedante     Decimal                    @default(0) @db.Decimal(20, 3)
@@ -832,6 +1309,7 @@ model NonProportionalLine {
   @@index([facultativeId, ordre])
 }
 
+// [DB-RULE] at most one leader per line; 0 < partPct <= 100
 model NonProportionalPlacement {
   id                    String                       @id @default(uuid())
   lineId                String
@@ -839,6 +1317,7 @@ model NonProportionalPlacement {
   reassureurId          String
   reassureur            Reassureur                   @relation(fields: [reassureurId], references: [id])
   partPct               Decimal                      @db.Decimal(7, 4)
+  isLeader              Boolean                      @default(false)
   tauxCommissionCedante Decimal                      @default(0) @db.Decimal(7, 4)
   tauxCommissionArs     Decimal                      @default(0) @db.Decimal(7, 4)
   primePourOrdre        Decimal                      @db.Decimal(20, 3)
@@ -850,6 +1329,7 @@ model NonProportionalPlacement {
   updatedAt             DateTime                     @updatedAt
 
   @@unique([lineId, reassureurId])
+  @@index([reassureurId])
 }
 
 model NonProportionalInstallment {
@@ -867,54 +1347,102 @@ model NonProportionalInstallment {
   @@index([dateEcheance])
 }
 
-// ---- TRAITÉ ----
+// ---- TRAITÉ (and FAC_OB, handled like a Traité) ----
 
 model TraiteAffaire {
-  id        String  @id @default(uuid())
-  affaireId String  @unique
-  affaire   Affaire @relation(fields: [affaireId], references: [id])
+  id          String      @id @default(uuid())
+  affaireId   String      @unique
+  // TRAITE for a treaty, FAC_OB for a Fac/Ob cover. [DB-RULE] IN ('TRAITE','FAC_OB') (sql/04).
+  // [SERVICE-RULE] the default is TRAITE: the service MUST set FAC_OB explicitly when Affaire.type = FAC_OB,
+  // otherwise the composite FK below rejects the insert (that is the intended safety net).
+  affaireType AffaireType @default(TRAITE)
+  affaire     Affaire     @relation(fields: [affaireId, affaireType], references: [id, type])
 
-  // Tab A — Données Contractuelles
-  referenceTraite     String?
+  referenceTraite     String // mandatory [CDC p.10, p.15, p.20]; for FAC_OB = reference of the cover
+  anneeSouscription   Int // U/WY, = year(dateEffet) [CDC p.20]
   reassuranceType     ReassuranceType
-  formeCouverture     FormeCouverture?
+  formeCouverture     FormeCouverture? // header default; per-line form lives in TraiteSection
   dateEffet           DateTime
   dateEcheance        DateTime
   modeRenouvellement  ModeRenouvellement?
-  dateAvisResiliation DateTime? // termination notice date — separate from expiry
+  dateAvisResiliation DateTime?
   zoneGeographique    String?
   branche             String?
   produit             String?
   garantie            String?
-  periodicite         Periodicite         @default(TRIMESTRIELLE)
+  periodicite         Periodicite         @default(TRIMESTRIELLE) // questionnaire: quarterly
 
-  // Account rubriques — each branch/product maps to an account code (for quarterly statements)
   accountRubriques TreatyAccountRubrique[]
+  sections         TraiteSection[]
 
-  // Tab B — Données Financières
   primePrevisionnelle      Decimal? @db.Decimal(20, 3)
-  pmd                      Decimal? @db.Decimal(20, 3) // Prime Minimum et Dépôt
+  pmd                      Decimal? @db.Decimal(20, 3)
+  // Default values used to seed TreatyParameterVersion v1. Effective values = active version.
   tauxCommissionCedante    Decimal? @db.Decimal(7, 4)
-  commissionLiquidationArs Decimal? @db.Decimal(20, 3) // Commission à la liquidation — separate from brokerage
+  commissionLiquidationArs Decimal? @db.Decimal(20, 3)
 
-  // PMD instalment schedule
-  pmdInstalments       PmdInstalment[]
+  pmdInstalments       PmdInstalment[] // treaty-level schedule + deduction % [CDC p.21]
   nonProportionalLines NonProportionalLine[]
 
-  // Tab C — Sinistres config
-  seuilNotification   Decimal? @db.Decimal(20, 3) // threshold for mandatory avis
-  renewalReminderSent Boolean  @default(false) // re-param reminder at Jan 1
+  // DEPRECATED, see TreatyParameterVersion.seuilNotification (threshold is re-set each 1 January)
+  seuilNotification                Decimal? @db.Decimal(20, 3)
+  dernierRappelRenouvellementAnnee Int? // replaces renewalReminderSent (could not track each year)
 
-  situations Situation[]
-
-  // NEW (Workflow pass): commercial-terms version history — see model below.
+  situations        Situation[]
   parameterVersions TreatyParameterVersion[]
-  liquidations      TraiteLiquidation[] // NEW — see TraiteLiquidation model
+  liquidations      TraiteLiquidation[]
+  journalEntries    JournalEntry[]
+  workflowTasks     WorkflowTask[]
+
+  @@unique([affaireId, affaireType])
+  @@unique([referenceTraite, anneeSouscription])
 }
 
-// ============================================================
-// NEW (Workflow pass): Treaty commercial parameter versioning
-// ============================================================
+// One line of a PROPORTIONAL treaty (QP / surplus), each with its own reinsurer shares [CDC p.20]
+// [DB-RULE] rubrique must belong to the same traité; sinistres / situation lines pointing here must belong
+// to the same affaire (sql/04)
+model TraiteSection {
+  id                String                   @id @default(uuid())
+  traiteId          String
+  traite            TraiteAffaire            @relation(fields: [traiteId], references: [id], onDelete: Cascade)
+  libelle           String // "1st Surplus", "Engineering"
+  formeCouverture   FormeCouverture
+  branche           String?
+  anneeSouscription Int
+  // [PR24 p.8] negotiated treaty terms "rétention compagnie, capacité traitée par forme de traité".
+  // Both optional: stored as the agreed figures of this line / form / underwriting year.
+  retention         Decimal?                 @db.Decimal(20, 3)
+  capacite          Decimal?                 @db.Decimal(20, 3)
+  rubriqueId        String?
+  rubrique          TreatyAccountRubrique?   @relation(fields: [rubriqueId], references: [id])
+  ordre             Int                      @default(0)
+  placements        TraiteSectionPlacement[]
+  sinistres         Sinistre[]
+  situationLines    SituationLine[]
+  bordereauLines    BordereauLine[]
+  createdAt         DateTime                 @default(now())
+
+  @@index([traiteId, ordre])
+  @@index([rubriqueId])
+}
+
+// [DB-RULE] at most one leader per section; 0 < partPct <= 100
+model TraiteSectionPlacement {
+  id                    String        @id @default(uuid())
+  sectionId             String
+  section               TraiteSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  reassureurId          String
+  reassureur            Reassureur    @relation(fields: [reassureurId], references: [id])
+  partPct               Decimal       @db.Decimal(7, 4) // % of 100 %, e.g. 2.0000
+  tauxCommissionCedante Decimal?      @db.Decimal(7, 4)
+  tauxCommissionArs     Decimal       @default(0) @db.Decimal(7, 4)
+  isLeader              Boolean       @default(false)
+
+  @@unique([sectionId, reassureurId])
+  @@index([reassureurId])
+}
+
+// Commercial terms per period; re-created at each 1 January renewal [CDC p.11]
 model TreatyParameterVersion {
   id       String        @id @default(uuid())
   traiteId String
@@ -925,24 +1453,27 @@ model TreatyParameterVersion {
   dateFin   DateTime
 
   tauxCommissionCedante  Decimal  @db.Decimal(7, 4)
-  tauxCommissionCourtage Decimal  @db.Decimal(7, 4) // ARS brokerage rate for this period
+  tauxCommissionCourtage Decimal  @db.Decimal(7, 4)
+  // [PR24 p.8] "participation aux bénéfices (PB)" is one of the negotiated treaty conditions
+  tauxParticipationBeneficiaires Decimal? @db.Decimal(7, 4)
+  seuilNotification      Decimal? @db.Decimal(20, 3) // mandatory-avis threshold for this period
   plafondGarantie        Decimal? @db.Decimal(20, 3)
   franchiseAbsolue       Decimal? @db.Decimal(20, 3)
   franchiseRelative      Decimal? @db.Decimal(7, 4)
   clauseParticuliere     String?
 
-  motifModification String? // required by the API on update/renew; optional on v1
+  motifModification String?
   isActive          Boolean @default(true)
-  createdByUserId   String? // bare FK, no relation — matches FiscalPeriod.closedByUserId's precedent
+  createdByUserId   String?
+  createdByUser     User?   @relation("tpvCreator", fields: [createdByUserId], references: [id])
 
   createdAt DateTime @default(now())
 
   @@unique([traiteId, version])
   @@index([traiteId, isActive])
+  @@index([createdByUserId])
 }
 
-// ============================================================
-// ============================================================
 model TraiteLiquidation {
   id       String                  @id @default(uuid())
   traiteId String
@@ -963,32 +1494,42 @@ model TraiteLiquidation {
   taxes                     Decimal  @db.Decimal(20, 3)
   pmdDeductible             Decimal  @db.Decimal(20, 3)
 
-  // Outputs
   totalDebit     Decimal                 @db.Decimal(20, 3)
   totalCredit    Decimal                 @db.Decimal(20, 3)
   soldeNet       Decimal                 @db.Decimal(20, 3)
   soldeDirection SituationSoldeDirection
 
   createdByUserId   String?
+  createdByUser     User?     @relation("liqCreator", fields: [createdByUserId], references: [id])
   validatedAt       DateTime?
   validatedByUserId String?
+  validatedByUser   User?     @relation("liqValidator", fields: [validatedByUserId], references: [id])
 
   createdAt DateTime @default(now())
 
   @@index([traiteId, statut])
+  @@index([createdByUserId])
+  @@index([validatedByUserId])
 }
 
-// Each treaty line (Incendie, Vol, Transport…) maps to an account rubrique
+// compteReference: free text kept (CDC "référence compte" may be a label, not always an account);
+// planComptableId links it to the chart of accounts when it IS an account [SERVICE-RULE: fill it
+// whenever compteReference matches PlanComptable.compte].
 model TreatyAccountRubrique {
-  id              String        @id @default(uuid())
+  id              String          @id @default(uuid())
   traiteId        String
-  traite          TraiteAffaire @relation(fields: [traiteId], references: [id])
-  rubrique        String // "Incendie", "Vol", "Transport"...
-  compteReference String // account code mapped to this rubrique
-  ordre           Int           @default(0)
+  traite          TraiteAffaire   @relation(fields: [traiteId], references: [id])
+  rubrique        String
+  compteReference String
+  planComptableId String?
+  planComptable   PlanComptable?  @relation(fields: [planComptableId], references: [id])
+  ordre           Int             @default(0)
+  sections        TraiteSection[]
+
+  @@unique([traiteId, rubrique])
+  @@index([planComptableId])
 }
 
-// PMD instalment schedule
 model PmdInstalment {
   id            String        @id @default(uuid())
   traiteId      String
@@ -999,12 +1540,15 @@ model PmdInstalment {
   tauxDeduction Decimal?      @db.Decimal(7, 4)
   isPaid        Boolean       @default(false)
   paidAt        DateTime?
+
+  @@unique([traiteId, numeroTranche])
 }
 
 // ============================================================
-// MODULE 4 — SINISTRES (Claims)
+// MODULE 4 — SINISTRES
 // ============================================================
 
+// [DB-RULE] sectionId (treaty / FAC_OB claims) must belong to the same affaire as the claim (sql/04)
 model Sinistre {
   id        String         @id @default(uuid())
   numero    String         @unique
@@ -1012,81 +1556,125 @@ model Sinistre {
   affaire   Affaire        @relation(fields: [affaireId], references: [id])
   statut    SinistreStatut @default(DECLARE)
 
-  // Identification
-  numerPolice           String?
-  numeroSinistreCedante String?
-  periodeCouverture     String?
-  dateDeclaration       DateTime @default(now())
-  dateSurvenance        DateTime
+  // Treaty claims (netted in treaty accounts) [CDC p.11]. FAC_OB claims use the same fields (handled like a Traité).
+  sectionId         String?
+  section           TraiteSection? @relation(fields: [sectionId], references: [id])
+  anneeSouscription Int?
+  avisObligatoire   Boolean        @default(false) // amount >= active seuilNotification [SERVICE-RULE computes]
+  avisTransmisAt    DateTime? // forwarded to reinsurers (proportional)
 
-  // Financial amounts
-  reglementExerciceN       Decimal? @db.Decimal(20, 3) // settled by cedante current year
-  cumulReglementAnterieurs Decimal? @db.Decimal(20, 3) // prior years cumulative
+  numeroPolice           String?   @map("numerPolice") // typo fixed, column name kept
+  numeroSinistreCedante  String?
+  periodeCouvertureDebut DateTime? // replaces free-text periodeCouverture
+  periodeCouvertureFin   DateTime?
+  dateDeclaration        DateTime  @default(now())
+  dateSurvenance         DateTime
+
+  // Workflow checkpoints [CDC p.5]
+  reglementCedanteVerifieAt    DateTime?
+  reglementCedanteVerifieParId String?   @map("reglementCedanteVerifiePar") // renamed field, column kept
+  reglementCedanteVerifiePar   User?     @relation("sinistreReglementChecker", fields: [reglementCedanteVerifieParId], references: [id])
+  validatedAt                  DateTime?
+  validatedByUserId            String?
+  validatedByUser              User?     @relation("sinistreValidator", fields: [validatedByUserId], references: [id])
+  rejectionReason              String?
+  comptabiliseAt               DateTime?
+
+  // Current snapshot. reglementExerciceN / cumul are DERIVED from SinistrePayment.exercice (service),
+  // sap per year lives in SinistreSap. Kept as cache only.
+  reglementExerciceN       Decimal? @db.Decimal(20, 3)
+  cumulReglementAnterieurs Decimal? @db.Decimal(20, 3)
   reserves                 Decimal? @db.Decimal(20, 3)
   partReassureurs          Decimal? @db.Decimal(20, 3)
-  sap                      Decimal? @db.Decimal(20, 3) // SAP au 31-12
 
-  // Cash call flag — activates cash call workflow
   appelAuComptant Boolean   @default(false)
   cashCall        CashCall?
 
-  // Standard claims metadata
   description String?
   cause       String?
   lieu        String?
 
-  // Recovery
+  // Aggregate recovery state; per-reinsurer detail = SinistreRecovery
   recoveryMethod RecoveryMethod?
   recoveredAt    DateTime?
 
-  // Chronological event timeline — the core audit trail (not a status field)
-  events SinistreEvent[]
-
-  // Per-reinsurer share tracking
+  events         SinistreEvent[]
   participations SinistreParticipation[]
   payments       SinistrePayment[]
+  saps           SinistreSap[]
+  recoveries     SinistreRecovery[]
+  encaissements  Encaissement[]
+  decaissements  Decaissement[]
+  bordereaux     Bordereau[]
+  bordereauLines BordereauLine[]
+  workflowTasks  WorkflowTask[]
 
   journalEntries JournalEntry[]
   auditRecords   SinistreAudit[]
-  documents      DocumentLink[]  @relation("sinistreDocuments")
+  documents      DocumentLink[] @relation("sinistreDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([affaireId, statut])
+  @@index([sectionId])
+  @@index([validatedByUserId])
+  @@index([reglementCedanteVerifieParId])
 }
 
-// Event timeline — Date | Actor | Action | Note
-// This is how sinistres are tracked, not a single status field
+// SAP "au 31-12 de chaque exercice" [CDC p.10]: one row per year, nothing overwritten
+model SinistreSap {
+  id         String    @id @default(uuid())
+  sinistreId String
+  sinistre   Sinistre  @relation(fields: [sinistreId], references: [id], onDelete: Cascade)
+  exercice   Int
+  dateArrete DateTime
+  reserves   Decimal   @db.Decimal(20, 3)
+  sap        Decimal   @db.Decimal(20, 3)
+  declaredAt DateTime?
+
+  @@unique([sinistreId, exercice])
+}
+
 model SinistreEvent {
   id         String   @id @default(uuid())
   sinistreId String
   sinistre   Sinistre @relation(fields: [sinistreId], references: [id])
 
-  date       DateTime @default(now())
-  actorId    String?
-  actor      User?    @relation(fields: [actorId], references: [id])
-  actorLabel String // stored display name in case user is deleted
-  action     String // "Déclaration reçue cédante" | "Validé" | "Déclaré aux réassureurs" | "Récupération encaissée" | "Clos"...
-  note       String?
+  date         DateTime           @default(now())
+  actorId      String?
+  actor        User?              @relation(fields: [actorId], references: [id])
+  actorLabel   String
+  type         SinistreEventType // controlled vocabulary
+  relay        NotificationRelay? // cédante -> ARS -> réassureur chain
+  reassureurId String? // which reinsurer a DECLARE_REASSUREUR / RELANCE refers to
+  reassureur   Reassureur?        @relation(fields: [reassureurId], references: [id])
+  action       String? // free label kept for display/back-compat
+  note         String?
 
   createdAt DateTime @default(now())
 
   @@index([sinistreId, date])
+  @@index([reassureurId])
+  @@index([actorId])
 }
 
-// Per-reinsurer share of a claim (based on their AffaireReassureur.partPct)
+// [DB-RULE] 0 < partPct <= 100
 model SinistreParticipation {
-  id             String    @id @default(uuid())
-  sinistreId     String
-  sinistre       Sinistre  @relation(fields: [sinistreId], references: [id])
-  reassureurCode String // denormalized from Reassureur
-  partPct        Decimal   @db.Decimal(7, 4)
-  montantPart    Decimal?  @db.Decimal(20, 3)
-  isNotified     Boolean   @default(false) // declared to this reinsurer
-  notifiedAt     DateTime?
+  id                   String     @id @default(uuid())
+  sinistreId           String
+  sinistre             Sinistre   @relation(fields: [sinistreId], references: [id])
+  reassureurId         String
+  reassureur           Reassureur @relation(fields: [reassureurId], references: [id])
+  partPct              Decimal    @db.Decimal(7, 4)
+  montantPart          Decimal?   @db.Decimal(20, 3)
+  isNotified           Boolean    @default(false)
+  notifiedAt           DateTime?
+  bordereauSigneRecuAt DateTime? // [PR24 p.13] reinsurer's signed claim bordereau
+  reglementApprouveAt  DateTime? // approval then demande de règlement [PR24 p.13]
 
-  @@unique([sinistreId, reassureurCode])
+  @@unique([sinistreId, reassureurId])
+  @@index([reassureurId])
 }
 
 model SinistrePayment {
@@ -1104,32 +1692,73 @@ model SinistrePayment {
 }
 
 model SinistrePaymentParticipation {
-  id             String          @id @default(uuid())
-  paymentId      String
-  payment        SinistrePayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  reassureurCode String
-  partPct        Decimal         @db.Decimal(7, 4)
-  montantPart    Decimal         @db.Decimal(20, 3)
+  id           String          @id @default(uuid())
+  paymentId    String
+  payment      SinistrePayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  reassureurId String
+  reassureur   Reassureur      @relation(fields: [reassureurId], references: [id])
+  partPct      Decimal         @db.Decimal(7, 4)
+  montantPart  Decimal         @db.Decimal(20, 3)
 
-  @@unique([paymentId, reassureurCode])
+  @@unique([paymentId, reassureurId])
+  @@index([reassureurId])
 }
 
-// Cash call workflow — triggered when appelAuComptant = true
+// Per reinsurer: owed (SinistrePaymentParticipation) - recovered (here) = outstanding
+// [DB-RULE] methode ENCAISSEMENT_DIRECT => encaissementId set and compensationDecaissementId null;
+//           methode COMPENSATION        => compensationDecaissementId set and encaissementId null
+// [DB-RULE] (sql/04, AUDIT-040) the linked encaissement / décaissement / cash call must concern the same
+//           sinistre (when they carry one) and the same réassureur as the recovery
+model SinistreRecovery {
+  id           String                 @id @default(uuid())
+  sinistreId   String
+  sinistre     Sinistre               @relation(fields: [sinistreId], references: [id])
+  reassureurId String
+  reassureur   Reassureur             @relation(fields: [reassureurId], references: [id])
+  methode      RecoveryMethod
+  statut       SinistreRecoveryStatut @default(ATTENDU)
+  montant      Decimal                @db.Decimal(20, 3)
+  currency     String
+  currencyRef  Currency               @relation(fields: [currency], references: [code])
+  dateRecovery DateTime?
+
+  cashCallId String?
+  cashCall   CashCall? @relation(fields: [cashCallId], references: [id])
+
+  // ENCAISSEMENT_DIRECT -> the receipt
+  encaissementId String?
+  encaissement   Encaissement? @relation(fields: [encaissementId], references: [id])
+  // COMPENSATION -> the premium payment it was deducted from
+  compensationDecaissementId String?
+  compensationDecaissement   Decaissement? @relation(fields: [compensationDecaissementId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([sinistreId])
+  @@index([reassureurId])
+  @@index([cashCallId])
+  @@index([encaissementId])
+  @@index([compensationDecaissementId])
+}
+
+// Cash call launched by the CÉDANTE for a large claim [CDC p.10, PR24 p.13]
 model CashCall {
-  id         String         @id @default(uuid())
-  sinistreId String         @unique
-  sinistre   Sinistre       @relation(fields: [sinistreId], references: [id])
-  statut     CashCallStatut @default(DECLENCHE)
+  id         String             @id @default(uuid())
+  sinistreId String             @unique
+  sinistre   Sinistre           @relation(fields: [sinistreId], references: [id])
+  statut     CashCallStatut     @default(DECLENCHE)
+  initiateur CashCallInitiateur @default(CEDANTE)
 
   montantDemande Decimal   @db.Decimal(20, 3)
   montantRecu    Decimal?  @db.Decimal(20, 3)
   dateDeclenche  DateTime  @default(now())
   datePaiement   DateTime?
+  notes          String?
 
-  notes String?
+  encaissementId String?       @unique
+  encaissement   Encaissement? @relation(fields: [encaissementId], references: [id])
 
-  // Linked to encaissement once payment received
-  encaissementId String?
+  recoveries SinistreRecovery[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1143,44 +1772,52 @@ model SinistreAudit {
   before     Json?
   after      Json?
   userId     String?
+  user       User?    @relation("sinistreAuditUser", fields: [userId], references: [id])
   createdAt  DateTime @default(now())
+
+  @@index([sinistreId])
+  @@index([userId])
 }
 
 // ============================================================
 // MODULE 5 — FINANCES
 // ============================================================
-enum DecaissementStatut {
-  BROUILLON
-  APPROUVE
-  EXECUTE
-  REJETE
-}
 
-// Cash-in — from Assure or Cedante
+// [DB-RULE] exactly the party FK matching partyType is set.
+// Rates: tauxRealisation = snapshot of the deal/bordereau rate (Affaire.roe);
+//        tauxReglement   = BCT rate at the payment date. Gain/loss = difference (see FxGainLoss.sens).
 model Encaissement {
-  id        String   @id @default(uuid())
-  reference String   @unique
-  affaireId String?
-  affaire   Affaire? @relation(fields: [affaireId], references: [id])
+  id         String    @id @default(uuid())
+  reference  String    @unique
+  affaireId  String?
+  affaire    Affaire?  @relation(fields: [affaireId], references: [id])
+  sinistreId String? // claim recovery / cash call receipts
+  sinistre   Sinistre? @relation(fields: [sinistreId], references: [id])
 
-  // Who paid
-  partyType   FinancialPartyType
-  cedanteId   String?
-  cedante     Cedante?           @relation(fields: [cedanteId], references: [id])
-  assureLabel String? // if from assure directly
+  partyType    FinancialPartyType
+  assureId     String? // Client ARS step 1 [CDC p.12]
+  assure       Assure?            @relation(fields: [assureId], references: [id])
+  cedanteId    String?
+  cedante      Cedante?           @relation(fields: [cedanteId], references: [id])
+  reassureurId String? // claim recoveries
+  reassureur   Reassureur?        @relation(fields: [reassureurId], references: [id])
+  coCourtId    String?
+  coCourtier   CoCourtier?        @relation(fields: [coCourtId], references: [id])
+  assureLabel  String? // DEPRECATED, backfill to assureId then drop
 
-  montant  Decimal @db.Decimal(20, 3)
-  currency String  @default("TND")
+  montant     Decimal  @db.Decimal(20, 3)
+  currency    String   @default("TND")
+  currencyRef Currency @relation(fields: [currency], references: [code])
 
-  // FX — booking rate stored at time of recording (already two-date-lookup correct — unchanged)
   tauxRealisation Decimal? @db.Decimal(15, 6)
-  montantTnd      Decimal? @db.Decimal(20, 3) // TND equivalent
+  tauxReglement   Decimal? @db.Decimal(15, 6)
+  montantTnd      Decimal? @db.Decimal(20, 3)
 
-  // 4-step flow tracking (steps 1 and 3 for client ARS flow)
-  stepNumber        Int?
-  isValidated       Boolean   @default(false)
+  flowStep          FluxFacStep? // replaces stepNumber; order is a SERVICE-RULE (steps may be grouped)
+  isValidated       Boolean      @default(false)
   validatedAt       DateTime?
   validatedByUserId String?
+  validatedByUser   User?        @relation("encValidator", fields: [validatedByUserId], references: [id])
 
   dateEncaissement DateTime @default(now())
   description      String?
@@ -1191,40 +1828,61 @@ model Encaissement {
   bankMovementId String?
   bankMovement   BankMovement? @relation(fields: [bankMovementId], references: [id])
 
-  lettrageItems LettrageItem[] @relation("encaissementLettrage")
-  fxGainLoss    FxGainLoss?
-  documents     DocumentLink[] @relation("encaissementDocuments")
+  lettrageItems     LettrageItem[]     @relation("encaissementLettrage")
+  fxGainLoss        FxGainLoss?
+  cashCall          CashCall?
+  recoveries        SinistreRecovery[]
+  bordereauPayments BordereauPayment[]
+  journalEntries    JournalEntry[]
+  documents         DocumentLink[]     @relation("encaissementDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([affaireId])
+  @@index([sinistreId])
+  @@index([assureId])
+  @@index([cedanteId])
+  @@index([reassureurId])
+  @@index([coCourtId])
+  @@index([settlementId])
+  @@index([bankMovementId])
+  @@index([validatedByUserId])
 }
 
-// Cash-out — to Reassureur or Co-courtier
+// [DB-RULE] exactly the party FK matching partyType is set
 model Decaissement {
-  id        String   @id @default(uuid())
-  reference String   @unique
-  affaireId String?
-  affaire   Affaire? @relation(fields: [affaireId], references: [id])
+  id         String    @id @default(uuid())
+  reference  String    @unique
+  affaireId  String?
+  affaire    Affaire?  @relation(fields: [affaireId], references: [id])
+  sinistreId String? // claim payout to cédante/client [CDC p.5 flow]
+  sinistre   Sinistre? @relation(fields: [sinistreId], references: [id])
 
-  // Beneficiary
-  partyType      FinancialPartyType
-  reassureurCode String? // denormalized
-  coCourtId      String?
+  partyType    FinancialPartyType
+  assureId     String?
+  assure       Assure?            @relation(fields: [assureId], references: [id])
+  cedanteId    String? // Client ARS step 2 [CDC p.12]
+  cedante      Cedante?           @relation(fields: [cedanteId], references: [id])
+  reassureurId String?
+  reassureur   Reassureur?        @relation(fields: [reassureurId], references: [id])
+  coCourtId    String?
+  coCourtier   CoCourtier?        @relation(fields: [coCourtId], references: [id])
 
-  montant  Decimal @db.Decimal(20, 3)
-  currency String  @default("TND")
+  montant     Decimal  @db.Decimal(20, 3)
+  currency    String   @default("TND")
+  currencyRef Currency @relation(fields: [currency], references: [code])
 
-  // FX — settlement rate filled when payment is executed (already two-date-lookup correct — unchanged)
-  tauxReglement Decimal? @db.Decimal(15, 6)
-  montantTnd    Decimal? @db.Decimal(20, 3)
+  tauxRealisation Decimal? @db.Decimal(15, 6)
+  tauxReglement   Decimal? @db.Decimal(15, 6)
+  montantTnd      Decimal? @db.Decimal(20, 3)
 
-  // 4-step flow (steps 2 and 4)
-  stepNumber Int?
+  flowStep FluxFacStep?
 
-  // NEW (Finances pass): see DecaissementStatut above.
   statut           DecaissementStatut @default(BROUILLON)
   approvedAt       DateTime?
   approvedByUserId String?
+  approvedByUser   User?              @relation("decApprover", fields: [approvedByUserId], references: [id])
   executedAt       DateTime?
   rejectionReason  String?
 
@@ -1240,14 +1898,29 @@ model Decaissement {
   bankMovementId String?
   bankMovement   BankMovement? @relation(fields: [bankMovementId], references: [id])
 
-  fxGainLoss FxGainLoss?
-  documents  DocumentLink[] @relation("decaissementDocuments")
+  fxGainLoss         FxGainLoss?
+  lettrageItems      LettrageItem[]      @relation("decaissementLettrage")
+  compensations      SinistreRecovery[]
+  commissionPayments AffaireReassureur[] @relation("commissionPayment")
+  bordereauPayments  BordereauPayment[]
+  journalEntries     JournalEntry[]
+  documents          DocumentLink[]      @relation("decaissementDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([affaireId])
+  @@index([sinistreId])
+  @@index([assureId])
+  @@index([cedanteId])
+  @@index([reassureurId])
+  @@index([coCourtId])
+  @@index([ordrePaiementId])
+  @@index([settlementId])
+  @@index([bankMovementId])
+  @@index([approvedByUserId])
 }
 
-// Settlement record — per deal or per situation
 model Settlement {
   id        String         @id @default(uuid())
   reference String         @unique
@@ -1260,33 +1933,41 @@ model Settlement {
 
   montant         Decimal  @db.Decimal(20, 3)
   currency        String   @default("TND")
+  currencyRef     Currency @relation(fields: [currency], references: [code])
   tauxRealisation Decimal? @db.Decimal(15, 6)
   tauxReglement   Decimal? @db.Decimal(15, 6)
   montantTnd      Decimal? @db.Decimal(20, 3)
 
-  // NEW (Finances pass): validate(id) was `data: {}` — no field existed to
-  // record it, so "validating" a settlement did nothing observable.
   validatedAt       DateTime?
   validatedByUserId String?
+  validatedByUser   User?     @relation("settlementValidator", fields: [validatedByUserId], references: [id])
 
   dateSettlement DateTime @default(now())
 
   encaissements Encaissement[]
   decaissements Decaissement[]
   fxGainLoss    FxGainLoss?
+  documents     DocumentLink[] @relation("settlementDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([affaireId])
+  @@index([situationId])
+  @@index([validatedByUserId])
 }
 
-// Situation — periodic batch netting statement (cedante + multiple deals OR a treaty)
-// DEBIT = primes encaissées | CREDIT = sinistres payés | SOLDE = who owes whom
+// [DB-RULE] exactly one of cedanteId / reassureurId, and cote matches.
+// Cédante side [CDC p.12]; reinsurer side [CDC p.12-13].
 model Situation {
   id        String @id @default(uuid())
   reference String @unique
 
-  cedanteId String
-  cedante   Cedante @relation(fields: [cedanteId], references: [id])
+  cote         SituationCote @default(CEDANTE)
+  cedanteId    String?
+  cedante      Cedante?      @relation(fields: [cedanteId], references: [id])
+  reassureurId String?
+  reassureur   Reassureur?   @relation(fields: [reassureurId], references: [id])
 
   traiteId String?
   traite   TraiteAffaire? @relation(fields: [traiteId], references: [id])
@@ -1295,85 +1976,147 @@ model Situation {
   dateFin     DateTime
   periodicite Periodicite?
 
-  // Computed netting
-  totalDebit     Decimal?                 @db.Decimal(20, 3) // Σ primes encaissées
-  totalCredit    Decimal?                 @db.Decimal(20, 3) // Σ sinistres payés
-  soldeNet       Decimal?                 @db.Decimal(20, 3) // DEBIT − CREDIT
+  totalDebit     Decimal?                 @db.Decimal(20, 3)
+  totalCredit    Decimal?                 @db.Decimal(20, 3)
+  soldeNet       Decimal?                 @db.Decimal(20, 3) // DEBIT - CREDIT (signed, both directions possible)
   soldeDirection SituationSoldeDirection?
 
-  currency String @default("TND")
+  currency    String   @default("TND")
+  currencyRef Currency @relation(fields: [currency], references: [code])
 
-  lines       SituationLine[]
-  settlements Settlement[]
-  bordereaux  Bordereau[]
-
-  // Inter-department handoff workflow task (chargé de dossier → DAF)
-  workflowTasks WorkflowTask[]
+  lines          SituationLine[]
+  settlements    Settlement[]
+  bordereaux     Bordereau[]
+  workflowTasks  WorkflowTask[]
+  journalEntries JournalEntry[]
+  documents      DocumentLink[] @relation("situationDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([cedanteId])
+  @@index([reassureurId])
+  @@index([traiteId])
 }
 
+// Full treaty statement columns [CDC p.15, p.20]. Deal-level situations only use debit/credit/solde.
+// [DB-RULE] sectionId must belong to the same affaire as affaireId (sql/04)
 model SituationLine {
   id          String    @id @default(uuid())
   situationId String
   situation   Situation @relation(fields: [situationId], references: [id])
   affaireId   String
   affaire     Affaire   @relation(fields: [affaireId], references: [id])
-  debit       Decimal?  @db.Decimal(20, 3)
-  credit      Decimal?  @db.Decimal(20, 3)
-  solde       Decimal?  @db.Decimal(20, 3)
+
+  sectionId         String?
+  section           TraiteSection? @relation(fields: [sectionId], references: [id])
+  reassureurId      String?
+  reassureur        Reassureur?    @relation(fields: [reassureurId], references: [id])
+  libelleTraite     String? // "1st Surplus"
+  anneeSouscription Int? // U/WY
+  partPct           Decimal?       @db.Decimal(7, 4)
+
+  debit  Decimal? @db.Decimal(20, 3)
+  credit Decimal? @db.Decimal(20, 3)
+  solde  Decimal? @db.Decimal(20, 3)
+
+  // DEBIT side
+  commission          Decimal? @db.Decimal(20, 3)
+  sinistresPayes      Decimal? @db.Decimal(20, 3)
+  recConstitues       Decimal? @db.Decimal(20, 3)
+  sapConstitues       Decimal? @db.Decimal(20, 3)
+  participationsBenef Decimal? @db.Decimal(20, 3)
+  taxes               Decimal? @db.Decimal(20, 3)
+  brokerage           Decimal? @db.Decimal(20, 3)
+  // CREDIT side
+  primesCedees Decimal? @db.Decimal(20, 3)
+  recLiberes   Decimal? @db.Decimal(20, 3)
+  sapLiberes   Decimal? @db.Decimal(20, 3)
+  interets     Decimal? @db.Decimal(20, 3)
+  recours      Decimal? @db.Decimal(20, 3) // "Recours" column of template F/PR24/005
+
   description String?
+
+  @@index([situationId])
+  @@index([affaireId])
+  @@index([sectionId])
+  @@index([reassureurId])
 }
 
-// Wire transfer order — legal document, exported as PDF
+// [DB-RULE] at most one beneficiary FK set; beneficiaire text kept for the printed document
 model OrdrePaiement {
   id        String              @id @default(uuid())
   reference String              @unique
   statut    OrdreVirementStatut @default(BROUILLON)
 
   beneficiaire  String
+  reassureurId  String?
+  reassureur    Reassureur?  @relation(fields: [reassureurId], references: [id])
+  cedanteId     String?
+  cedante       Cedante?     @relation(fields: [cedanteId], references: [id])
+  coCourtId     String?
+  coCourtier    CoCourtier?  @relation(fields: [coCourtId], references: [id])
+  assureId      String?
+  assure        Assure?      @relation(fields: [assureId], references: [id])
   bankAccountId String?
   bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id])
 
   montant            Decimal   @db.Decimal(20, 3)
   currency           String    @default("TND")
+  currencyRef        Currency  @relation(fields: [currency], references: [code])
   referenceAffaire   String?
   referenceBordereau String?
   dateExecution      DateTime?
   signataires        String[]
 
-  // SWIFT confirmation slot — payment stays flagged until SWIFT attached
-  swiftReceived     Boolean        @default(false)
+  swiftReceived     Boolean   @default(false)
   swiftDocumentId   String?
+  swiftDocument     Document? @relation("ordreSwift", fields: [swiftDocumentId], references: [id])
   dateValidation    DateTime?
   validatedByUserId String?
+  validatedByUser   User?     @relation("ordreValidator", fields: [validatedByUserId], references: [id])
   decaissements     Decaissement[]
+  workflowTasks     WorkflowTask[]
   documents         DocumentLink[] @relation("ordrePaiementDocuments")
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([reassureurId])
+  @@index([cedanteId])
+  @@index([coCourtId])
+  @@index([assureId])
+  @@index([bankAccountId])
+  @@index([swiftDocumentId])
+  @@index([validatedByUserId])
 }
 
-// Lettrage — full AR matching workflow (not just a tag)
-// When recording an encaissement: show open items, match them, compute residual
+// [DB-RULE] exactly one third party. Items: bordereau required, exactly one of encaissement/decaissement.
 model Lettrage {
   id        String @id @default(uuid())
   reference String @unique
 
-  // Third party being reconciled
-  cedanteId      String?
-  reassureurCode String?
+  cedanteId    String?
+  cedante      Cedante?    @relation(fields: [cedanteId], references: [id])
+  reassureurId String?
+  reassureur   Reassureur? @relation(fields: [reassureurId], references: [id])
+  assureId     String?
+  assure       Assure?     @relation(fields: [assureId], references: [id])
 
   montantEncaisse Decimal  @db.Decimal(20, 3)
-  montantLettre   Decimal? @db.Decimal(20, 3) // total matched
-  residuel        Decimal? @db.Decimal(20, 3) // over/under
+  montantLettre   Decimal? @db.Decimal(20, 3)
+  residuel        Decimal? @db.Decimal(20, 3)
 
   dateLettre DateTime @default(now())
   isComplete Boolean  @default(false)
 
-  items LettrageItem[]
+  items             LettrageItem[]
+  bordereauPayments BordereauPayment[] // compensation payments point here (v4, AUDIT-036)
 
   createdAt DateTime @default(now())
+
+  @@index([cedanteId])
+  @@index([reassureurId])
+  @@index([assureId])
 }
 
 model LettrageItem {
@@ -1381,43 +2124,55 @@ model LettrageItem {
   lettrageId String
   lettrage   Lettrage @relation(fields: [lettrageId], references: [id])
 
-  // Open item being matched (a bordereau = unpaid invoice)
-  bordereauId String?
-  bordereau   Bordereau? @relation(fields: [bordereauId], references: [id])
+  bordereauId String
+  bordereau   Bordereau @relation(fields: [bordereauId], references: [id])
 
-  // The encaissement matched against it
   encaissementId String?
   encaissement   Encaissement? @relation("encaissementLettrage", fields: [encaissementId], references: [id])
+  decaissementId String?
+  decaissement   Decaissement? @relation("decaissementLettrage", fields: [decaissementId], references: [id])
 
   montant  Decimal   @db.Decimal(20, 3)
   isLettre Boolean   @default(false)
   lettreAt DateTime?
+
+  @@index([lettrageId])
+  @@index([bordereauId])
+  @@index([encaissementId])
+  @@index([decaissementId])
 }
 
 model BankMovement {
-  id           String                @id @default(uuid())
-  type         FinancialMovementType @map("movement_type")
-  montant      Decimal               @db.Decimal(20, 3)
-  currency     String                @default("TND")
-  dateValeur   DateTime
-  reference    String?
-  description  String?
-  isReconciled Boolean               @default(false)
-  reconciledAt DateTime?
+  id                   String                @id @default(uuid())
+  type                 FinancialMovementType @map("movement_type")
+  companyBankAccountId String?
+  companyBankAccount   CompanyBankAccount?   @relation(fields: [companyBankAccountId], references: [id])
+  montant              Decimal               @db.Decimal(20, 3)
+  currency             String                @default("TND")
+  currencyRef          Currency              @relation(fields: [currency], references: [code])
+  dateValeur           DateTime
+  reference            String?
+  description          String?
+  isReconciled         Boolean               @default(false)
+  reconciledAt         DateTime?
 
   encaissements Encaissement[]
   decaissements Decaissement[]
+  documents     DocumentLink[] @relation("bankMovementDocuments")
 
   createdAt DateTime @default(now())
+
+  @@index([companyBankAccountId])
 }
 
-// FX gain/loss — auto-generated when settlement rate ≠ booking rate
-// Positive diff → gain de change → credit 77xxxxx | Negative → perte de change → debit 67xxxxx
+// [DB-RULE] exactly one source. Sign rule [SERVICE-RULE]:
+//   diff = (tauxReglement - tauxRealisation) x montantDevise
+//   CREANCE: diff > 0 = GAIN, diff < 0 = PERTE.   DETTE: diff > 0 = PERTE, diff < 0 = GAIN.
 model FxGainLoss {
   id   String         @id @default(uuid())
   type FxGainLossType
+  sens FxSens
 
-  // Source — exactly one of these is set
   encaissementId String?       @unique
   encaissement   Encaissement? @relation(fields: [encaissementId], references: [id])
   decaissementId String?       @unique
@@ -1428,53 +2183,59 @@ model FxGainLoss {
   tauxRealisation Decimal @db.Decimal(15, 6)
   tauxReglement   Decimal @db.Decimal(15, 6)
   montantDevise   Decimal @db.Decimal(20, 3)
-  differenceRate  Decimal @db.Decimal(15, 6) // tauxReglement − tauxRealisation
-  montantDiff     Decimal @db.Decimal(20, 3) // the TND amount of the difference
+  differenceRate  Decimal @db.Decimal(15, 6)
+  montantDiff     Decimal @db.Decimal(20, 3) // always positive TND amount; type + sens carry the sign
 
   exchangeRateId String?
   exchangeRate   ExchangeRate? @relation(fields: [exchangeRateId], references: [id])
 
-  // Auto-generates a journal entry
   journalEntryId String?
   journalEntry   JournalEntry? @relation(fields: [journalEntryId], references: [id])
 
   createdAt DateTime @default(now())
+
+  @@index([exchangeRateId])
+  @@index([journalEntryId])
 }
 
 // ============================================================
 // MODULE 6 — COMPTABILITÉ
 // ============================================================
 
-// Plan comptable — chart of accounts
-// Key ARS accounts: 41130000 (cedantes), 40130000 (reassureurs), 70510000 (ARS commission), 532xxxxx (bank)
+// type in ('DEBIT_NORMAL','CREDIT_NORMAL') [DB-RULE]
 model PlanComptable {
   id          String  @id @default(uuid())
-  compte      String  @unique // e.g. "41130000", "70510000", "53200000"
+  compte      String  @unique
   libelle     String
-  type        String // 'DEBIT_NORMAL' | 'CREDIT_NORMAL'
-  classe      String // "4", "5", "6", "7"...
+  type        String
+  classe      String
   isAuxiliary Boolean @default(false)
   isActive    Boolean @default(true)
 
-  auxiliaries  AuxiliaryAccount[]
-  journalLines JournalLine[]
+  auxiliaries     AuxiliaryAccount[]
+  journalLines    JournalLine[]
+  treatyRubriques TreatyAccountRubrique[]
 
   createdAt DateTime @default(now())
 }
 
-// Auxiliary accounts — sub-accounts per cedante/reassureur under a general account
+// [DB-RULE] exactly one owner
 model AuxiliaryAccount {
   id              String        @id @default(uuid())
   planComptableId String
   planComptable   PlanComptable @relation(fields: [planComptableId], references: [id])
 
-  code    String // e.g. "41130001"
-  libelle String // e.g. "STAR Assurances"
+  code    String
+  libelle String
 
   cedanteId    String?
   cedante      Cedante?    @relation(fields: [cedanteId], references: [id])
   reassureurId String?
   reassureur   Reassureur? @relation(fields: [reassureurId], references: [id])
+  assureId     String?
+  assure       Assure?     @relation(fields: [assureId], references: [id])
+  coCourtId    String?
+  coCourtier   CoCourtier? @relation(fields: [coCourtId], references: [id])
 
   journalLines JournalLine[]
 
@@ -1482,75 +2243,110 @@ model AuxiliaryAccount {
   createdAt DateTime @default(now())
 
   @@unique([planComptableId, code])
+  @@index([cedanteId])
+  @@index([reassureurId])
+  @@index([assureId])
+  @@index([coCourtId])
 }
 
+// "Ouvrir/Fermer" [CDC p.6] = open/close an exercice: mois = null row. [DB-RULE] unique(annee) where mois is null
 model FiscalPeriod {
   id             String    @id @default(uuid())
   annee          Int
-  mois           Int? // null = full-year period
+  mois           Int?
   dateDebut      DateTime
   dateFin        DateTime
   isClosed       Boolean   @default(false)
   closedAt       DateTime?
   closedByUserId String?
+  closedByUser   User?     @relation("fiscalCloser", fields: [closedByUserId], references: [id])
 
   journalEntries JournalEntry[]
 
   createdAt DateTime @default(now())
 
   @@unique([annee, mois])
-  // For annual periods (mois = null), enforce uniqueness via application layer
   @@index([annee])
+  @@index([closedByUserId])
 }
 
+// [DB-RULE] workflow BROUILLON -> VALIDE (2 mandatory steps [docx 8.1]):
+//   * an entry can NOT be inserted already VALIDE (sql/04, AUDIT-035)
+//   * validation requires >= 2 lines and sum(debit) = sum(credit); validated entries are immutable
+//     (correct with an EXTOURNE entry via reversalOfId). Only the export markers may change after validation.
+//   * concurrent line edits vs validation are serialised by row locks (sql/04)
+// FAC_OB affaires use PASSATION_CA_TRAITE (client decision).
 model JournalEntry {
   id     String             @id @default(uuid())
   numero String             @unique
   statut JournalEntryStatut @default(BROUILLON)
   type   JournalEntryType
 
-  // Source triggers
-  affaireId   String?
-  affaire     Affaire?   @relation(fields: [affaireId], references: [id])
-  sinistreId  String?
-  sinistre    Sinistre?  @relation(fields: [sinistreId], references: [id])
-  bordereauId String?
-  bordereau   Bordereau? @relation(fields: [bordereauId], references: [id])
+  affaireId      String?
+  affaire        Affaire?       @relation(fields: [affaireId], references: [id])
+  sinistreId     String?
+  sinistre       Sinistre?      @relation(fields: [sinistreId], references: [id])
+  bordereauId    String?
+  bordereau      Bordereau?     @relation(fields: [bordereauId], references: [id])
+  encaissementId String?
+  encaissement   Encaissement?  @relation(fields: [encaissementId], references: [id])
+  decaissementId String?
+  decaissement   Decaissement?  @relation(fields: [decaissementId], references: [id])
+  situationId    String?
+  situation      Situation?     @relation(fields: [situationId], references: [id])
+  traiteId       String?
+  traite         TraiteAffaire? @relation(fields: [traiteId], references: [id])
+
+  reversalOfId String?
+  reversalOf   JournalEntry?  @relation("JournalReversal", fields: [reversalOfId], references: [id])
+  reversals    JournalEntry[] @relation("JournalReversal")
 
   fiscalPeriodId String?
   fiscalPeriod   FiscalPeriod? @relation(fields: [fiscalPeriodId], references: [id])
 
-  codeJournal    String? // e.g. VTEEXP, ATT411, BNA027, BTK580
-  pieceComptable String? // monthly sequential document number
+  codeJournal    String?
+  pieceComptable String?
 
-  // Validation
-  validatedAt DateTime?
-  validatedBy String?
+  validatedAt       DateTime?
+  validatedByUserId String?   @map("validatedBy") // renamed field, column kept
+  validatedByUser   User?     @relation("jeValidator", fields: [validatedByUserId], references: [id])
 
   description String?
-  currency    String  @default("TND")
+  currency    String   @default("TND")
+  currencyRef Currency @relation(fields: [currency], references: [code])
 
   lines           JournalLine[]
   fxGainLossItems FxGainLoss[]
+  documents       DocumentLink[] @relation("journalEntryDocuments")
 
-  // Export tracking — which integration file this entry was included in
+  // IntegrationExport = legacy TXT/EXCEL record; ExportBatch = newer, stores payload. Keep one (ExportBatch) long term.
   integrationExportId String?
   integrationExport   IntegrationExport? @relation(fields: [integrationExportId], references: [id])
-
-  // NEW (Comptabilité pass — integration export)
-  exportBatchId String?
-  exportBatch   ExportBatch? @relation(fields: [exportBatchId], references: [id])
-  exportedAt    DateTime?
+  exportBatchId       String?
+  exportBatch         ExportBatch?       @relation(fields: [exportBatchId], references: [id])
+  exportedAt          DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([statut, type])
   @@index([affaireId])
+  @@index([sinistreId])
+  @@index([bordereauId])
+  @@index([encaissementId])
+  @@index([decaissementId])
+  @@index([situationId])
+  @@index([traiteId])
   @@index([fiscalPeriodId])
+  @@index([reversalOfId])
+  @@index([integrationExportId])
+  @@index([exportBatchId])
+  @@index([validatedByUserId])
 }
 
-// Journal lines — debit/credit rows per entry
+// [DB-RULE] debit, credit >= 0 and not both > 0; parent must not be VALIDE (immutable)
+// [OPEN] AUDIT-042: should a line with debit = credit = 0/NULL be forbidden? Kept allowed until ARS / the
+//        accountant confirms (a generator may emit a 0 commission line). See the optional block in sql/04.
 model JournalLine {
   id             String       @id @default(uuid())
   journalEntryId String
@@ -1562,7 +2358,6 @@ model JournalLine {
   auxiliaryId String?
   auxiliary   AuxiliaryAccount? @relation(fields: [auxiliaryId], references: [id])
 
-  // Explicit FKs for easy reporting joins
   cedanteId    String?
   cedante      Cedante?    @relation(fields: [cedanteId], references: [id])
   reassureurId String?
@@ -1572,29 +2367,39 @@ model JournalLine {
   credit Decimal? @db.Decimal(20, 3)
 
   currency      String   @default("TND")
+  currencyRef   Currency @relation(fields: [currency], references: [code])
   montantDevise Decimal? @db.Decimal(20, 3)
   tauxChange    Decimal? @db.Decimal(15, 6)
 
   libelle String?
   ordre   Int     @default(0)
+
+  @@index([journalEntryId])
+  @@index([planComptableId])
+  @@index([auxiliaryId])
+  @@index([cedanteId])
+  @@index([reassureurId])
 }
 
+// format: 'SAGE' | 'CSV_GENERIC' is an [ASSUMPTION]: client answered "Colonnes", software unknown
 model ExportBatch {
   id               String    @id @default(uuid())
   reference        String    @unique
-  format           String // 'SAGE' | 'CSV_GENERIC'
+  format           String
   dateFrom         DateTime?
   dateTo           DateTime?
   codeJournal      String?
   entryCount       Int
-  content          String    @db.Text // the exact exported payload, for reproducibility
+  content          String    @db.Text
   exportedByUserId String?
+  exportedByUser   User?     @relation("batchExporter", fields: [exportedByUserId], references: [id])
   createdAt        DateTime  @default(now())
 
   entries JournalEntry[]
+
+  @@index([exportedByUserId])
 }
 
-// Export record — validated entries exported to TXT or Excel for external accounting
 model IntegrationExport {
   id               String                  @id @default(uuid())
   format           IntegrationExportFormat
@@ -1603,68 +2408,98 @@ model IntegrationExport {
   dateExport       DateTime                @default(now())
   nombreEntrees    Int                     @default(0)
   exportedByUserId String?
+  exportedByUser   User?                   @relation("integExporter", fields: [exportedByUserId], references: [id])
 
   journalEntries JournalEntry[]
 
   createdAt DateTime @default(now())
+
+  @@index([exportedByUserId])
 }
 
 // ============================================================
 // BORDEREAUX
 // ============================================================
+
+// "Annule et remplace": supersedesId chain [GED-SCAN sample]. A claim must use the shares of the version in force.
 model Bordereau {
-  id               String          @id @default(uuid())
-  numero           String          @unique
+  id               String            @id @default(uuid())
+  numero           String            @unique
   type             BordereauType
-  statut           BordereauStatut @default(BROUILLON)
-  versionNumber    Int             @default(1)
+  statut           BordereauStatut   @default(BROUILLON)
+  emetteur         BordereauEmetteur @default(ARS) // [PR24 p.8]
+  versionNumber    Int               @default(1)
   supersedesId     String?
-  supersedes       Bordereau?      @relation("BordereauVersions", fields: [supersedesId], references: [id])
-  replacements     Bordereau[]     @relation("BordereauVersions")
+  supersedes       Bordereau?        @relation("BordereauVersions", fields: [supersedesId], references: [id])
+  replacements     Bordereau[]       @relation("BordereauVersions")
   annulledAt       DateTime?
   annulledByUserId String?
+  annulledByUser   User?             @relation("bordAnnuler", fields: [annulledByUserId], references: [id])
 
   affaireId   String?
   affaire     Affaire?   @relation(fields: [affaireId], references: [id])
   situationId String?
   situation   Situation? @relation(fields: [situationId], references: [id])
+  sinistreId  String? // claim account per sinistre/reinsurer [CDC p.19]
+  sinistre    Sinistre?  @relation(fields: [sinistreId], references: [id])
 
-  // Party-specific
-  cedanteId       String?
-  cedante         Cedante? @relation(fields: [cedanteId], references: [id])
-  reassureurCode  String? // for CESSION_REASSUREUR — one bordereau per reinsurer
-  anneeSurvenance Int?
+  cedanteId    String?
+  cedante      Cedante?    @relation(fields: [cedanteId], references: [id])
+  reassureurId String? // CESSION_REASSUREUR: one per reinsurer
+  reassureur   Reassureur? @relation(fields: [reassureurId], references: [id])
+  // anneeSurvenance = year the loss occurred. The "U/w Year" of the claim account is anneeSouscription (v4 fix:
+  // the v3 comment wrongly called this field "U/w Year").
+  anneeSurvenance     Int?
+  anneeSouscription   Int? // "U/w Year" [CDC p.19 claim account header]
+  exercice            Int?
+  periodeLibelle      String? // "1ST QUARTER 2017"
+  ordrePct            Decimal?    @db.Decimal(7, 4) // "ORDRE 40,00%" [CDC p.17]; claim account "Your Share"
+  referenceDossier    String? // claim account "REF"
+  numeroCompteExterne String? // claim account "Account N°"
+  // Claim account header fields [CDC p.19] that had no home before (v4)
+  dateInception       DateTime? // "Inception date"
+  businessLibelle     String? // "Business"
+  classeLibelle       String? // "Class"
 
   dateEmission     DateTime  @default(now())
   datePeriodeDebut DateTime?
   datePeriodeFin   DateTime?
 
   currency         String   @default("TND")
+  currencyRef      Currency @relation(fields: [currency], references: [code])
   montantTotal     Decimal? @db.Decimal(20, 3)
-  montantEnLettres String? // legal requirement — "CENT QUARANTE HUIT DINARS, 994 MILLIMES"
+  montantTaxes     Decimal? @db.Decimal(20, 3) // prime nette de la taxe [PR24 p.8]
+  partTotalePlacee Decimal? @db.Decimal(7, 4) // [PR24 p.8]
+  montantEnLettres String?
+  // Frozen header totals printed on the document [PR24 p.8-9: commission revenant à la cédante locale,
+  // taux et montant de commission ARS, solde net]. Snapshots: a bordereau is a legal document.
+  // [SERVICE-RULE] for cession bordereaux they must equal the sum of the lines at the moment of issue.
+  montantCommissionCedante Decimal? @db.Decimal(20, 3)
+  montantCommissionArs     Decimal? @db.Decimal(20, 3)
+  montantNet               Decimal? @db.Decimal(20, 3)
 
-  // NEW — workflow
   dateLimitePaiement DateTime?
   dateValidation     DateTime?
   dateEnvoi          DateTime?
+  dateRetourSigne    DateTime? // signed bordereau returned [PR24 p.9]
   rejectionReason    String?
-  recipients         String[]  @default([]) // snapshot of last send() recipients — reused by reminders
+  recipients         String[]  @default([])
   notes              String?
 
-  // NEW — Solde direction for traité-family bordereaux only.
   soldeDirection SituationSoldeDirection?
 
   createdByUserId   String?
+  createdByUser     User?   @relation("bordCreator", fields: [createdByUserId], references: [id])
   validatedByUserId String?
+  validatedByUser   User?   @relation("bordValidator", fields: [validatedByUserId], references: [id])
 
-  // NEW — payment tracking (cached; solde = montantTotal - montantRegle, derived at read time)
   montantRegle Decimal            @default(0) @db.Decimal(20, 3)
   payments     BordereauPayment[]
 
   lines          BordereauLine[]
   journalEntries JournalEntry[]
   lettrageItems  LettrageItem[]
-  documents      DocumentLink[]  @relation("bordereauDocuments")
+  documents      DocumentLink[] @relation("bordereauDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1672,11 +2507,24 @@ model Bordereau {
   @@index([affaireId, type])
   @@index([statut, dateLimitePaiement])
   @@index([cedanteId])
-  @@index([reassureurCode])
+  @@index([reassureurId])
+  @@index([sinistreId])
+  @@index([situationId])
   @@index([supersedesId])
+  @@index([createdByUserId])
+  @@index([validatedByUserId])
+  @@index([annulledByUserId])
 }
 
-// NEW
+// Payment history of a bordereau (v4, AUDIT-036 / 041).
+// [DB-RULE] (sql/04)
+//   modePaiement <> COMPENSATION : exactly one of encaissementId / decaissementId, lettrageId null
+//   modePaiement  = COMPENSATION : lettrageId required, at most one of encaissementId / decaissementId
+//   the linked movement must concern the bordereau's own cédante / réassureur when it is a cédante /
+//   réassureur movement (a Client-ARS movement from the assuré is legitimate and is not blocked)
+// [SERVICE-RULE] montant must equal the linked movement amount (or its allocated part);
+//   direction (receipt vs payment) depends on the bordereau type and on soldeDirection, so it is a service
+//   check, not a DB check.
 model BordereauPayment {
   id          String    @id @default(uuid())
   bordereauId String
@@ -1688,17 +2536,37 @@ model BordereauPayment {
   referenceBancaire String?
   notes             String?
 
+  encaissementId String?
+  encaissement   Encaissement? @relation(fields: [encaissementId], references: [id])
+  decaissementId String?
+  decaissement   Decaissement? @relation(fields: [decaissementId], references: [id])
+  lettrageId     String? // required when modePaiement = COMPENSATION
+  lettrage       Lettrage?     @relation(fields: [lettrageId], references: [id])
+
   recordedByUserId String?
+  recordedByUser   User?   @relation("bpRecorder", fields: [recordedByUserId], references: [id])
 
   createdAt DateTime @default(now())
 
   @@index([bordereauId])
+  @@index([encaissementId])
+  @@index([decaissementId])
+  @@index([lettrageId])
+  @@index([recordedByUserId])
 }
 
 model BordereauLine {
   id          String    @id @default(uuid())
   bordereauId String
   bordereau   Bordereau @relation(fields: [bordereauId], references: [id])
+
+  sinistreId        String?
+  sinistre          Sinistre?      @relation(fields: [sinistreId], references: [id])
+  sectionId         String?
+  section           TraiteSection? @relation(fields: [sectionId], references: [id])
+  reassureurId      String?
+  reassureur        Reassureur?    @relation(fields: [reassureurId], references: [id])
+  anneeSouscription Int?
 
   libelle        String
   numeroSinistre String?
@@ -1711,19 +2579,19 @@ model BordereauLine {
   couverture     String?
   periodeDebut   DateTime?
   periodeFin     DateTime?
-  priorite       Decimal? @db.Decimal(20, 3)
-  portee         Decimal? @db.Decimal(20, 3)
+  priorite       Decimal?  @db.Decimal(20, 3)
+  portee         Decimal?  @db.Decimal(20, 3)
 
-  // Financial columns (as per the CDC reference table)
   capitaux100        Decimal? @db.Decimal(20, 3)
+  capitauxLibelle    String? // free text seen on real bordereau ("AS PLACEMENT DETAILS")
   prime100           Decimal? @db.Decimal(20, 3)
+  primePourOrdre     Decimal? @db.Decimal(20, 3)
   tauxCession        Decimal? @db.Decimal(7, 4)
   primeBrute         Decimal? @db.Decimal(20, 3)
   commissionCedante  Decimal? @db.Decimal(20, 3)
   commissionCourtage Decimal? @db.Decimal(20, 3)
   primeNette         Decimal? @db.Decimal(20, 3)
 
-  // Treaty-specific columns (DEBIT side)
   sinistresPayes      Decimal? @db.Decimal(20, 3)
   recConstitues       Decimal? @db.Decimal(20, 3)
   sapConstitues       Decimal? @db.Decimal(20, 3)
@@ -1731,20 +2599,28 @@ model BordereauLine {
   taxes               Decimal? @db.Decimal(20, 3)
   brokerage           Decimal? @db.Decimal(20, 3)
 
-  // Treaty-specific columns (CREDIT side)
   primesCedees Decimal? @db.Decimal(20, 3)
   recLiberes   Decimal? @db.Decimal(20, 3)
   sapLiberes   Decimal? @db.Decimal(20, 3)
   interets     Decimal? @db.Decimal(20, 3)
+  recours      Decimal? @db.Decimal(20, 3)
   installments Json?
-  isGlobal     Boolean @default(false)
+  // XOL "global line" the client asked to store and export separately ("pas de XOL sans PMD").
+  // [SERVICE-RULE] at most one global line per bordereau, and only on non-proportional bordereaux.
+  isGlobal     Boolean  @default(false)
 
-  currency String @default("TND")
-  ordre    Int    @default(0)
+  currency    String   @default("TND")
+  currencyRef Currency @relation(fields: [currency], references: [code])
+  ordre       Int      @default(0)
+
+  @@index([bordereauId])
+  @@index([sinistreId])
+  @@index([sectionId])
+  @@index([reassureurId])
 }
 
 // ============================================================
-// MODULE GED (Document Management)
+// MODULE GED
 // ============================================================
 
 model Document {
@@ -1753,25 +2629,31 @@ model Document {
   originalName String?
   mimeType     String?
   sizeBytes    Int?
-  filePath     String // local path or S3 key
-  ocrText      String? // OCR extraction result for searchable content
+  filePath     String
+  ocrText      String?
 
-  documentType String? // 'SLIP_COTATION' | 'CONVENTION' | 'SWIFT' | 'CONTRAT' | 'NOTE_SYNTHESE'...
-  statut       DocumentStatut @default(EN_ATTENTE)
+  documentType DocumentTypeCode? // was free string
+  statut       DocumentStatut    @default(EN_ATTENTE)
 
   isLatestVersion Boolean @default(true)
   versionNumber   Int     @default(1)
 
-  versions    DocumentVersion[]
-  links       DocumentLink[]
-  shares      DocumentShare[]
-  accessLogs  DocumentAccessLog[]
-  conventions Convention[]
+  versions       DocumentVersion[]
+  links          DocumentLink[]
+  shares         DocumentShare[]
+  accessLogs     DocumentAccessLog[]
+  conventions    Convention[]
+  checklistItems DocumentChecklistItem[]
+  cotationSlips  CotationRequest[]
+  swiftOrders    OrdrePaiement[]         @relation("ordreSwift")
 
   uploadedById String?
+  uploadedBy   User?   @relation("docUploader", fields: [uploadedById], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([uploadedById])
 }
 
 model DocumentVersion {
@@ -1781,64 +2663,102 @@ model DocumentVersion {
   versionNumber Int
   filePath      String
   uploadedById  String?
+  uploadedBy    User?    @relation("docVersionUploader", fields: [uploadedById], references: [id])
   comment       String?
   createdAt     DateTime @default(now())
+
+  @@index([documentId])
+  @@index([uploadedById])
 }
 
-// Polymorphic attachment — every entity in every module can have documents
+// [DB-RULE] exactly one target FK set, and entityType matches it
 model DocumentLink {
   id         String             @id @default(uuid())
   documentId String
   document   Document           @relation(fields: [documentId], references: [id])
   entityType DocumentEntityType
 
-  // Exactly one of these FKs will be set
   assureId        String?
-  assure          Assure?        @relation("assureDocuments", fields: [assureId], references: [id])
+  assure          Assure?         @relation("assureDocuments", fields: [assureId], references: [id])
   cedanteId       String?
-  cedante         Cedante?       @relation("cedanteDocuments", fields: [cedanteId], references: [id])
+  cedante         Cedante?        @relation("cedanteDocuments", fields: [cedanteId], references: [id])
   reassureurId    String?
-  reassureur      Reassureur?    @relation("reassureurDocuments", fields: [reassureurId], references: [id])
+  reassureur      Reassureur?     @relation("reassureurDocuments", fields: [reassureurId], references: [id])
   coCourtId       String?
-  coCourtier      CoCourtier?    @relation("coCourtierDocuments", fields: [coCourtId], references: [id])
+  coCourtier      CoCourtier?     @relation("coCourtierDocuments", fields: [coCourtId], references: [id])
   affaireId       String?
-  affaire         Affaire?       @relation("affaireDocuments", fields: [affaireId], references: [id])
+  affaire         Affaire?        @relation("affaireDocuments", fields: [affaireId], references: [id])
   sinistreId      String?
-  sinistre        Sinistre?      @relation("sinistreDocuments", fields: [sinistreId], references: [id])
+  sinistre        Sinistre?       @relation("sinistreDocuments", fields: [sinistreId], references: [id])
   encaissementId  String?
-  encaissement    Encaissement?  @relation("encaissementDocuments", fields: [encaissementId], references: [id])
+  encaissement    Encaissement?   @relation("encaissementDocuments", fields: [encaissementId], references: [id])
   decaissementId  String?
-  decaissement    Decaissement?  @relation("decaissementDocuments", fields: [decaissementId], references: [id])
+  decaissement    Decaissement?   @relation("decaissementDocuments", fields: [decaissementId], references: [id])
   ordrePaiementId String?
-  ordrePaiement   OrdrePaiement? @relation("ordrePaiementDocuments", fields: [ordrePaiementId], references: [id])
+  ordrePaiement   OrdrePaiement?  @relation("ordrePaiementDocuments", fields: [ordrePaiementId], references: [id])
   bordereauId     String?
-  bordereau       Bordereau?     @relation("bordereauDocuments", fields: [bordereauId], references: [id])
+  bordereau       Bordereau?      @relation("bordereauDocuments", fields: [bordereauId], references: [id])
+  situationId     String?
+  situation       Situation?      @relation("situationDocuments", fields: [situationId], references: [id])
+  settlementId    String?
+  settlement      Settlement?     @relation("settlementDocuments", fields: [settlementId], references: [id])
+  bankMovementId  String?
+  bankMovement    BankMovement?   @relation("bankMovementDocuments", fields: [bankMovementId], references: [id])
+  journalEntryId  String?
+  journalEntry    JournalEntry?   @relation("journalEntryDocuments", fields: [journalEntryId], references: [id])
+  companyId       String?
+  company         CompanyProfile? @relation("companyDocuments", fields: [companyId], references: [id])
 
   createdAt DateTime @default(now())
+
+  @@index([documentId])
+  @@index([assureId])
+  @@index([cedanteId])
+  @@index([reassureurId])
+  @@index([coCourtId])
+  @@index([affaireId])
+  @@index([sinistreId])
+  @@index([encaissementId])
+  @@index([decaissementId])
+  @@index([ordrePaiementId])
+  @@index([bordereauId])
+  @@index([situationId])
+  @@index([settlementId])
+  @@index([bankMovementId])
+  @@index([journalEntryId])
+  @@index([companyId])
 }
 
-// Per-affaire document checklist — visual completeness indicator
-// Items: MANQUANT → EN_ATTENTE → RECU
 model DocumentChecklist {
   id            String                  @id @default(uuid())
   affaireId     String                  @unique
+  affaire       Affaire                 @relation(fields: [affaireId], references: [id])
   items         DocumentChecklistItem[]
-  completionPct Float                   @default(0.0) // 0–100
+  completionPct Float                   @default(0.0)
   updatedAt     DateTime                @updatedAt
   createdAt     DateTime                @default(now())
 }
 
+// reassureurId set for "one per reinsurer" slots (bordereau, convention)
 model DocumentChecklistItem {
   id           String            @id @default(uuid())
   checklistId  String
   checklist    DocumentChecklist @relation(fields: [checklistId], references: [id])
-  documentType String // 'NOTE_DE_SYNTHESE' | 'SLIP_COTATION' | 'CONVENTION' | 'POLICE' | 'SWIFT'...
+  documentType DocumentTypeCode
   libelle      String
+  reassureurId String?
+  reassureur   Reassureur?       @relation(fields: [reassureurId], references: [id])
+  requiredFrom AffaireStatut? // slot becomes mandatory at this status [ASSUMPTION per docx table]
   isMandatory  Boolean           @default(true)
   statut       DocumentStatut    @default(MANQUANT)
-  documentId   String? // linked once received
+  documentId   String?
+  document     Document?         @relation(fields: [documentId], references: [id])
   receivedAt   DateTime?
   ordre        Int               @default(0)
+
+  @@index([checklistId])
+  @@index([reassureurId])
+  @@index([documentId])
 }
 
 model DocumentShare {
@@ -1846,12 +2766,16 @@ model DocumentShare {
   documentId       String
   document         Document  @relation(fields: [documentId], references: [id])
   sharedWithUserId String?
+  sharedWithUser   User?     @relation("docShareUser", fields: [sharedWithUserId], references: [id])
   sharedWithEmail  String?
   passwordHash     String?
   maxDownloads     Int?
   downloadCount    Int       @default(0)
   expiresAt        DateTime?
   createdAt        DateTime  @default(now())
+
+  @@index([documentId])
+  @@index([sharedWithUserId])
 }
 
 model DocumentAccessLog {
@@ -1859,27 +2783,41 @@ model DocumentAccessLog {
   documentId String
   document   Document @relation(fields: [documentId], references: [id])
   userId     String?
-  action     String // 'VIEW' | 'DOWNLOAD' | 'UPLOAD' | 'DELETE'
+  user       User?    @relation("docAccessUser", fields: [userId], references: [id])
+  action     String
   ipAddress  String?
   createdAt  DateTime @default(now())
+
+  @@index([documentId])
+  @@index([userId])
 }
 
 // ============================================================
-// WORKFLOW ENGINE
+// WORKFLOW
 // ============================================================
 
+// [DB-RULE] at least one target set. Not "exactly one": a task often carries the affaire AND the
+// more specific record (e.g. renewal task = affaire + traite), so exactly-one would break real use.
+// [DB-RULE] (sql/04, AUDIT-039) when several targets are set they must belong to the SAME affaire:
+//   sinistre.affaireId, traite.affaireId and (via the traité) situation.traiteId must agree with affaireId.
+//   A task on only an ordre de paiement, or only a situation, stays valid.
 model WorkflowTask {
   id     String             @id @default(uuid())
   type   WorkflowTaskType
   statut WorkflowTaskStatut @default(EN_ATTENTE)
 
-  // Context — which record triggered this task
-  affaireId   String?
-  affaire     Affaire?   @relation(fields: [affaireId], references: [id])
-  situationId String?
-  situation   Situation? @relation(fields: [situationId], references: [id])
+  affaireId       String?
+  affaire         Affaire?       @relation(fields: [affaireId], references: [id])
+  situationId     String?
+  situation       Situation?     @relation(fields: [situationId], references: [id])
+  sinistreId      String?
+  sinistre        Sinistre?      @relation(fields: [sinistreId], references: [id])
+  traiteId        String?
+  traite          TraiteAffaire? @relation(fields: [traiteId], references: [id])
+  ordrePaiementId String?
+  ordrePaiement   OrdrePaiement? @relation(fields: [ordrePaiementId], references: [id])
+  exercice        Int?
 
-  // Assignment
   assignedToId String?
   assignedTo   User?   @relation("assignedTasks", fields: [assignedToId], references: [id])
   createdById  String?
@@ -1893,30 +2831,39 @@ model WorkflowTask {
   updatedAt DateTime @updatedAt
 
   @@index([assignedToId, statut])
+  @@index([affaireId])
+  @@index([sinistreId])
+  @@index([traiteId])
+  @@index([situationId])
+  @@index([ordrePaiementId])
 }
 
 // ============================================================
-// REPORTING — Budget targets for dashboard panel 3
+// REPORTING
 // ============================================================
 
+// Who sets budgets (DG per docx vs Direction Réassurance per PR24 p.10) is open.
+// [DB-RULE] unique index on (annee, coalesce(mois), coalesce(cedanteId), coalesce(reassureurId), coalesce(branche))
+// because a Prisma @@unique treats NULLs as distinct.
 model BudgetTarget {
-  id             String   @id @default(uuid())
-  annee          Int
-  mois           Int? // null = annual target
-  cedanteId      String?
-  reassureurCode String?
-  targetCA       Decimal  @db.Decimal(20, 3) // chiffre d'affaires cible
-  actualCA       Decimal? @db.Decimal(20, 3) // filled by reporting service
-  variancePct    Decimal? @db.Decimal(7, 4)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id           String      @id @default(uuid())
+  annee        Int
+  mois         Int?
+  cedanteId    String?
+  cedante      Cedante?    @relation(fields: [cedanteId], references: [id])
+  reassureurId String?
+  reassureur   Reassureur? @relation(fields: [reassureurId], references: [id])
+  branche      String?
+  targetCA     Decimal     @db.Decimal(20, 3)
+  actualCA     Decimal?    @db.Decimal(20, 3)
+  variancePct  Decimal?    @db.Decimal(7, 4)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 
-  @@unique([annee, mois, cedanteId, reassureurCode])
+  @@index([annee])
+  @@index([cedanteId])
+  @@index([reassureurId])
 }
-
-// ============================================================
-// GLOBAL AUDIT LOG
-// ============================================================
 
 model AuditLog {
   id         String   @id @default(uuid())

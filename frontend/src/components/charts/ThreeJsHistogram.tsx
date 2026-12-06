@@ -22,7 +22,7 @@ export default function ThreeJsHistogram({ data, formatValue }: ThreeJsHistogram
     if (!containerRef.current) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xfafafa);
+    scene.background = new THREE.Color(0xfcf9f0);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(50, containerRef.current.clientWidth / 300, 0.1, 1000);
@@ -54,7 +54,7 @@ export default function ThreeJsHistogram({ data, formatValue }: ThreeJsHistogram
     // Ground
     const groundGeometry = new THREE.PlaneGeometry(20, 20);
     const groundMaterial = new THREE.MeshStandardMaterial({ 
-      color: 0xf0f0f0, 
+      color: 0xe8dfc8, 
       roughness: 0.8,
       metalness: 0.2 
     });
@@ -81,8 +81,8 @@ export default function ThreeJsHistogram({ data, formatValue }: ThreeJsHistogram
       encCanvas.height = 256;
       const encCtx = encCanvas.getContext('2d')!;
       const encGradient = encCtx.createLinearGradient(0, 0, 0, 256);
-      encGradient.addColorStop(0, '#ff9a56');
-      encGradient.addColorStop(1, '#ff6b35');
+      encGradient.addColorStop(0, '#8aa67c');
+      encGradient.addColorStop(1, '#5e7a52');
       encCtx.fillStyle = encGradient;
       encCtx.fillRect(0, 0, 256, 256);
       
@@ -91,7 +91,7 @@ export default function ThreeJsHistogram({ data, formatValue }: ThreeJsHistogram
         map: encTexture,
         roughness: 0.3,
         metalness: 0.4,
-        emissive: new THREE.Color(0xff6b35),
+        emissive: new THREE.Color(0x5e7a52),
         emissiveIntensity: 0.2
       });
       
@@ -110,8 +110,8 @@ export default function ThreeJsHistogram({ data, formatValue }: ThreeJsHistogram
       decCanvas.height = 256;
       const decCtx = decCanvas.getContext('2d')!;
       const decGradient = decCtx.createLinearGradient(0, 0, 0, 256);
-      decGradient.addColorStop(0, '#60a5fa');
-      decGradient.addColorStop(1, '#3b82f6');
+      decGradient.addColorStop(0, '#6b685e');
+      decGradient.addColorStop(1, '#3f4a3a');
       decCtx.fillStyle = decGradient;
       decCtx.fillRect(0, 0, 256, 256);
       
@@ -120,7 +120,7 @@ export default function ThreeJsHistogram({ data, formatValue }: ThreeJsHistogram
         map: decTexture,
         roughness: 0.3,
         metalness: 0.4,
-        emissive: new THREE.Color(0x3b82f6),
+        emissive: new THREE.Color(0x3f4a3a),
         emissiveIntensity: 0.2
       });
       
@@ -145,9 +145,9 @@ export default function ThreeJsHistogram({ data, formatValue }: ThreeJsHistogram
     const tooltip = document.createElement('div');
     tooltip.style.position = 'absolute';
     tooltip.style.padding = '8px 12px';
-    tooltip.style.background = 'rgba(0, 0, 0, 0.8)';
+    tooltip.style.background = 'rgba(24, 26, 23, 0.94)';
     tooltip.style.color = 'white';
-    tooltip.style.borderRadius = '6px';
+    tooltip.style.borderRadius = '14px';
     tooltip.style.fontSize = '12px';
     tooltip.style.pointerEvents = 'none';
     tooltip.style.display = 'none';

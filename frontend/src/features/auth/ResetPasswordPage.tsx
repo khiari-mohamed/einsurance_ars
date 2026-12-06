@@ -52,12 +52,12 @@ export default function ResetPasswordPage() {
     return (
       <AuthLayout title="Lien invalide" subtitle="Le lien de réinitialisation est invalide ou a expiré">
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[#d1503a]/25 bg-[#d1503a]/10 px-4 py-3 text-sm text-[#c23f2b]">
+          <div className="rounded-2xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
             Ce lien de réinitialisation est invalide ou a expiré. Veuillez en demander un nouveau.
           </div>
           <Link
             to="/forgot-password"
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c5a15d] to-[#b8914e] text-sm font-semibold text-[#0e1712] transition hover:from-[#b8914e] hover:to-[#a8813f]"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground shadow-[0_10px_24px_-12px_hsl(var(--primary)/0.8)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 active:translate-y-0 active:scale-[0.99]"
           >
             Demander un nouveau lien
           </Link>
@@ -73,12 +73,12 @@ export default function ResetPasswordPage() {
     >
       <div className="space-y-5">
         {error && (
-          <div className="rounded-2xl border border-[#d1503a]/25 bg-[#d1503a]/10 px-4 py-3 text-sm text-[#c23f2b]">
+          <div className="rounded-2xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
             {error}
           </div>
         )}
         {message && (
-          <div className="rounded-2xl border border-[#4a9d63]/25 bg-[#4a9d63]/10 px-4 py-3 text-sm text-[#3d8353] flex items-center gap-2">
+          <div className="rounded-2xl border border-primary/25 bg-accent px-4 py-3 text-sm font-medium text-accent-foreground flex items-center gap-2">
             <CheckCircle className="h-4 w-4 flex-shrink-0" />
             {message}
           </div>
@@ -87,16 +87,16 @@ export default function ResetPasswordPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* New password */}
           <div>
-            <label className="mb-2 block text-sm font-medium text-[#171f1a]">
+            <label className="mb-2 block text-sm font-medium text-foreground">
               Nouveau mot de passe
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#93917f]" />
+              <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
               <input
                 type={showPwd ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="h-12 w-full rounded-2xl border border-[#e8e2d2] bg-white pl-11 pr-12 text-sm text-[#171f1a] outline-none transition placeholder:text-[#93917f] focus:border-[#c5a15d] focus:ring-4 focus:ring-[#c5a15d]/20"
+                className="h-12 w-full rounded-full border border-border bg-secondary pl-11 pr-12 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/20"
                 placeholder={`Minimum ${MIN_PASSWORD_LENGTH} caractères`}
                 autoComplete="new-password"
                 required
@@ -107,7 +107,7 @@ export default function ResetPasswordPage() {
                 onClick={() => setShowPwd((v) => !v)}
                 tabIndex={-1}
                 aria-label={showPwd ? 'Masquer' : 'Afficher'}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-[#93917f] transition hover:text-[#5b6358]"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground/70 transition hover:text-foreground"
               >
                 {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -116,16 +116,16 @@ export default function ResetPasswordPage() {
 
           {/* Confirm password */}
           <div>
-            <label className="mb-2 block text-sm font-medium text-[#171f1a]">
+            <label className="mb-2 block text-sm font-medium text-foreground">
               Confirmer le mot de passe
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#93917f]" />
+              <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
               <input
                 type={showConfirm ? 'text' : 'password'}
                 value={confirmPassword}
                 onChange={(e) => setConfirm(e.target.value)}
-                className="h-12 w-full rounded-2xl border border-[#e8e2d2] bg-white pl-11 pr-12 text-sm text-[#171f1a] outline-none transition placeholder:text-[#93917f] focus:border-[#c5a15d] focus:ring-4 focus:ring-[#c5a15d]/20"
+                className="h-12 w-full rounded-full border border-border bg-secondary pl-11 pr-12 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/20"
                 placeholder="Confirmez votre mot de passe"
                 autoComplete="new-password"
                 required
@@ -136,7 +136,7 @@ export default function ResetPasswordPage() {
                 onClick={() => setShowConfirm((v) => !v)}
                 tabIndex={-1}
                 aria-label={showConfirm ? 'Masquer' : 'Afficher'}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-[#93917f] transition hover:text-[#5b6358]"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground/70 transition hover:text-foreground"
               >
                 {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -146,11 +146,11 @@ export default function ResetPasswordPage() {
           <button
             type="submit"
             disabled={loading || !!message}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c5a15d] to-[#b8914e] text-sm font-semibold text-[#0e1712] transition hover:from-[#b8914e] hover:to-[#a8813f] disabled:cursor-not-allowed disabled:opacity-70"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground shadow-[0_10px_24px_-12px_hsl(var(--primary)/0.8)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {loading ? (
               <>
-                <div className="h-4 w-4 rounded-full border-2 border-[#0e1712]/30 border-t-[#0e1712] animate-spin" />
+                <div className="h-4 w-4 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
                 <span>Réinitialisation…</span>
               </>
             ) : (

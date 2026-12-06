@@ -129,7 +129,7 @@ export default function ExportsPage() {
   return (
     <div className="p-4 lg:p-6 space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="font-display text-2xl font-semibold text-foreground">Exports & Rapports</h1>
+        <h1 className="font-display text-2xl font-bold text-foreground">Exports & Rapports</h1>
       </div>
 
       <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
@@ -138,7 +138,7 @@ export default function ExportsPage() {
             <label className="block text-sm font-medium mb-1">Date Début</label>
             <input 
               type="date" 
-              className="w-full border border-border bg-background rounded-lg p-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" 
+              className="w-full border border-border bg-background rounded-2xl p-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" 
               value={filters.startDate}
               onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
             />
@@ -147,7 +147,7 @@ export default function ExportsPage() {
             <label className="block text-sm font-medium mb-1">Date Fin</label>
             <input 
               type="date" 
-              className="w-full border border-border bg-background rounded-lg p-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" 
+              className="w-full border border-border bg-background rounded-2xl p-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2" 
               value={filters.endDate}
               onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
             />
@@ -155,7 +155,7 @@ export default function ExportsPage() {
           <div>
             <label className="block text-sm font-medium mb-1">Année</label>
             <select 
-              className="w-full border border-border bg-background rounded-lg p-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+              className="w-full border border-border bg-background rounded-2xl p-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
               value={filters.year}
               onChange={(e) => setFilters({ ...filters, year: parseInt(e.target.value) })}
             >
@@ -174,14 +174,14 @@ export default function ExportsPage() {
             <div className="flex gap-2">
               <button 
                 onClick={() => setSelectedReport(report.id)}
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90"
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90"
               >
                 <FileText size={18} />
                 Voir
               </button>
               <button 
                 onClick={() => exportToCSV(report.data || [], report.filename)}
-                className="flex items-center justify-center gap-2 px-4 py-2 border border-border bg-card rounded-lg hover:bg-muted"
+                className="flex items-center justify-center gap-2 px-4 py-2 border border-border bg-card rounded-full hover:bg-muted"
               >
                 <Download size={18} />
               </button>
@@ -207,23 +207,23 @@ export default function ExportsPage() {
           {selectedReport === 'sap' && sapReport && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                <div className="bg-primary/10 border border-primary/25 p-4 rounded-lg">
+                <div className="bg-primary/10 border border-primary/25 p-4 rounded-2xl">
                   <p className="text-sm text-primary mb-1">Total Sinistres</p>
                   <p className="text-2xl font-bold text-foreground">{sapReport.summary.totalSinistres}</p>
                 </div>
-                <div className="bg-warning/10 border border-warning/25 p-4 rounded-lg">
+                <div className="bg-warning/10 border border-warning/25 p-4 rounded-2xl">
                   <p className="text-sm text-warning mb-1">SAP Total</p>
                   <p className="text-xl font-bold text-foreground">{formatCurrency(sapReport.summary.montantTotalSAP)}</p>
                 </div>
-                <div className="bg-primary/10 border border-primary/25 p-4 rounded-lg">
+                <div className="bg-primary/10 border border-primary/25 p-4 rounded-2xl">
                   <p className="text-sm text-primary mb-1">Réserves</p>
                   <p className="text-xl font-bold text-foreground">{formatCurrency(sapReport.summary.montantTotalReserves)}</p>
                 </div>
-                <div className="bg-success/10 border border-success/25 p-4 rounded-lg">
+                <div className="bg-success/10 border border-success/25 p-4 rounded-2xl">
                   <p className="text-sm text-success mb-1">Payé</p>
                   <p className="text-xl font-bold text-foreground">{formatCurrency(sapReport.summary.montantPaye)}</p>
                 </div>
-                <div className="bg-destructive/10 border border-destructive/25 p-4 rounded-lg">
+                <div className="bg-destructive/10 border border-destructive/25 p-4 rounded-2xl">
                   <p className="text-sm text-destructive mb-1">Restant</p>
                   <p className="text-xl font-bold text-foreground">{formatCurrency(sapReport.summary.montantRestant)}</p>
                 </div>
@@ -291,15 +291,15 @@ export default function ExportsPage() {
           {selectedReport === 'commissions' && commissionAnalysis && (
             <div className="space-y-4">
               <div className="grid grid-cols-3 gap-4">
-                <div className="bg-success/10 border border-success/25 p-4 rounded-lg">
+                <div className="bg-success/10 border border-success/25 p-4 rounded-2xl">
                   <p className="text-sm text-success mb-1">Commission ARS</p>
                   <p className="text-xl font-bold text-foreground">{formatCurrency(commissionAnalysis.totals.commissionARS)}</p>
                 </div>
-                <div className="bg-primary/10 border border-primary/25 p-4 rounded-lg">
+                <div className="bg-primary/10 border border-primary/25 p-4 rounded-2xl">
                   <p className="text-sm text-primary mb-1">Commission Cédante</p>
                   <p className="text-xl font-bold text-foreground">{formatCurrency(commissionAnalysis.totals.commissionCedante)}</p>
                 </div>
-                <div className="bg-primary/10 border border-primary/25 p-4 rounded-lg">
+                <div className="bg-primary/10 border border-primary/25 p-4 rounded-2xl">
                   <p className="text-sm text-primary mb-1">Primes Totales</p>
                   <p className="text-xl font-bold text-foreground">{formatCurrency(commissionAnalysis.totals.primes)}</p>
                 </div>
@@ -409,7 +409,7 @@ export default function ExportsPage() {
             <div className="space-y-4">
               <div className="grid grid-cols-5 gap-4">
                 {Object.entries(paymentAging.summary).map(([bucket, amount]: any, i) => (
-                  <div key={i} className="bg-gray-50 p-4 rounded-lg">
+                  <div key={i} className="bg-gray-50 p-4 rounded-2xl">
                     <p className="text-sm text-muted-foreground mb-1">{bucket}</p>
                     <p className="text-lg font-bold">{formatCurrency(amount)}</p>
                   </div>

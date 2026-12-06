@@ -2,12 +2,12 @@ import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  AreaChart, Area, ResponsiveContainer, LineChart, Line,
-  XAxis, YAxis, Tooltip, BarChart, Bar, PieChart, Pie, Cell, Legend,
+  AreaChart, Area, ResponsiveContainer, ComposedChart, Line,
+  XAxis, YAxis, Tooltip, BarChart, Bar, PieChart, Pie, Cell, Legend, CartesianGrid,
 } from 'recharts';
 import {
   TrendingUp, TrendingDown, ArrowRightLeft, RefreshCw,
-  AlertTriangle, Printer, BarChart3, Wifi, WifiOff,
+  AlertTriangle, Printer, BarChart3, Wifi, WifiOff, MoreHorizontal,
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/store';
 import type { UserRole } from '../../lib/store';
@@ -39,11 +39,15 @@ import type {
 } from '../../types/dashboard.types';
 
 // ── Palette used across all charts ────────────────────────────────────────────
-// Ink & gold chart palette — gold, sage, amber, violet, rust, dusty blue,
-// rose, dark gold. Kept exactly as-is: this already matches the Maison
-// Lumière chart-1..5 + status hues, so no change needed here.
+// Custard / Laurel / Pomodoro: laurel family leads, sand + deep laurel as
+// supporting hues, Pomodoro red (index 4) is reserved for losses / sinistres.
+// Index meaning is unchanged (C[0] main series, C[1] forecast, C[3] target,
+// C[4] sinistres), only the colors changed.
 
-const C = ['#c5a15d', '#7c8b7a', '#e0a838', '#9c88b3', '#d1503a', '#7fa8c2', '#b9837f', '#8f7038'] as const;
+const C = ['#5E7A52', '#8AA67C', '#C9B27C', '#3F4A3A', '#D9412E', '#B7C9AA', '#8C8574', '#78966B'] as const;
+
+// Donut slices: laurel family only — red is never used for a plain breakdown.
+const DONUT_COLORS = ['#5E7A52', '#8AA67C', '#C9B27C', '#3F4A3A', '#B7C9AA', '#78966B', '#A89F7E', '#DCE5D5'] as const;
 
 // Shared Recharts styling so every chart reads correctly in both themes —
 // Recharts doesn't inherit Tailwind text color on its own, so ticks/legend/
@@ -55,8 +59,10 @@ const TOOLTIP_PROPS = {
   contentStyle: {
     background: 'hsl(var(--popover))',
     border: '1px solid hsl(var(--border))',
-    borderRadius: '10px',
+    borderRadius: '16px',
     fontSize: '12px',
+    padding: '10px 14px',
+    boxShadow: 'var(--shadow-pop)',
   },
   labelStyle: { color: 'hsl(var(--popover-foreground))' },
   itemStyle: { color: 'hsl(var(--popover-foreground))' },
@@ -222,12 +228,12 @@ function resolveView(role: UserRole | undefined): 'finance' | 'sinistres' | 'gen
 //     random/fake data — it just has no intermediate data points yet.
 
 const SPARK_COLORS: Record<'blue' | 'green' | 'amber' | 'red' | 'purple' | 'indigo', string> = {
-  blue:   'hsl(var(--chart-4))',
-  green:  '#4a9d63',
-  amber:  '#e0a838',
-  red:    '#d1503a',
-  purple: 'hsl(var(--chart-5))',
-  indigo: 'hsl(var(--chart-4))',
+  blue:   '#5E7A52',
+  green:  '#78966B',
+  amber:  '#C9A24A',
+  red:    '#D9412E',
+  purple: '#3F4A3A',
+  indigo: '#8AA67C',
 };
 
 function synthesizeSpark(current: number, trendPct: number, points = 8): number[] {
@@ -293,21 +299,50 @@ function PeriodSwitcher<T extends string>({
   options: { value: T; label: string }[];
 }) {
   return (
-    <div className="no-print inline-flex flex-shrink-0 rounded-lg bg-secondary p-0.5">
+    <div className="no-print inline-flex flex-shrink-0 rounded-full border border-border bg-secondary p-1">
       {options.map((opt) => (
         <button
           key={opt.value}
           type="button"
           onClick={() => onChange(opt.value)}
-          className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
             value === opt.value
-              ? 'bg-card text-foreground shadow-sm'
+              ? 'bg-rail text-rail-foreground shadow-sm'
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
           {opt.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+// Floating tooltip card for the CA bar chart (rounded, warm, tabular figures)
+interface CaTooltipProps {
+  active?: boolean;
+  payload?: Array<{ name?: string; value?: number; color?: string; stroke?: string; fill?: string }>;
+  label?: string | number;
+  fmt: (n: number) => string;
+}
+
+function CaTooltip({ active, payload, label, fmt }: CaTooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+  return (
+    <div className="rounded-3xl border border-border bg-popover px-4 py-3 text-popover-foreground shadow-pop">
+      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{label}</p>
+      <div className="space-y-1">
+        {payload.map((p, i) => (
+          <div key={`${p.name}-${i}`} className="flex items-center gap-2 text-[13px]">
+            <span
+              className="h-2 w-2 flex-shrink-0 rounded-full"
+              style={{ backgroundColor: p.name === 'Réalisé' ? '#5E7A52' : (p.stroke ?? p.color ?? p.fill) }}
+            />
+            <span className="text-muted-foreground">{p.name}</span>
+            <span className="ml-auto pl-4 font-semibold tabular-nums text-foreground">{fmt(Number(p.value ?? 0))}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -459,6 +494,8 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
   // ── Design refresh: period switchers for the two time-series charts ────────
   const [caPeriod, setCaPeriod] = useState<MonthsPeriod>('12m');
   const [sinistresPeriod, setSinistresPeriod] = useState<MonthsPeriod>('12m');
+  // Active (hatched) bar of the CA chart — purely visual, follows the pointer
+  const [activeCaIdx, setActiveCaIdx] = useState<number | null>(null);
 
   const caEvolutionView = useMemo(
     () => caEvolution.slice(-MONTHS_PERIOD_N[caPeriod]),
@@ -468,6 +505,10 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
     () => sinistresTrend.slice(-MONTHS_PERIOD_N[sinistresPeriod]),
     [sinistresTrend, sinistresPeriod],
   );
+  const activeCaBar =
+    activeCaIdx != null && activeCaIdx < caEvolutionView.length
+      ? activeCaIdx
+      : caEvolutionView.length - 1;
 
   // ── Design refresh: KPI card sparklines ─────────────────────────────────────
   // Real series where the underlying data already exists (CA, sinistres),
@@ -500,17 +541,18 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
     <>
       <style>{DASHBOARD_PRINT_STYLES}</style>
       <div ref={dashboardRef} className="dashboard-printable p-4 lg:p-6 space-y-6">
-      {/* Header */}
+      {/* Header — the live greeting / page title lives in the app shell; this row
+          keeps the print action, plus a print-only title for the paper copy. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-foreground">Tableau de Bord</h1>
+        <div className="hidden print:block">
+          <h1 className="font-display text-2xl font-bold text-foreground">Tableau de Bord</h1>
           <p className="text-sm text-muted-foreground mt-0.5">Vue d'ensemble des opérations de réassurance</p>
         </div>
         {/* FIX (audit): missing `no-print` — this button was rendering inside
             .dashboard-printable, so it used to show up in the printed page too. */}
         <button
           onClick={() => window.print()}
-          className="no-print inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition hover:bg-secondary/60"
+          className="no-print ml-auto inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground shadow-card transition-all hover:-translate-y-0.5 hover:shadow-pop active:scale-95"
         >
           <Printer className="h-4 w-4" />
           Imprimer
@@ -528,8 +570,8 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
 
       <AlertPanel alerts={alerts} />
 
-      {/* KPI Row 1 — Primary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* KPI hero row — 3 equal bento cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
         <KPICard
           title="CA Réalisé"
           value={fmt(kpis?.ca?.realise ?? 0)}
@@ -558,7 +600,111 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparkId="tresorerie-generale"
           sparklineData={kpiSpark.tresorerie}
         />
+      </div>
+
+      {/* Main bento: CA bar chart (~65%) + CA par cédante donut (~35%) */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] gap-4 lg:gap-6">
+        <ChartCard
+          title="Évolution du Chiffre d'Affaires"
+          subtitle={`${fmt(caEvolutionView.reduce((sum, d) => sum + d.realise, 0))} réalisés sur la période`}
+          action={
+            <PeriodSwitcher value={caPeriod} onChange={setCaPeriod} options={MONTHS_PERIOD_OPTIONS} />
+          }
+        >
+          <ResponsiveContainer width="100%" height={310}>
+            <ComposedChart data={caEvolutionView} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="22%">
+              <defs>
+                <pattern id="caHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <rect width="8" height="8" fill="#5E7A52" />
+                  <rect width="3" height="8" fill="#78966B" />
+                </pattern>
+              </defs>
+              <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 6" />
+              <XAxis dataKey="month" tick={AXIS_TICK} axisLine={false} tickLine={false} />
+              <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+              <Tooltip cursor={false} content={<CaTooltip fmt={fmt} />} />
+              <Legend wrapperStyle={LEGEND_STYLE} />
+              <Bar
+                dataKey="realise"
+                name="Réalisé"
+                fill="hsl(var(--accent))"
+                radius={[14, 14, 14, 14]}
+                maxBarSize={52}
+                onMouseEnter={(_d: unknown, i: number) => setActiveCaIdx(i)}
+              >
+                {caEvolutionView.map((_, i) => (
+                  <Cell key={i} fill={i === activeCaBar ? 'url(#caHatch)' : 'hsl(var(--accent))'} />
+                ))}
+              </Bar>
+              <Line type="monotone" dataKey="previsionnel" stroke={C[1]} strokeWidth={2} dot={false} strokeDasharray="5 5" name="Prévisionnel" />
+              {/* FIX (audit): CAEvolutionData.target existed but wasn't plotted */}
+              <Line type="monotone" dataKey="target"        stroke={C[3]} strokeWidth={1.5} dot={false} strokeDasharray="2 4" name="Objectif" />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        <ChartCard title="CA par Cédante" subtitle={`${caCedantes.length} cédante(s) principales`}>
+          <div className="flex flex-col items-center gap-5 sm:flex-row xl:flex-col 2xl:flex-row">
+            <div className="relative h-[190px] w-[190px] flex-shrink-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={caCedantes}
+                    dataKey="ca"
+                    nameKey="cedanteName"
+                    cx="50%" cy="50%"
+                    innerRadius="68%"
+                    outerRadius="100%"
+                    paddingAngle={2}
+                    cornerRadius={8}
+                    stroke="none"
+                  >
+                    {caCedantes.map((_, i) => (
+                      <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  {/* FIX (audit): CACedanteData.affairesCount existed but wasn't surfaced anywhere */}
+                  <Tooltip
+                    {...TOOLTIP_PROPS}
+                    formatter={(v: number, _n, props: any) =>
+                      [`${fmt(v)} (${props?.payload?.affairesCount ?? 0} affaire(s))`, props?.payload?.cedanteName]
+                    }
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                <p className="max-w-full truncate font-display text-[15px] font-bold tabular-nums tracking-[-0.02em] text-foreground">
+                  {fmt(caCedantes.reduce((sum, d) => sum + d.ca, 0))}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">Total CA</p>
+              </div>
+            </div>
+
+            <ul className="w-full min-w-0 flex-1 space-y-2.5">
+              {caCedantes.map((d, i) => (
+                <li key={`${d.cedanteName}-${i}`} className="flex items-center gap-2.5 text-[13px]">
+                  <span
+                    className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
+                    style={{ backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }}
+                  />
+                  <span className="min-w-0 flex-1 truncate text-foreground" title={d.cedanteName}>{d.cedanteName}</span>
+                  <span className="flex-shrink-0 font-semibold tabular-nums text-muted-foreground">
+                    {Number(d.percentage).toFixed(1)}%
+                  </span>
+                </li>
+              ))}
+              {caCedantes.length === 0 && (
+                <li className="text-sm text-muted-foreground/70">Aucune donnée</li>
+              )}
+            </ul>
+          </div>
+        </ChartCard>
+      </div>
+
+      {/* Secondary KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         <KPICard
+          size="compact"
           title="Sinistres Ouverts"
           value={kpis?.sinistres?.ouverts ?? 0}
           trend={kpis?.sinistres?.trend ?? 0}
@@ -571,11 +717,8 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparkId="sinistres-ouverts"
           sparklineData={kpiSpark.sinistresOuverts}
         />
-      </div>
-
-      {/* KPI Row 2 — Secondary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KPICard
+          size="compact"
           title="Total Affaires"
           value={kpis?.affaires?.total ?? 0}
           trend={kpis?.affaires?.trend ?? 0}
@@ -584,6 +727,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparklineData={kpiSpark.totalAffaires}
         />
         <KPICard
+          size="compact"
           title="Cédantes Actives"
           value={kpis?.cedantes?.actives ?? 0}
           trend={kpis?.cedantes?.trend ?? 0}
@@ -595,6 +739,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparklineData={kpiSpark.cedantesActives}
         />
         <KPICard
+          size="compact"
           title="Taux de Réalisation"
           value={`${(kpis?.ca?.tauxRealisation ?? 0).toFixed(1)}%`}
           trend={kpis?.ca?.trend ?? 0}
@@ -603,6 +748,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparklineData={kpiSpark.tauxRealisation}
         />
         <KPICard
+          size="compact"
           title="Taux Sinistralité"
           value={`${(kpis?.sinistres?.tauxSinistralite ?? 0).toFixed(1)}%`}
           trend={kpis?.sinistres?.trend ?? 0}
@@ -611,13 +757,11 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparkId="taux-sinistralite-general"
           sparklineData={kpiSpark.tauxSinistralite}
         />
-      </div>
-
-      {/* FIX (audit): new row — surfaces affaires.nouvelles / affaires.enCours /
-          primesAEncaisser / paiementsEnRetard, all present on DashboardKPIs but
-          previously never rendered anywhere in this component. */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {/* FIX (audit): surfaces affaires.nouvelles / affaires.enCours /
+            primesAEncaisser / paiementsEnRetard, all present on DashboardKPIs but
+            previously never rendered anywhere in this component. */}
         <KPICard
+          size="compact"
           title="Nouvelles Affaires"
           value={kpis?.affaires?.nouvelles ?? 0}
           trend={0}
@@ -626,6 +770,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparklineData={kpiSpark.nouvellesAffaires}
         />
         <KPICard
+          size="compact"
           title="Affaires En Cours"
           value={kpis?.affaires?.enCours ?? 0}
           trend={0}
@@ -634,6 +779,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparklineData={kpiSpark.affairesEnCours}
         />
         <KPICard
+          size="compact"
           title="Primes à Encaisser"
           value={fmt(kpis?.primesAEncaisser?.montant ?? 0)}
           trend={0}
@@ -644,6 +790,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparklineData={kpiSpark.primesAEncaisser}
         />
         <KPICard
+          size="compact"
           title="Paiements en Retard"
           value={kpis?.paiementsEnRetard?.count ?? 0}
           trend={0}
@@ -655,6 +802,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           sparklineData={kpiSpark.paiementsEnRetard}
         />
         <KPICard
+          size="compact"
           title="Retard Moyen Encaissement"
           value={`${(kpis?.primesAEncaisser?.retardMoyen ?? 0).toFixed(0)} j`}
           trend={0}
@@ -665,70 +813,22 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
         />
       </div>
 
-      {/* Charts 2×2 */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ChartCard
-          title="Évolution du Chiffre d'Affaires"
-          action={
-            <PeriodSwitcher value={caPeriod} onChange={setCaPeriod} options={MONTHS_PERIOD_OPTIONS} />
-          }
-        >
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={caEvolutionView} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
-              <XAxis dataKey="month" tick={AXIS_TICK} />
-              <YAxis tick={AXIS_TICK} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
-              <Tooltip {...TOOLTIP_PROPS} formatter={(v: number) => fmt(v)} />
-              <Legend wrapperStyle={LEGEND_STYLE} />
-              <Line type="monotone" dataKey="realise"      stroke={C[0]} strokeWidth={2} dot={false} name="Réalisé" />
-              <Line type="monotone" dataKey="previsionnel" stroke={C[1]} strokeWidth={2} dot={false} strokeDasharray="5 5" name="Prévisionnel" />
-              {/* FIX (audit): CAEvolutionData.target existed but wasn't plotted */}
-              <Line type="monotone" dataKey="target"        stroke={C[3]} strokeWidth={1.5} dot={false} strokeDasharray="2 4" name="Objectif" />
-            </LineChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        <ChartCard title="CA par Cédante">
-          <ResponsiveContainer width="100%" height={280}>
-            <PieChart>
-              <Pie
-                data={caCedantes}
-                dataKey="ca"
-                nameKey="cedanteName"
-                cx="50%" cy="50%"
-                outerRadius={100}
-                label={({ cedanteName, percentage }) =>
-                  `${cedanteName}: ${Number(percentage).toFixed(1)}%`
-                }
-                labelLine={false}
-              >
-                {caCedantes.map((_, i) => (
-                  <Cell key={i} fill={C[i % C.length]} />
-                ))}
-              </Pie>
-              {/* FIX (audit): CACedanteData.affairesCount existed but wasn't surfaced anywhere */}
-              <Tooltip
-                {...TOOLTIP_PROPS}
-                formatter={(v: number, _n, props: any) =>
-                  [`${fmt(v)} (${props?.payload?.affairesCount ?? 0} affaire(s))`, props?.payload?.cedanteName]
-                }
-              />
-            </PieChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
+      {/* Second chart row */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
         <ChartCard title="CA par Réassureur">
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={caReassureurs} layout="vertical" margin={{ left: 16 }}>
-              <XAxis type="number" tick={AXIS_TICK} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
-              <YAxis dataKey="reassureurName" type="category" width={110} tick={AXIS_TICK} />
+              <XAxis type="number" tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+              <YAxis dataKey="reassureurName" type="category" width={110} tick={AXIS_TICK} axisLine={false} tickLine={false} />
               {/* FIX (audit): CAReassureurData.affairesCount existed but wasn't surfaced anywhere */}
               <Tooltip
                 {...TOOLTIP_PROPS}
+                cursor={{ fill: 'hsl(var(--accent) / 0.5)' }}
                 formatter={(v: number, _n, props: any) =>
                   [`${fmt(v)} (${props?.payload?.affairesCount ?? 0} affaire(s))`, props?.payload?.reassureurName]
                 }
               />
-              <Bar dataKey="ca" fill={C[0]} radius={[0, 4, 4, 0]} />
+              <Bar dataKey="ca" fill={C[0]} radius={[0, 12, 12, 0]} barSize={16} />
             </BarChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -776,10 +876,10 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border">
-                <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Affaire</th>
-                <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cédante</th>
+                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Affaire</th>
+                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Cédante</th>
                 {/* FIX (audit): TopAffaire.reassureurName/status/paymentStatus existed but weren't rendered */}
-                <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Réassureur</th>
+                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Réassureur</th>
                 <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Prime</th>
                 <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Commission</th>
                 <th className="px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground">Statut</th>
@@ -817,10 +917,10 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border">
-                <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sinistre</th>
-                <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cédante</th>
+                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Sinistre</th>
+                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Cédante</th>
                 {/* FIX (audit): SinistreMajeur.dateOccurrence/status existed but weren't rendered here */}
-                <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Survenance</th>
+                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Survenance</th>
                 <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Montant</th>
                 <th className="px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground">Jours</th>
                 <th className="px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground">Statut</th>
@@ -859,11 +959,11 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border">
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Type</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Affaire</th>
+              <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Type</th>
+              <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Affaire</th>
               <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Montant</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Date</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Responsable</th>
+              <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Date</th>
+              <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Responsable</th>
               {/* FIX (audit): Echeance.status existed but wasn't rendered */}
               <th className="px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground">Statut</th>
             </tr>
@@ -896,13 +996,13 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
           <button
             onClick={() => setEPage((p) => Math.max(1, p - 1))}
             disabled={ePage <= 1}
-            className="rounded px-3 py-1 text-sm bg-card text-secondary-foreground border border-border disabled:opacity-50"
+            className="rounded-full px-4 py-1.5 text-sm font-semibold bg-card text-foreground border border-border shadow-card transition-all hover:-translate-y-0.5 active:scale-95 disabled:opacity-50 disabled:hover:translate-y-0"
           >Préc</button>
           <div className="text-sm text-muted-foreground">Page {ePage} / {echeancesLastPage}</div>
           <button
             onClick={() => setEPage((p) => Math.min(echeancesLastPage, p + 1))}
             disabled={ePage >= echeancesLastPage}
-            className="rounded px-3 py-1 text-sm bg-card text-secondary-foreground border border-border disabled:opacity-50"
+            className="rounded-full px-4 py-1.5 text-sm font-semibold bg-card text-foreground border border-border shadow-card transition-all hover:-translate-y-0.5 active:scale-95 disabled:opacity-50 disabled:hover:translate-y-0"
           >Suiv</button>
         </div>
       </div>
@@ -1000,7 +1100,7 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
         </div>
         <button
           onClick={() => window.print()}
-          className="no-print inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition hover:bg-secondary/60"
+          className="no-print inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-secondary-foreground shadow-card transition hover:bg-secondary/60"
         >
           <Printer className="h-4 w-4" />
           Imprimer
@@ -1013,7 +1113,7 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
 
       {/* Trésorerie KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className={`sm:col-span-2 rounded-2xl p-5 border ${solde >= 0 ? 'bg-[hsl(var(--chart-4)/0.10)] border-[hsl(var(--chart-4)/0.25)]' : 'bg-destructive/10 border-destructive/25'}`}>
+        <div className={`sm:col-span-2 rounded-3xl p-5 border ${solde >= 0 ? 'bg-[hsl(var(--chart-4)/0.10)] border-[hsl(var(--chart-4)/0.25)]' : 'bg-destructive/10 border-destructive/25'}`}>
           <p className={`text-sm font-medium ${solde >= 0 ? 'text-[hsl(var(--chart-4))]' : 'text-destructive'}`}>Trésorerie Nette</p>
           <p className={`font-display mt-1 text-3xl font-semibold ${solde >= 0 ? 'text-foreground' : 'text-destructive'}`}>{fmt(solde)}</p>
           {financeSpark.solde.length >= 2 && (
@@ -1022,7 +1122,7 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
             </div>
           )}
         </div>
-        <div className="rounded-2xl bg-success/10 border border-success/20 p-5">
+        <div className="rounded-3xl bg-success/10 border border-success/20 p-5">
           <p className="text-sm font-medium text-success">Encaissements</p>
           <p className="font-display mt-1 text-2xl font-semibold text-foreground">{fmt(totalEnc)}</p>
           {financeSpark.encaissements.length >= 2 && (
@@ -1031,7 +1131,7 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
             </div>
           )}
         </div>
-        <div className="rounded-2xl bg-destructive/10 border border-destructive/20 p-5">
+        <div className="rounded-3xl bg-destructive/10 border border-destructive/20 p-5">
           <p className="text-sm font-medium text-destructive">Décaissements</p>
           <p className="font-display mt-1 text-2xl font-semibold text-foreground">{fmt(totalDec)}</p>
           {financeSpark.decaissements.length >= 2 && (
@@ -1040,8 +1140,8 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
             </div>
           )}
         </div>
-        <div className="rounded-2xl bg-[hsl(var(--chart-5)/0.10)] border border-[hsl(var(--chart-5)/0.2)] p-5">
-          <p className="text-sm font-medium text-[hsl(var(--chart-5))]">Commission ARS</p>
+        <div className="rounded-3xl bg-[hsl(var(--chart-4)/0.10)] border border-[hsl(var(--chart-4)/0.2)] p-5">
+          <p className="text-sm font-medium text-[hsl(var(--chart-4))]">Commission ARS</p>
           <p className="font-display mt-1 text-2xl font-semibold text-foreground">{fmt(kpis?.margeARS?.value ?? 0)}</p>
           {financeSpark.commission.length >= 2 && (
             <div className="-mx-1 -mb-1 mt-2">
@@ -1095,26 +1195,26 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
           <AreaChart data={cashFlowView} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
             <defs>
               <linearGradient id="gradEncaissements" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#4a9d63" stopOpacity={0.35} />
-                <stop offset="100%" stopColor="#4a9d63" stopOpacity={0} />
+                <stop offset="0%" stopColor="#5E7A52" stopOpacity={0.35} />
+                <stop offset="100%" stopColor="#5E7A52" stopOpacity={0} />
               </linearGradient>
               <linearGradient id="gradDecaissements" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#d1503a" stopOpacity={0.35} />
-                <stop offset="100%" stopColor="#d1503a" stopOpacity={0} />
+                <stop offset="0%" stopColor="#D9412E" stopOpacity={0.35} />
+                <stop offset="100%" stopColor="#D9412E" stopOpacity={0} />
               </linearGradient>
             </defs>
             <XAxis dataKey="date" tick={AXIS_TICK} />
             <YAxis tick={AXIS_TICK} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
             <Tooltip {...TOOLTIP_PROPS} formatter={(v: number) => fmt(v)} />
             <Legend wrapperStyle={LEGEND_STYLE} />
-            <Area type="monotone" dataKey="encaissements" stroke="#4a9d63" fill="url(#gradEncaissements)" name="Encaissements" />
-            <Area type="monotone" dataKey="decaissements" stroke="#d1503a" fill="url(#gradDecaissements)" name="Décaissements" />
+            <Area type="monotone" dataKey="encaissements" stroke="#5E7A52" fill="url(#gradEncaissements)" name="Encaissements" />
+            <Area type="monotone" dataKey="decaissements" stroke="#D9412E" fill="url(#gradDecaissements)" name="Décaissements" />
           </AreaChart>
         </ResponsiveContainer>
       </ChartCard>
 
       {/* Aging report */}
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+      <div className="rounded-3xl border border-border bg-card p-6 shadow-sm">
         <h3 className="font-display text-base font-semibold text-foreground mb-4">Primes à Encaisser — Vieillissement</h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4">
           {AGING_BUCKETS.map((bucket) => {
@@ -1122,7 +1222,7 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
               .filter((a: { bucket: string; montantDu: number }) => a.bucket === bucket.label)
               .reduce((s: number, a: { montantDu: number }) => s + a.montantDu, 0);
             return (
-              <div key={bucket.label} className="text-center rounded-xl border border-border p-4">
+              <div key={bucket.label} className="text-center rounded-3xl border border-border bg-secondary/40 p-4">
                 <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium border ${bucket.badge} mb-2`}>
                   {bucket.label}
                 </span>
@@ -1138,10 +1238,10 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border">
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Type</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Bénéficiaire</th>
+              <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Type</th>
+              <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Bénéficiaire</th>
               <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Montant</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Date</th>
+              <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Date</th>
               <th className="px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground no-print">Actions</th>
             </tr>
           </thead>
@@ -1159,8 +1259,8 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
                 <td className="px-3 py-2.5 text-right font-medium text-foreground">{fmt(p.montant)}</td>
                 <td className="px-3 py-2.5 text-muted-foreground">{new Date(p.date).toLocaleDateString('fr-FR')}</td>
                 <td className="px-3 py-2.5 text-center no-print">
-                  <button className="mr-3 rounded-lg bg-success/10 px-2.5 py-1 text-xs font-semibold text-success hover:bg-success/20 transition">✓ Approuver</button>
-                  <button className="rounded-lg bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive hover:bg-destructive/20 transition">✗ Rejeter</button>
+                  <button className="mr-3 rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success hover:bg-success/20 transition">✓ Approuver</button>
+                  <button className="rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive hover:bg-destructive/20 transition">✗ Rejeter</button>
                 </td>
               </tr>
             ))}
@@ -1232,7 +1332,7 @@ function SinistresDashboard({ fmt, savedFilters, saveFilters, currency, saveCurr
         </div>
         <button
           onClick={() => window.print()}
-          className="no-print inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition hover:bg-secondary/60"
+          className="no-print inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-secondary-foreground shadow-card transition hover:bg-secondary/60"
         >
           <Printer className="h-4 w-4" />
           Imprimer
@@ -1322,7 +1422,7 @@ function SinistresDashboard({ fmt, savedFilters, saveFilters, currency, saveCurr
           <thead>
             <tr className="border-b border-border">
               {['Numéro', 'Affaire', 'Cédante', 'Survenance', 'Montant', 'Jours', 'Statut'].map((h) => (
-                <th key={h} className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">{h}</th>
+                <th key={h} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{h}</th>
               ))}
             </tr>
           </thead>
@@ -1439,7 +1539,7 @@ function ExchangeRateWidget() {
   const allCurrencies = ['TND', ...DISPLAY_CURRENCIES.map((c) => c.code)];
 
   return (
-    <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+    <div className="rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
         <div className="flex items-center gap-2">
@@ -1468,17 +1568,17 @@ function ExchangeRateWidget() {
           <button
             onClick={() => refetchLive()}
             disabled={liveLoading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${liveLoading ? 'animate-spin' : ''}`} />
             Actualiser
           </button>
           {/* Tabs — segmented pill control, matching the "7 mois / 30 jours / 12 mois" pattern */}
-          <div className="inline-flex rounded-lg bg-secondary p-0.5">
-            <button onClick={() => setTab('table')} className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${tab === 'table' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+          <div className="inline-flex rounded-full bg-secondary p-0.5">
+            <button onClick={() => setTab('table')} className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${tab === 'table' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
               <BarChart3 className="h-3.5 w-3.5" />
             </button>
-            <button onClick={() => setTab('calc')} className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${tab === 'calc' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+            <button onClick={() => setTab('calc')} className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${tab === 'calc' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
               <ArrowRightLeft className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -1583,7 +1683,7 @@ function ExchangeRateWidget() {
                 min="0"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="h-11 w-full rounded-xl border border-border bg-secondary px-4 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="h-11 w-full rounded-full border border-border bg-secondary px-4 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/20"
                 placeholder="Saisir un montant..."
               />
             </div>
@@ -1594,7 +1694,7 @@ function ExchangeRateWidget() {
               <select
                 value={fromCurrency}
                 onChange={(e) => setFrom(e.target.value)}
-                className="h-11 w-full rounded-xl border border-border bg-secondary px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="h-11 w-full rounded-full border border-border bg-secondary px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/20"
               >
                 {allCurrencies.map((c) => {
                   const meta = DISPLAY_CURRENCIES.find((d) => d.code === c);
@@ -1606,7 +1706,7 @@ function ExchangeRateWidget() {
             {/* Swap */}
             <button
               onClick={() => { setFrom(toCurrency); setTo(fromCurrency); }}
-              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition hover:bg-secondary/60"
+              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:bg-secondary/60"
               aria-label="Inverser les devises"
             >
               <ArrowRightLeft className="h-4 w-4" />
@@ -1618,7 +1718,7 @@ function ExchangeRateWidget() {
               <select
                 value={toCurrency}
                 onChange={(e) => setTo(e.target.value)}
-                className="h-11 w-full rounded-xl border border-border bg-secondary px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="h-11 w-full rounded-full border border-border bg-secondary px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/20"
               >
                 {allCurrencies.map((c) => {
                   const meta = DISPLAY_CURRENCIES.find((d) => d.code === c);
@@ -1629,7 +1729,7 @@ function ExchangeRateWidget() {
           </div>
 
           {/* Result */}
-          <div className={`mt-5 rounded-2xl p-5 border ${calcResult != null ? 'bg-primary/10 border-primary/20' : 'bg-secondary/40 border-border'}`}>
+          <div className={`mt-5 rounded-3xl p-5 border ${calcResult != null ? 'bg-primary/10 border-primary/20' : 'bg-secondary/40 border-border'}`}>
             {calcResult != null ? (
               <div className="flex flex-wrap items-baseline gap-2">
                 <span className="text-sm text-primary/80">
@@ -1662,21 +1762,20 @@ function ExchangeRateWidget() {
 
 type CardColor = 'blue' | 'green' | 'amber' | 'red' | 'purple' | 'indigo';
 
-// Consolidated onto the token system's chart/status hues so every KPI stays
-// within the ink & gold palette (status colors + chart-4/chart-5) rather than
-// inventing new hues. Purely a visual mapping — the `color` prop callers pass
-// is unchanged.
+// Soft tinted icon badges. Laurel family for the neutral/positive hues, sand for
+// "purple", ochre for warnings, Pomodoro red only for the `red` (critical) kind.
+// Purely a visual mapping — the `color` prop callers pass is unchanged.
 const COLOR_MAP: Record<CardColor, { bg: string; text: string; border: string }> = {
-  blue:   { bg: 'bg-[hsl(var(--chart-4)/0.15)]', text: 'text-[hsl(var(--chart-4))]', border: 'border-[hsl(var(--chart-4)/0.3)]' },
-  green:  { bg: 'bg-success/15',                  text: 'text-success',              border: 'border-success/25' },
-  amber:  { bg: 'bg-warning/15',                  text: 'text-warning',              border: 'border-warning/25' },
-  red:    { bg: 'bg-destructive/15',              text: 'text-destructive',          border: 'border-destructive/25' },
-  purple: { bg: 'bg-[hsl(var(--chart-5)/0.15)]', text: 'text-[hsl(var(--chart-5))]', border: 'border-[hsl(var(--chart-5)/0.3)]' },
-  indigo: { bg: 'bg-[hsl(var(--chart-4)/0.15)]', text: 'text-[hsl(var(--chart-4))]', border: 'border-[hsl(var(--chart-4)/0.3)]' },
+  blue:   { bg: 'bg-accent',                      text: 'text-accent-foreground',     border: 'border-primary/20' },
+  green:  { bg: 'bg-accent',                      text: 'text-accent-foreground',     border: 'border-primary/20' },
+  amber:  { bg: 'bg-warning/15',                  text: 'text-warning',               border: 'border-warning/25' },
+  red:    { bg: 'bg-destructive/15',              text: 'text-destructive',           border: 'border-destructive/25' },
+  purple: { bg: 'bg-[hsl(var(--chart-3)/0.28)]', text: 'text-[hsl(var(--chart-4))]', border: 'border-[hsl(var(--chart-3)/0.4)]' },
+  indigo: { bg: 'bg-secondary',                   text: 'text-foreground',            border: 'border-border' },
 };
 
 function KPICard({
-  title, value, trend, isNegative = false, color = 'blue', onClick, subtitle, sparklineData, sparkId,
+  title, value, trend, isNegative = false, color = 'blue', onClick, subtitle, sparklineData, sparkId, size = 'hero',
 }: {
   title: string;
   value: string | number;
@@ -1692,48 +1791,86 @@ function KPICard({
    * card. Omit to keep the card exactly as it was before. */
   sparklineData?: number[];
   sparkId?: string;
+  /** `hero` = large bento KPI, `compact` = dense secondary KPI. */
+  size?: 'hero' | 'compact';
 }) {
   const c = COLOR_MAP[color];
   const trendPositive = isNegative ? trend < 0 : trend > 0;
   const trendNeutral  = trend === 0;
+  const hero = size === 'hero';
 
   return (
     <div
       onClick={onClick}
-      className={`group relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-sm transition hover:shadow-md ${onClick ? 'cursor-pointer' : ''}`}
+      className={`group relative overflow-hidden rounded-3xl border border-border bg-card shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-pop ${
+        hero ? 'p-6' : 'p-5'
+      } ${onClick ? 'cursor-pointer' : ''}`}
     >
       <div className="stat-card-glow" />
-      <div className={`relative mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl border ${c.bg} ${c.border}`}>
-        <BarChart3 className={`h-4 w-4 ${c.text}`} />
+
+      <div className="relative flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className={`flex flex-shrink-0 items-center justify-center rounded-full border ${c.bg} ${c.border} ${hero ? 'h-12 w-12' : 'h-10 w-10'}`}>
+            <BarChart3 className={`${hero ? 'h-5 w-5' : 'h-4 w-4'} ${c.text}`} />
+          </div>
+          <p className={`min-w-0 truncate font-semibold text-foreground ${hero ? 'text-[15px]' : 'text-[13px]'}`} title={title}>{title}</p>
+        </div>
+        {onClick && (
+          <button
+            type="button"
+            aria-label={`Ouvrir : ${title}`}
+            onClick={(e) => { e.stopPropagation(); onClick(); }}
+            className="no-print flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+        )}
       </div>
-      <p className="relative text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</p>
-      <p className="relative font-display mt-1 text-2xl font-semibold text-foreground truncate">{value}</p>
-      {subtitle && <p className="relative mt-0.5 text-xs text-muted-foreground/70">{subtitle}</p>}
-      {!trendNeutral && (
-        <div className="relative mt-2 flex items-center gap-1">
-          <span className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold border ${
-            trendPositive ? 'bg-success/15 text-success border-success/25' : 'bg-destructive/15 text-destructive border-destructive/25'
+
+      <div className={`relative flex flex-wrap items-center gap-x-3 gap-y-1.5 ${hero ? 'mt-6' : 'mt-4'}`}>
+        <p
+          title={String(value)}
+          className={`min-w-0 max-w-full truncate font-display font-bold tabular-nums tracking-[-0.02em] text-foreground ${
+            hero ? 'text-[32px] leading-none' : 'text-[24px] leading-none'
+          }`}
+        >
+          {value}
+        </p>
+        {!trendNeutral && (
+          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
+            trendPositive ? 'bg-accent text-accent-foreground' : 'bg-destructive/15 text-destructive'
           }`}>
             {trendPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
             {trend > 0 ? '+' : ''}{trend.toFixed(1)}%
           </span>
-          <span className="text-xs text-muted-foreground/70">vs période précédente</span>
-        </div>
+        )}
+      </div>
+
+      {(subtitle || !trendNeutral) && (
+        <p className="relative mt-2 text-xs text-muted-foreground">
+          {subtitle}
+          {subtitle && !trendNeutral ? ' · ' : ''}
+          {!trendNeutral ? 'vs période précédente' : ''}
+        </p>
       )}
+
       {sparklineData && sparklineData.length >= 2 && (
-        <div className="relative -mx-1 -mb-1 mt-3">
-          <Sparkline id={sparkId ?? title} data={sparklineData} color={SPARK_COLORS[color]} />
+        <div className="relative -mx-1 -mb-1 mt-4">
+          <Sparkline id={sparkId ?? title} data={sparklineData} color={SPARK_COLORS[color]} height={hero ? 44 : 34} />
         </div>
       )}
     </div>
   );
 }
 
-function ChartCard({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+function ChartCard({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm text-muted-foreground">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-display text-sm font-semibold text-foreground">{title}</h3>
+    <div className="rounded-3xl border border-border bg-card p-6 shadow-card text-muted-foreground">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-lg font-bold tracking-[-0.02em] text-foreground">{title}</h3>
+          {subtitle && <p className="mt-0.5 text-[13px] tabular-nums text-muted-foreground">{subtitle}</p>}
+        </div>
         {action}
       </div>
       {children}
@@ -1743,9 +1880,9 @@ function ChartCard({ title, action, children }: { title: string; action?: React.
 
 function TableCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
-      <div className="border-b border-border px-5 py-4">
-        <h3 className="font-display text-sm font-semibold text-foreground">{title}</h3>
+    <div className="rounded-3xl border border-border bg-card shadow-card overflow-hidden">
+      <div className="border-b border-border px-6 py-4">
+        <h3 className="font-display text-lg font-bold tracking-[-0.02em] text-foreground">{title}</h3>
       </div>
       <div className="overflow-x-auto">{children}</div>
     </div>
@@ -1782,19 +1919,19 @@ function FilterBar({
     setLocalFilters({ ...localFilters, [field]: value });
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+    <div className="rounded-3xl border border-border bg-card p-4 shadow-sm">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div>
           <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Date début</label>
-          <input type="date" className="h-9 w-full rounded-xl border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={localFilters.startDate ?? ''} onChange={(e) => f('startDate', e.target.value)} />
+          <input type="date" className="h-9 w-full rounded-full border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/20" value={localFilters.startDate ?? ''} onChange={(e) => f('startDate', e.target.value)} />
         </div>
         <div>
           <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Date fin</label>
-          <input type="date" className="h-9 w-full rounded-xl border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={localFilters.endDate ?? ''} onChange={(e) => f('endDate', e.target.value)} />
+          <input type="date" className="h-9 w-full rounded-full border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/20" value={localFilters.endDate ?? ''} onChange={(e) => f('endDate', e.target.value)} />
         </div>
         <div>
           <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Cédante</label>
-          <select className="h-9 w-full rounded-xl border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={localFilters.cedanteId ?? ''} onChange={(e) => f('cedanteId', e.target.value)}>
+          <select className="h-9 w-full rounded-full border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/20" value={localFilters.cedanteId ?? ''} onChange={(e) => f('cedanteId', e.target.value)}>
             <option value="">Toutes</option>
             {(cedantes as { id: string; raisonSociale: string }[]).map((c) => (
               <option key={c.id} value={c.id}>{c.raisonSociale}</option>
@@ -1803,7 +1940,7 @@ function FilterBar({
         </div>
         <div>
           <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Réassureur</label>
-          <select className="h-9 w-full rounded-xl border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={localFilters.reassureurId ?? ''} onChange={(e) => f('reassureurId', e.target.value)}>
+          <select className="h-9 w-full rounded-full border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/20" value={localFilters.reassureurId ?? ''} onChange={(e) => f('reassureurId', e.target.value)}>
             <option value="">Tous</option>
             {(reassureurs as { id: string; raisonSociale: string }[]).map((r) => (
               <option key={r.id} value={r.id}>{r.raisonSociale}</option>
@@ -1815,7 +1952,7 @@ function FilterBar({
           {/* FIX (audit): was hardcoded to TND/EUR/USD/GBP only, inconsistent
               with the 16-currency list already used by ExchangeRateWidget
               below (MENA + reinsurance markets relevant to ARS). */}
-          <select className="h-9 w-full rounded-xl border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={currency} onChange={(e) => onCurrencyChange(e.target.value)}>
+          <select className="h-9 w-full rounded-full border border-border bg-secondary text-foreground px-3 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/20" value={currency} onChange={(e) => onCurrencyChange(e.target.value)}>
             <option value="TND">🇹🇳 TND — Dinar Tunisien</option>
             {DISPLAY_CURRENCIES.map((c) => (
               <option key={c.code} value={c.code}>{c.flag} {c.code} — {c.label}</option>
@@ -1827,12 +1964,12 @@ function FilterBar({
         <button
           type="button"
           onClick={() => setLocalFilters({})}
-          className="rounded-xl border border-border bg-card px-3 py-1 text-sm text-muted-foreground hover:bg-secondary/60"
+          className="rounded-full border border-border bg-card px-3 py-1 text-sm text-muted-foreground hover:bg-secondary/60"
         >Réinitialiser</button>
         <button
           type="button"
           onClick={() => onFilterChange(localFilters)}
-          className="rounded-xl bg-primary px-3 py-1 text-sm text-primary-foreground hover:bg-primary/90 transition-colors"
+          className="rounded-full bg-primary px-3 py-1 text-sm text-primary-foreground hover:bg-primary/90 transition-colors"
         >Appliquer</button>
       </div>
     </div>
@@ -1864,7 +2001,7 @@ function AlertPanel({ alerts }: { alerts: DashboardAlert[] }) {
   };
 
   return (
-    <div className="rounded-2xl border border-destructive/25 bg-destructive/10 p-4">
+    <div className="rounded-3xl border border-destructive/25 bg-destructive/10 p-4">
       <div className="mb-2 flex items-center gap-2">
         <AlertTriangle className="h-5 w-5 text-destructive flex-shrink-0" />
         <h3 className="text-sm font-semibold text-destructive">
@@ -1898,12 +2035,12 @@ function AlertPanel({ alerts }: { alerts: DashboardAlert[] }) {
 function SkeletonLoader() {
   return (
     <div className="space-y-6 animate-pulse">
-      <div className="h-8 w-48 rounded-xl bg-muted" />
+      <div className="h-8 w-48 rounded-full bg-muted" />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[1, 2, 3, 4].map((i) => <div key={i} className="h-28 rounded-2xl bg-muted" />)}
+        {[1, 2, 3, 4].map((i) => <div key={i} className="h-28 rounded-3xl bg-muted" />)}
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {[1, 2].map((i) => <div key={i} className="h-80 rounded-2xl bg-muted" />)}
+        {[1, 2].map((i) => <div key={i} className="h-80 rounded-3xl bg-muted" />)}
       </div>
     </div>
   );

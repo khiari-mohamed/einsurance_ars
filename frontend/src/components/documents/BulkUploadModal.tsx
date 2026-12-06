@@ -55,7 +55,7 @@ export default function BulkUploadModal({ isOpen, onClose, entityType, entityId,
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-3xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-6 border-b">
           <h2 className="text-xl font-semibold">Téléchargement groupé (max 20 fichiers)</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
@@ -69,7 +69,7 @@ export default function BulkUploadModal({ isOpen, onClose, entityType, entityId,
             <select
               value={documentType}
               onChange={(e) => setDocumentType(e.target.value as DocumentType)}
-              className="w-full border rounded-lg px-3 py-2"
+              className="w-full border rounded-2xl px-3 py-2"
               required
             >
               <option value={DocumentType.OTHER}>Autre</option>
@@ -83,10 +83,10 @@ export default function BulkUploadModal({ isOpen, onClose, entityType, entityId,
 
           <div>
             <label className="block text-sm font-medium mb-2">Fichiers ({files.length}/20)</label>
-            <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+            <div className="border-2 border-dashed border-gray-300 rounded-2xl p-6 text-center">
               <Upload className="mx-auto h-10 w-10 text-gray-400" />
               <label className="mt-2 inline-block cursor-pointer">
-                <span className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
+                <span className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700">
                   Sélectionner des fichiers
                 </span>
                 <input
@@ -106,7 +106,7 @@ export default function BulkUploadModal({ isOpen, onClose, entityType, entityId,
               <h3 className="font-medium">Fichiers sélectionnés:</h3>
               <div className="max-h-60 overflow-y-auto space-y-2">
                 {files.map((file, i) => (
-                  <div key={i} className="flex items-center justify-between p-3 bg-gray-50 rounded">
+                  <div key={i} className="flex items-center justify-between p-3 bg-gray-50 rounded-2xl">
                     <div className="flex items-center gap-2 flex-1">
                       <FileText className="w-4 h-4 text-blue-600" />
                       <span className="text-sm truncate">{file.name}</span>
@@ -129,14 +129,14 @@ export default function BulkUploadModal({ isOpen, onClose, entityType, entityId,
             <button
               type="submit"
               disabled={files.length === 0 || loading}
-              className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-300"
+              className="flex-1 bg-blue-600 text-white py-2 rounded-full hover:bg-blue-700 disabled:bg-gray-300"
             >
               {loading ? 'Téléchargement...' : `Télécharger ${files.length} fichier(s)`}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="px-6 py-2 border rounded-lg hover:bg-gray-50"
+              className="px-6 py-2 border rounded-full hover:bg-gray-50"
             >
               Annuler
             </button>

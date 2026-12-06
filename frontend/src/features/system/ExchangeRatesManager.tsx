@@ -170,14 +170,14 @@ export default function ExchangeRatesManager() {
           <div className="flex gap-3">
             <button
               onClick={importFromBCT}
-              className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+              className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-full hover:bg-green-700"
             >
               <Upload size={16} />
               Importer BCT
             </button>
             <button
               onClick={exportRates}
-              className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700"
+              className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-full hover:bg-gray-700"
             >
               <Download size={16} />
               Exporter
@@ -187,7 +187,7 @@ export default function ExchangeRatesManager() {
                 resetForm();
                 setShowModal(true);
               }}
-              className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90"
+              className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90"
             >
               <Plus size={16} />
               Nouveau Taux
@@ -196,7 +196,7 @@ export default function ExchangeRatesManager() {
         </div>
 
         {/* Info Box */}
-        <div className="mb-6 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+        <div className="mb-6 p-4 bg-blue-50 border-l-4 border-blue-500 rounded-2xl">
           <p className="text-sm text-gray-700">
             <strong>Taux de Réalisation:</strong> Utilisé lors de l'enregistrement de l'affaire (booking)
             <br />
@@ -260,19 +260,19 @@ export default function ExchangeRatesManager() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="px-2 py-1 bg-gray-100 text-gray-700 rounded text-xs">{rate.source}</span>
+                        <span className="px-2 py-1 bg-gray-100 text-gray-700 rounded-full text-xs">{rate.source}</span>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-center gap-2">
                           <button
                             onClick={() => handleEdit(rate)}
-                            className="p-1 text-blue-600 hover:bg-blue-50 rounded"
+                            className="p-1 text-blue-600 hover:bg-blue-50 rounded-full"
                           >
                             <Edit2 size={16} />
                           </button>
                           <button
                             onClick={() => handleDelete(rate.id)}
-                            className="p-1 text-red-600 hover:bg-red-50 rounded"
+                            className="p-1 text-red-600 hover:bg-red-50 rounded-full"
                           >
                             <Trash2 size={16} />
                           </button>
@@ -290,7 +290,7 @@ export default function ExchangeRatesManager() {
       {/* Modal */}
       {showModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-md w-full">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full">
             <h3 className="text-xl font-bold mb-4">
               {editingRate ? 'Modifier le Taux' : 'Nouveau Taux de Change'}
             </h3>
@@ -300,7 +300,7 @@ export default function ExchangeRatesManager() {
                 <select
                   value={formData.devise}
                   onChange={(e) => setFormData({ ...formData, devise: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="w-full px-3 py-2 border rounded-2xl"
                   required
                 >
                   {devises.map((d) => (
@@ -317,7 +317,7 @@ export default function ExchangeRatesManager() {
                   step="0.000001"
                   value={formData.tauxRealisation}
                   onChange={(e) => setFormData({ ...formData, tauxRealisation: parseFloat(e.target.value) })}
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="w-full px-3 py-2 border rounded-2xl"
                   required
                 />
               </div>
@@ -328,7 +328,7 @@ export default function ExchangeRatesManager() {
                   step="0.000001"
                   value={formData.tauxReglement}
                   onChange={(e) => setFormData({ ...formData, tauxReglement: parseFloat(e.target.value) })}
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="w-full px-3 py-2 border rounded-2xl"
                   required
                 />
               </div>
@@ -339,7 +339,7 @@ export default function ExchangeRatesManager() {
                     type="date"
                     value={formData.dateDebut}
                     onChange={(e) => setFormData({ ...formData, dateDebut: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                     required
                   />
                 </div>
@@ -349,7 +349,7 @@ export default function ExchangeRatesManager() {
                     type="date"
                     value={formData.dateFin}
                     onChange={(e) => setFormData({ ...formData, dateFin: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg"
+                    className="w-full px-3 py-2 border rounded-2xl"
                   />
                 </div>
               </div>
@@ -358,7 +358,7 @@ export default function ExchangeRatesManager() {
                 <select
                   value={formData.source}
                   onChange={(e) => setFormData({ ...formData, source: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="w-full px-3 py-2 border rounded-2xl"
                 >
                   <option value="BCT">BCT (Banque Centrale de Tunisie)</option>
                   <option value="Manuel">Manuel</option>
@@ -372,11 +372,11 @@ export default function ExchangeRatesManager() {
                     setShowModal(false);
                     resetForm();
                   }}
-                  className="px-4 py-2 border rounded-lg hover:bg-gray-50"
+                  className="px-4 py-2 border rounded-full hover:bg-gray-50"
                 >
                   Annuler
                 </button>
-                <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700">
                   {editingRate ? 'Modifier' : 'Ajouter'}
                 </button>
               </div>

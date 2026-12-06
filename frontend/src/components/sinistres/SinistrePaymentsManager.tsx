@@ -56,7 +56,7 @@ export default function SinistrePaymentsManager({ sinistreId, payments, currency
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {payments.length === 0 ? (
-        <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">Aucun paiement enregistré.</p>
+        <p className="rounded-2xl bg-gray-50 p-4 text-sm text-gray-500">Aucun paiement enregistré.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -115,7 +115,7 @@ export default function SinistrePaymentsManager({ sinistreId, payments, currency
         </div>
       )}
       {editable && (
-        <form className="grid gap-3 rounded-lg border p-4 md:grid-cols-4" onSubmit={(event) => {
+        <form className="grid gap-3 rounded-2xl border p-4 md:grid-cols-4" onSubmit={(event) => {
           event.preventDefault();
           if (!datePaiement || !Number(montant100) || Number(montant100) <= 0) {
             setError('Saisissez une date et un montant supérieur à zéro.');
@@ -128,19 +128,19 @@ export default function SinistrePaymentsManager({ sinistreId, payments, currency
         </h4>
           <label className="text-sm">Date paiement
             <input required type="date" value={datePaiement} onChange={(e) => setDatePaiement(e.target.value)}
-              className="mt-1 w-full rounded border bg-background px-2 py-2" />
+              className="mt-1 w-full rounded-2xl border bg-background px-2 py-2" />
           </label>
           <label className="text-sm">Montant payé à 100%
             <input required type="number" min="0.001" step="0.001" value={montant100}
               onChange={(e) => setMontant100(e.target.value)}
-              className="mt-1 w-full rounded border bg-background px-2 py-2" />
+              className="mt-1 w-full rounded-2xl border bg-background px-2 py-2" />
           </label>
           <label className="text-sm">Note
             <input value={notes} onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 w-full rounded border bg-background px-2 py-2" />
+              className="mt-1 w-full rounded-2xl border bg-background px-2 py-2" />
           </label>
           <button type="submit" disabled={savePayment.isPending}
-            className="mt-auto inline-flex items-center justify-center gap-2 rounded bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50">
+            className="mt-auto inline-flex items-center justify-center gap-2 rounded-full bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50">
             {editingPaymentId ? 'Enregistrer' : <><Plus size={16} /> Ajouter</>}
           </button>
           {editingPaymentId && (

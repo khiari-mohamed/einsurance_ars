@@ -96,19 +96,19 @@ export default function ReassureurContactModal({ reassureurId, existingContacts,
 
   return (
     <div className="fixed inset-0 bg-background/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="rounded-2xl border border-border bg-card shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden">
+      <div className="rounded-3xl border border-border bg-card shadow-pop w-full max-w-2xl max-h-[90vh] overflow-hidden">
         <div className="flex items-center justify-between p-6 border-b border-border">
-          <h2 className="font-display text-lg font-semibold text-foreground">
+          <h2 className="font-display text-lg font-bold text-foreground">
             {contact ? 'Modifier le contact' : 'Nouveau contact'}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-secondary/60 text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-secondary/60 text-muted-foreground hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
           {errors.submit && (
-            <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/25 text-[13px] text-destructive">
+            <div className="mb-4 p-3 rounded-2xl bg-destructive/10 border border-destructive/25 text-[13px] text-destructive">
               {errors.submit}
             </div>
           )}
@@ -124,7 +124,7 @@ export default function ReassureurContactModal({ reassureurId, existingContacts,
                 value={formData.nom}
                 onChange={handleChange}
                 required
-                className={`w-full px-3 py-2 rounded-xl border ${errors.nom ? 'border-destructive' : 'border-border'} bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
+                className={`w-full px-3 py-2 rounded-2xl border ${errors.nom ? 'border-destructive' : 'border-border'} bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
               />
               {errors.nom && <p className="mt-1 text-[11px] text-destructive">{errors.nom}</p>}
             </div>
@@ -136,7 +136,7 @@ export default function ReassureurContactModal({ reassureurId, existingContacts,
                 name="prenom"
                 value={formData.prenom}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -147,7 +147,7 @@ export default function ReassureurContactModal({ reassureurId, existingContacts,
                 name="poste"
                 value={formData.poste}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -158,7 +158,7 @@ export default function ReassureurContactModal({ reassureurId, existingContacts,
                 name="telephoneFixe"
                 value={formData.telephoneFixe}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -169,7 +169,7 @@ export default function ReassureurContactModal({ reassureurId, existingContacts,
                 name="telephoneMobile"
                 value={formData.telephoneMobile}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 rounded-2xl border border-border bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
@@ -180,20 +180,20 @@ export default function ReassureurContactModal({ reassureurId, existingContacts,
                 name="email"
                 value={formData.email}
                 onChange={handleChange}
-                className={`w-full px-3 py-2 rounded-xl border ${errors.email ? 'border-destructive' : 'border-border'} bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
+                className={`w-full px-3 py-2 rounded-2xl border ${errors.email ? 'border-destructive' : 'border-border'} bg-secondary text-foreground text-[13px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20`}
               />
               {errors.email && <p className="mt-1 text-[11px] text-destructive">{errors.email}</p>}
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-3 mt-6 pt-6 border-t border-border">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-xl transition-colors">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary/60 rounded-full transition-colors">
               Annuler
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-[13px] font-medium bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {mutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
             </button>

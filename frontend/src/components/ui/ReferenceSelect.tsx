@@ -120,7 +120,7 @@ export default function ReferenceSelect({
 
   const selectClass =
     className ??
-    'w-full rounded-xl border border-border bg-secondary px-3 py-2 text-[13px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background';
+    'w-full rounded-2xl border border-border bg-secondary px-4 py-2 text-[13px] text-foreground outline-none transition hover:border-primary/30 focus:border-primary focus:ring-2 focus:ring-primary/25';
 
   return (
     <>
@@ -145,7 +145,7 @@ export default function ReferenceSelect({
             <button
               type="button"
               onClick={() => setShowCreate(true)}
-              className="shrink-0 rounded-xl border border-primary/30 px-3 text-[12px] font-medium text-primary hover:bg-primary/10"
+              className="shrink-0 rounded-full border border-primary/30 px-3.5 text-[12px] font-semibold text-primary transition-all hover:bg-accent active:scale-95"
               title={`Ajouter ${SINGULAR[kind]}`}
             >
               <Plus size={14} />
@@ -153,7 +153,7 @@ export default function ReferenceSelect({
             <button
               type="button"
               onClick={() => setShowManage(true)}
-              className="shrink-0 rounded-xl border border-border px-3 text-[12px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+              className="shrink-0 rounded-full border border-border px-3.5 text-[12px] font-semibold text-muted-foreground transition-all hover:bg-secondary hover:text-foreground active:scale-95"
               title="Gérer (sans quitter le formulaire)"
             >
               Gérer
@@ -177,11 +177,11 @@ export default function ReferenceSelect({
       )}
 
       {showManage && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-border bg-card shadow-xl">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[hsl(96_9%_8%/0.55)] p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-3xl border border-border bg-card shadow-pop">
             <div className="flex items-center justify-between border-b border-border p-5">
               <div>
-                <h2 className="font-display text-lg font-semibold text-foreground">Gérer le Référentiel</h2>
+                <h2 className="font-display text-lg font-bold text-foreground">Gérer le Référentiel</h2>
                 <p className="mt-1 text-[12px] text-muted-foreground">
                   Les modifications s'appliquent directement aux fiches du Référentiel. Votre saisie en cours est conservée.
                 </p>
@@ -189,7 +189,7 @@ export default function ReferenceSelect({
               <button
                 type="button"
                 onClick={() => setShowManage(false)}
-                className="rounded-lg px-3 py-1.5 text-[13px] font-medium text-foreground hover:bg-secondary"
+                className="rounded-full px-4 py-2 text-[13px] font-semibold text-foreground transition-colors hover:bg-secondary"
               >
                 Fermer
               </button>
@@ -215,7 +215,7 @@ export default function ReferenceSelect({
                             onChange(o.id);
                             setShowManage(false);
                           }}
-                          className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+                          className="rounded-full border border-border px-3 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                         >
                           Sélectionner
                         </button>
@@ -236,7 +236,7 @@ export default function ReferenceSelect({
                           href={`/${queryKey}/${o.id}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-medium text-primary hover:bg-primary/10"
+                          className="rounded-full border border-border px-3 py-1.5 text-[11px] font-semibold text-primary transition-colors hover:bg-accent"
                           title="Modifier la fiche complète (nouvel onglet)"
                         >
                           <Pencil size={12} />
@@ -254,7 +254,7 @@ export default function ReferenceSelect({
                                 deleteMutation.mutate(o.id);
                               }
                             }}
-                            className="rounded-lg border border-destructive/30 px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-40"
+                            className="rounded-full border border-destructive/30 px-3 py-1.5 text-[11px] font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-40"
                             title="Désactiver"
                           >
                             <Trash2 size={12} />
@@ -282,14 +282,14 @@ export default function ReferenceSelect({
                   setShowManage(false);
                   setShowCreate(true);
                 }}
-                className="flex items-center gap-1.5 rounded-xl border border-primary/30 px-3 py-2 text-[13px] font-medium text-primary hover:bg-primary/10"
+                className="flex items-center gap-1.5 rounded-full border border-primary/30 px-4 py-2 text-[13px] font-semibold text-primary transition-all hover:bg-accent active:scale-95"
               >
                 <Plus size={14} /> Ajouter {SINGULAR[kind]}
               </button>
               <button
                 type="button"
                 onClick={() => setShowManage(false)}
-                className="rounded-xl px-4 py-2 text-[13px] font-medium text-foreground hover:bg-secondary"
+                className="rounded-full px-5 py-2 text-[13px] font-semibold text-foreground transition-colors hover:bg-secondary"
               >
                 Terminer
               </button>

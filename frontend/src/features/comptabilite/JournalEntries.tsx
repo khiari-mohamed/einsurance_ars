@@ -34,7 +34,7 @@ export default function JournalEntries() {
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Écritures Comptables</h1>
-        <select value={statut} onChange={(e) => setStatut(e.target.value as any)} className="px-3 py-2 border border-border bg-background rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
+        <select value={statut} onChange={(e) => setStatut(e.target.value as any)} className="px-3 py-2 border border-border bg-background rounded-2xl text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
           <option value="">Toutes</option>
           <option value="BROUILLON">Brouillon</option>
           <option value="VALIDE">Validées</option>
@@ -67,13 +67,13 @@ export default function JournalEntries() {
                     <td className="px-4 py-3 text-sm">{e.affaire?.numero || '-'}</td>
                     <td className="px-4 py-3 text-sm">{formatDate(e.createdAt)}</td>
                     <td className="px-4 py-3 text-sm">
-                      <span className={`px-2 py-1 rounded text-xs border ${e.statut === 'VALIDE' ? 'bg-success/15 text-success border-success/30' : 'bg-warning/15 text-warning border-warning/30'}`}>{e.statut}</span>
+                      <span className={`px-2 py-1 rounded-full text-xs border ${e.statut === 'VALIDE' ? 'bg-success/15 text-success border-success/30' : 'bg-warning/15 text-warning border-warning/30'}`}>{e.statut}</span>
                     </td>
                     <td className="px-4 py-3 text-sm space-x-2" onClick={(ev) => ev.stopPropagation()}>
                       {e.statut === 'BROUILLON' && (
                         <>
-                          <button onClick={() => validateMutation.mutate(e.id)} className="p-1.5 rounded hover:bg-green-50 text-green-600" title="Valider"><CheckCircle size={16} /></button>
-                          <button onClick={() => deleteMutation.mutate(e.id)} className="p-1.5 rounded hover:bg-red-50 text-red-600" title="Supprimer"><Trash2 size={16} /></button>
+                          <button onClick={() => validateMutation.mutate(e.id)} className="p-1.5 rounded-full hover:bg-green-50 text-green-600" title="Valider"><CheckCircle size={16} /></button>
+                          <button onClick={() => deleteMutation.mutate(e.id)} className="p-1.5 rounded-full hover:bg-red-50 text-red-600" title="Supprimer"><Trash2 size={16} /></button>
                         </>
                       )}
                     </td>

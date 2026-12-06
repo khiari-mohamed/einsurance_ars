@@ -68,12 +68,12 @@ export default function CountrySelect({
       {/* Trigger */}
       <div
         onClick={handleOpen}
-        className={`flex items-center justify-between w-full px-3 py-2 rounded-xl border text-[13px] cursor-pointer transition-colors ${
+        className={`flex items-center justify-between w-full px-4 py-2 rounded-2xl border text-[13px] cursor-pointer transition-colors ${
           disabled
             ? 'bg-muted text-muted-foreground/70 border-border cursor-not-allowed'
             : open
-            ? 'border-primary bg-card ring-1 ring-primary ring-offset-2 ring-offset-background'
-            : 'bg-card border-border hover:border-secondary-border'
+            ? 'border-primary bg-secondary ring-2 ring-primary/25'
+            : 'bg-secondary border-border hover:border-primary/30'
         }`}
       >
         <span className={value ? 'text-foreground' : 'text-muted-foreground/70'}>
@@ -84,7 +84,7 @@ export default function CountrySelect({
             <button
               type="button"
               onClick={handleClear}
-              className="rounded p-0.5 text-muted-foreground/70 transition-colors hover:bg-secondary hover:text-muted-foreground"
+              className="rounded-full p-1 text-muted-foreground/70 transition-colors hover:bg-secondary hover:text-muted-foreground"
             >
               <X size={12} />
             </button>
@@ -95,7 +95,7 @@ export default function CountrySelect({
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+        <div className="absolute z-50 mt-2 w-full overflow-hidden rounded-2xl border border-border bg-popover shadow-pop">
           <div className="border-b border-border p-2">
             <input
               ref={inputRef}
@@ -104,10 +104,10 @@ export default function CountrySelect({
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Rechercher..."
-              className="w-full rounded-md border border-border bg-secondary px-2.5 py-1.5 text-[12px] text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background"
+              className="w-full rounded-full border border-border bg-secondary px-3.5 py-2 text-[12px] text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/25"
             />
           </div>
-          <ul className="max-h-52 overflow-y-auto py-1">
+          <ul className="max-h-52 overflow-y-auto p-1">
             {filtered.length === 0 ? (
               <li className="px-3 py-2 text-center text-[12px] text-muted-foreground/70">Aucun résultat</li>
             ) : (
@@ -115,10 +115,10 @@ export default function CountrySelect({
                 <li
                   key={country}
                   onMouseDown={() => handleSelect(country)}
-                  className={`cursor-pointer px-3 py-1.5 text-[13px] transition-colors ${
+                  className={`cursor-pointer rounded-xl px-3 py-1.5 text-[13px] transition-colors ${
                     country === value
-                      ? 'bg-primary/10 font-medium text-accent-foreground'
-                      : 'text-foreground hover:bg-secondary/60'
+                      ? 'bg-accent font-semibold text-accent-foreground'
+                      : 'text-foreground hover:bg-secondary'
                   }`}
                 >
                   {country}

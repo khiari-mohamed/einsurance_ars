@@ -617,32 +617,32 @@ export default function GEDDashboard() {
     <div className="p-8">
       {/* ── Header ──────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <h1 className="font-display text-3xl font-semibold text-foreground">Gestion Électronique des Documents</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Gestion Électronique des Documents</h1>
         <div className="flex gap-2 flex-wrap">
           <button
             onClick={() => loadData({ silent: true })}
-            className="px-3 py-2 border rounded-lg hover:bg-gray-50 flex items-center gap-2 text-gray-700"
+            className="px-3 py-2 border rounded-full hover:bg-gray-50 flex items-center gap-2 text-gray-700"
             title="Actualiser"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
           <button
             onClick={() => setShowCompliance(!showCompliance)}
-            className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 flex items-center gap-2"
+            className="px-4 py-2 bg-yellow-600 text-white rounded-full hover:bg-yellow-700 flex items-center gap-2"
           >
             <AlertCircle className="w-4 h-4" />
             Conformité
           </button>
           <button
             onClick={() => openUploadTargetPicker('single')}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 flex items-center gap-2"
+            className="px-4 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 flex items-center gap-2"
           >
             <Upload className="w-4 h-4" />
             Télécharger
           </button>
           <button
             onClick={() => openUploadTargetPicker('bulk')}
-            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
+            className="px-4 py-2 bg-green-600 text-white rounded-full hover:bg-green-700 flex items-center gap-2"
           >
             <Upload className="w-4 h-4" />
             Groupé
@@ -650,7 +650,7 @@ export default function GEDDashboard() {
           {selectedDocs.length > 0 && (
             <button
               onClick={handleBulkDownload}
-              className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 flex items-center gap-2"
+              className="px-4 py-2 bg-purple-600 text-white rounded-full hover:bg-purple-700 flex items-center gap-2"
             >
               <Download className="w-4 h-4" />
               Télécharger ({selectedDocs.length})
@@ -694,7 +694,7 @@ export default function GEDDashboard() {
               <div className="space-y-1">
                 {(statistics.byStatut ?? []).map((item, i) => (
                   <div key={i} className="flex justify-between items-center text-sm">
-                    <span className={`px-2 py-0.5 rounded text-xs ${STATUT_CONFIG[item.statut]?.className ?? 'bg-gray-100 text-gray-700'}`}>
+                    <span className={`px-2 py-0.5 rounded-2xl text-xs ${STATUT_CONFIG[item.statut]?.className ?? 'bg-gray-100 text-gray-700'}`}>
                       {STATUT_CONFIG[item.statut]?.label ?? item.statut}
                     </span>
                     <span className="font-semibold text-gray-700">{item.count}</span>
@@ -734,7 +734,7 @@ export default function GEDDashboard() {
       <div className="flex gap-6 items-start">
         {/* Tree rail */}
         {showTree && (
-          <div className="w-72 flex-shrink-0 bg-white rounded-lg shadow p-3 sticky top-4">
+          <div className="w-72 flex-shrink-0 bg-white rounded-2xl shadow p-3 sticky top-4">
             <div className="flex items-center justify-between px-2 py-1 mb-2">
               <div className="flex items-center gap-2 text-gray-700 font-semibold text-sm">
                 <FolderTree className="w-4 h-4" />
@@ -751,7 +751,7 @@ export default function GEDDashboard() {
 
             <button
               onClick={() => setTreeSelection({})}
-              className={`w-full text-left px-2 py-1.5 rounded text-sm mb-1 flex items-center justify-between ${
+              className={`w-full text-left px-2 py-1.5 rounded-2xl text-sm mb-1 flex items-center justify-between ${
                 !treeSelection.entityType ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-50'
               }`}
             >
@@ -771,7 +771,7 @@ export default function GEDDashboard() {
                 return (
                   <div key={entityNode.key} className="mb-0.5">
                     <div
-                      className={`flex items-center gap-1 px-1 py-1.5 rounded cursor-pointer text-sm ${
+                      className={`flex items-center gap-1 px-1 py-1.5 rounded-xl cursor-pointer text-sm ${
                         isSelected ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-50'
                       }`}
                     >
@@ -797,7 +797,7 @@ export default function GEDDashboard() {
                             <button
                               key={typeNode.key}
                               onClick={() => setTreeSelection({ entityType: entityNode.key, documentType: typeNode.key })}
-                              className={`w-full text-left flex items-center justify-between gap-2 px-2 py-1 rounded text-xs ${
+                              className={`w-full text-left flex items-center justify-between gap-2 px-2 py-1 rounded-2xl text-xs ${
                                 typeSelected ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
                               }`}
                             >
@@ -827,7 +827,7 @@ export default function GEDDashboard() {
         {!showTree && (
           <button
             onClick={() => setShowTree(true)}
-            className="flex-shrink-0 bg-white rounded-lg shadow p-2 h-fit sticky top-4"
+            className="flex-shrink-0 bg-white rounded-xl shadow p-2 h-fit sticky top-4"
             title="Afficher l'arborescence"
           >
             <FolderTree className="w-5 h-5 text-gray-500" />
@@ -835,7 +835,7 @@ export default function GEDDashboard() {
         )}
 
         {/* Main pane */}
-        <div className="flex-1 min-w-0 bg-white rounded-lg shadow">
+        <div className="flex-1 min-w-0 bg-white rounded-2xl shadow">
           <div className="p-6 border-b">
             {/* Breadcrumb */}
             <div className="flex items-center gap-1 text-sm text-gray-500 mb-3">
@@ -871,19 +871,19 @@ export default function GEDDashboard() {
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Rechercher par nom, type de document..."
-                  className="w-full pl-10 pr-4 py-2 border rounded-lg"
+                  className="w-full pl-10 pr-4 py-2 border rounded-2xl"
                 />
               </div>
               <button
                 onClick={() => setShowFilters(!showFilters)}
-                className={`px-4 py-2 border rounded-lg hover:bg-gray-50 flex items-center gap-2 ${
+                className={`px-4 py-2 border rounded-full hover:bg-gray-50 flex items-center gap-2 ${
                   showFilters ? 'bg-gray-50' : ''
                 }`}
               >
                 <Filter className="w-4 h-4" />
                 Filtres
               </button>
-              <div className="flex border rounded-lg">
+              <div className="flex border rounded-2xl">
                 <button
                   onClick={() => setViewMode('list')}
                   className={`px-3 py-2 ${viewMode === 'list' ? 'bg-blue-50 text-blue-600' : 'text-gray-600'}`}
@@ -902,11 +902,11 @@ export default function GEDDashboard() {
             </div>
 
             {showFilters && (
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-gray-50 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-gray-50 rounded-2xl">
                 <select
                   value={filters.documentType ?? ''}
                   onChange={(e) => { setFilters({ ...filters, documentType: e.target.value || undefined }); setPage(1); }}
-                  className="border rounded-lg px-3 py-2"
+                  className="border rounded-2xl px-3 py-2"
                 >
                   <option value="">Tous les types de document</option>
                   {DOCUMENT_TYPE_OPTIONS.map(opt => (
@@ -917,7 +917,7 @@ export default function GEDDashboard() {
                 <select
                   value={filters.statut ?? ''}
                   onChange={(e) => { setFilters({ ...filters, statut: (e.target.value || undefined) as GedDocumentStatut | undefined }); setPage(1); }}
-                  className="border rounded-lg px-3 py-2"
+                  className="border rounded-2xl px-3 py-2"
                 >
                   <option value="">Tous les statuts</option>
                   <option value="EN_ATTENTE">En attente</option>
@@ -926,7 +926,7 @@ export default function GEDDashboard() {
                   <option value="MANQUANT">Manquant</option>
                 </select>
 
-                <div className="flex items-center gap-2 border rounded-lg px-3 py-2 bg-white">
+                <div className="flex items-center gap-2 border rounded-2xl px-3 py-2 bg-white">
                   <CalendarRange className="w-4 h-4 text-gray-400 flex-shrink-0" />
                   <input
                     type="date"
@@ -937,7 +937,7 @@ export default function GEDDashboard() {
                   />
                 </div>
 
-                <div className="flex items-center gap-2 border rounded-lg px-3 py-2 bg-white">
+                <div className="flex items-center gap-2 border rounded-2xl px-3 py-2 bg-white">
                   <CalendarRange className="w-4 h-4 text-gray-400 flex-shrink-0" />
                   <input
                     type="date"
@@ -950,7 +950,7 @@ export default function GEDDashboard() {
 
                 <button
                   onClick={clearFilters}
-                  className="col-span-1 md:col-span-4 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+                  className="col-span-1 md:col-span-4 px-4 py-2 bg-gray-200 text-gray-700 rounded-full hover:bg-gray-300"
                 >
                   Réinitialiser les filtres
                 </button>
@@ -960,7 +960,7 @@ export default function GEDDashboard() {
 
           <div className="p-6">
             {loadError && (
-              <div className="mb-4 p-3 bg-red-50 text-red-700 rounded-lg flex items-center gap-2 text-sm">
+              <div className="mb-4 p-3 bg-red-50 text-red-700 rounded-2xl flex items-center gap-2 text-sm">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 {loadError}
               </div>
@@ -998,7 +998,7 @@ export default function GEDDashboard() {
                     const iconColor = iconColorForMime(doc.mimeType);
                     const entityRef = primaryEntityRef(doc);
                     return (
-                      <div key={doc.id} className="border rounded-lg p-4 hover:bg-gray-50 transition-colors">
+                      <div key={doc.id} className="border rounded-2xl p-4 hover:bg-gray-50 transition-colors">
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 flex-1 min-w-0">
                             <input
@@ -1011,22 +1011,22 @@ export default function GEDDashboard() {
                             <div className="flex-1 min-w-0">
                               <h3 className="font-medium truncate" title={displayName(doc)}>{displayName(doc)}</h3>
                               <div className="flex items-center gap-2 mt-1 flex-wrap">
-                                <span className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded">
+                                <span className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded-full">
                                   {documentTypeLabel(doc.documentType)}
                                 </span>
                                 {entityRef && (
                                   <span
-                                    className="text-xs px-2 py-1 bg-gray-100 text-gray-700 rounded"
+                                    className="text-xs px-2 py-1 bg-gray-100 text-gray-700 rounded-full"
                                     title={`${ENTITY_TYPE_LABELS[entityRef.type]} — ${entityRef.id}`}
                                   >
                                     {ENTITY_TYPE_LABELS[entityRef.type]} · {entityRef.id.slice(0, 8)}
                                   </span>
                                 )}
-                                <span className={`text-xs px-2 py-1 rounded ${STATUT_CONFIG[doc.statut]?.className ?? 'bg-gray-100 text-gray-700'}`}>
+                                <span className={`text-xs px-2 py-1 rounded-2xl ${STATUT_CONFIG[doc.statut]?.className ?? 'bg-gray-100 text-gray-700'}`}>
                                   {STATUT_CONFIG[doc.statut]?.label ?? doc.statut}
                                 </span>
                                 {doc.versionNumber > 1 && (
-                                  <span className="text-xs px-2 py-1 bg-indigo-50 text-indigo-600 rounded">
+                                  <span className="text-xs px-2 py-1 bg-indigo-50 text-indigo-600 rounded-full">
                                     v{doc.versionNumber}
                                   </span>
                                 )}
@@ -1040,7 +1040,7 @@ export default function GEDDashboard() {
                             <button
                               onClick={() => doc.sizeBytes && doc.sizeBytes > 0 && doc.statut !== 'MANQUANT' ? handlePreview(doc) : undefined}
                               disabled={!doc.sizeBytes || doc.sizeBytes === 0 || doc.statut === 'MANQUANT'}
-                              className="p-2 text-gray-600 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed"
+                              className="p-2 text-gray-600 hover:bg-gray-100 rounded-full disabled:opacity-30 disabled:cursor-not-allowed"
                               title={!doc.sizeBytes || doc.sizeBytes === 0 ? 'Aucun fichier disponible' : 'Aperçu'}
                             >
                               <Eye className="w-4 h-4" />
@@ -1048,21 +1048,21 @@ export default function GEDDashboard() {
                             <button
                               onClick={() => doc.sizeBytes && doc.sizeBytes > 0 ? handleDownload(doc) : undefined}
                               disabled={!doc.sizeBytes || doc.sizeBytes === 0 || doc.statut === 'MANQUANT'}
-                              className="p-2 text-blue-600 hover:bg-blue-50 rounded disabled:opacity-30 disabled:cursor-not-allowed"
+                              className="p-2 text-blue-600 hover:bg-blue-50 rounded-full disabled:opacity-30 disabled:cursor-not-allowed"
                               title={!doc.sizeBytes || doc.sizeBytes === 0 ? 'Aucun fichier disponible' : 'Télécharger'}
                             >
                               <Download className="w-4 h-4" />
                             </button>
                             <button
                               onClick={() => setShareDoc(doc)}
-                              className="p-2 text-green-600 hover:bg-green-50 rounded"
+                              className="p-2 text-green-600 hover:bg-green-50 rounded-full"
                               title="Partager"
                             >
                               <Share2 className="w-4 h-4" />
                             </button>
                             <button
                               onClick={() => setConfirmDeleteDoc(doc)}
-                              className="p-2 text-red-600 hover:bg-red-50 rounded"
+                              className="p-2 text-red-600 hover:bg-red-50 rounded-full"
                               title="Supprimer"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1081,7 +1081,7 @@ export default function GEDDashboard() {
                     <select
                       value={limit}
                       onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                      className="border rounded px-2 py-1"
+                      className="border rounded-2xl px-2 py-1"
                     >
                       {PAGE_SIZE_OPTIONS.map(size => (
                         <option key={size} value={size}>{size}</option>
@@ -1092,7 +1092,7 @@ export default function GEDDashboard() {
                     <button
                       onClick={() => setPage(p => Math.max(1, p - 1))}
                       disabled={page <= 1}
-                      className="p-2 border rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                      className="p-2 border rounded-full disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
@@ -1100,7 +1100,7 @@ export default function GEDDashboard() {
                     <button
                       onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                       disabled={page >= totalPages}
-                      className="p-2 border rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                      className="p-2 border rounded-full disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -1115,7 +1115,7 @@ export default function GEDDashboard() {
       {/* ── Upload target picker ────────────────────────────────────── */}
       {showUploadTargetPicker && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
+          <div className="bg-white rounded-3xl shadow-pop w-full max-w-md p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-semibold text-gray-800">Choisir l'entité cible</h2>
               <button onClick={() => setShowUploadTargetPicker(null)} className="text-gray-400 hover:text-gray-600">
@@ -1132,7 +1132,7 @@ export default function GEDDashboard() {
                 <select
                   value={uploadEntityType}
                   onChange={(e) => setUploadEntityType(e.target.value as GedEntityType)}
-                  className="w-full border rounded-lg px-3 py-2"
+                  className="w-full border rounded-2xl px-3 py-2"
                 >
                   {(Object.keys(ENTITY_TYPE_LABELS) as GedEntityType[]).map(key => (
                     <option key={key} value={key}>{ENTITY_TYPE_LABELS[key]}</option>
@@ -1146,21 +1146,21 @@ export default function GEDDashboard() {
                   value={uploadEntityId}
                   onChange={(e) => setUploadEntityId(e.target.value)}
                   placeholder="Ex. numéro d'affaire, code cédante..."
-                  className="w-full border rounded-lg px-3 py-2"
+                  className="w-full border rounded-2xl px-3 py-2"
                 />
               </div>
             </div>
             <div className="flex justify-end gap-2 mt-6">
               <button
                 onClick={() => setShowUploadTargetPicker(null)}
-                className="px-4 py-2 border rounded-lg text-gray-700 hover:bg-gray-50"
+                className="px-4 py-2 border rounded-full text-gray-700 hover:bg-gray-50"
               >
                 Annuler
               </button>
               <button
                 onClick={confirmUploadTarget}
                 disabled={!uploadEntityId.trim()}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Continuer
               </button>
@@ -1197,7 +1197,7 @@ export default function GEDDashboard() {
       {/* ── Preview modal ───────────────────────────────────────────── */}
       {previewDoc && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl h-[85vh] flex flex-col">
+          <div className="bg-white rounded-3xl shadow-pop w-full max-w-4xl h-[85vh] flex flex-col">
             <div className="flex items-center justify-between px-5 py-3 border-b">
               <div className="flex items-center gap-2 min-w-0">
                 {(() => {
@@ -1209,12 +1209,12 @@ export default function GEDDashboard() {
               <div className="flex items-center gap-2 flex-shrink-0">
                 <button
                   onClick={() => handleDownload(previewDoc)}
-                  className="p-2 text-blue-600 hover:bg-blue-50 rounded"
+                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-full"
                   title="Télécharger"
                 >
                   <Download className="w-4 h-4" />
                 </button>
-                <button onClick={closePreview} className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Fermer">
+                <button onClick={closePreview} className="p-2 text-gray-400 hover:bg-gray-100 rounded-full" title="Fermer">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -1268,7 +1268,7 @@ export default function GEDDashboard() {
                   <p className="mb-3">L'aperçu en ligne n'est pas disponible pour ce type de fichier.</p>
                   <button
                     onClick={() => handleDownload(previewDoc!)}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 inline-flex items-center gap-2"
+                    className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 inline-flex items-center gap-2"
                   >
                     <Download className="w-4 h-4" />
                     Télécharger pour ouvrir
@@ -1306,7 +1306,7 @@ export default function GEDDashboard() {
       {/* ── Delete confirmation ─────────────────────────────────────── */}
       {confirmDeleteDoc && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm p-6">
+          <div className="bg-white rounded-3xl shadow-pop w-full max-w-sm p-6">
             <div className="flex items-center gap-3 mb-3">
               <div className="p-2 bg-red-100 rounded-full">
                 <Trash2 className="w-5 h-5 text-red-600" />
@@ -1320,14 +1320,14 @@ export default function GEDDashboard() {
               <button
                 onClick={() => setConfirmDeleteDoc(null)}
                 disabled={deleting}
-                className="px-4 py-2 border rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                className="px-4 py-2 border rounded-full text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
                 Annuler
               </button>
               <button
                 onClick={handleDeleteConfirmed}
                 disabled={deleting}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 flex items-center gap-2"
+                className="px-4 py-2 bg-red-600 text-white rounded-full hover:bg-red-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {deleting && <RefreshCw className="w-4 h-4 animate-spin" />}
                 Supprimer

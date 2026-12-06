@@ -116,7 +116,7 @@ export default function ExchangeRates() {
                 setShowConversion(false);
                 setConvertData({ ...convertData, from: event.target.value });
               }}
-              className="border rounded px-3 py-2"
+              className="border rounded-2xl px-3 py-2"
             >
               <option value="EUR">EUR</option>
               <option value="USD">USD</option>
@@ -129,7 +129,7 @@ export default function ExchangeRates() {
                 setShowConversion(false);
                 setConvertData({ ...convertData, to: event.target.value });
               }}
-              className="border rounded px-3 py-2"
+              className="border rounded-2xl px-3 py-2"
             >
               <option value="TND">TND</option>
               <option value="EUR">EUR</option>
@@ -144,7 +144,7 @@ export default function ExchangeRates() {
             </Button>
           </div>
           {showConversion && convertedAmount !== undefined && conversionRate !== undefined && (
-            <div className="mt-4 rounded border border-primary/30 bg-primary/10 p-4">
+            <div className="mt-4 rounded-2xl border border-primary/30 bg-primary/10 p-4">
               <p className="text-lg font-semibold">
                 {convertData.montant} {convertData.from} = {formatRate(convertedAmount)} {convertData.to}
               </p>

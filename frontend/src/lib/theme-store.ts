@@ -30,7 +30,7 @@ interface PersistedAppearance {
 
 const DEFAULTS: PersistedAppearance = {
   theme: 'system',
-  primaryColor: '#c5a15d',
+  primaryColor: '#5e7a52',
   layout: 'sidebar',
   direction: 'ltr',
   language: 'fr',
@@ -44,7 +44,12 @@ function loadInitial(): PersistedAppearance {
     const parsed = JSON.parse(raw);
     return {
       theme: parsed.theme ?? DEFAULTS.theme,
-      primaryColor: parsed.primaryColor ?? DEFAULTS.primaryColor,
+      // The old default (gold) was never a deliberate choice for most users:
+      // move it to the new laurel default; any other picked color is kept.
+      primaryColor:
+        !parsed.primaryColor || parsed.primaryColor === '#c5a15d'
+          ? DEFAULTS.primaryColor
+          : parsed.primaryColor,
       layout: parsed.layout ?? DEFAULTS.layout,
       direction: parsed.direction ?? DEFAULTS.direction,
       language: parsed.language ?? DEFAULTS.language,

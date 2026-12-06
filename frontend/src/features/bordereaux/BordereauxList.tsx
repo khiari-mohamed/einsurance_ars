@@ -18,7 +18,7 @@ import { STATUS_CONFIG, TYPE_LABELS, statusConfig, typeLabel } from './bordereau
 import { formatDateFr, pdfFileName, saveBlob, toErrorMessages, useDebouncedValue } from './bordereau-helpers';
 
 const PAGE_SIZE = 20;
-const selectCls = 'rounded-lg border border-border bg-background px-3 py-2 text-sm';
+const selectCls = 'rounded-2xl border border-border bg-background px-3 py-2 text-sm';
 
 export default function BordereauxList() {
   const navigate = useNavigate();
@@ -219,7 +219,7 @@ export default function BordereauxList() {
             <table className="w-full">
               <thead className="border-b bg-muted/40">
                 <tr>
-                  <th className="px-4 py-3 text-left"><input type="checkbox" aria-label="Tout sélectionner" checked={allSelected} onChange={handleSelectAll} className="rounded" /></th>
+                  <th className="px-4 py-3 text-left"><input type="checkbox" aria-label="Tout sélectionner" checked={allSelected} onChange={handleSelectAll} className="rounded-2xl" /></th>
                   <th className="px-6 py-3 text-left text-xs font-medium uppercase text-muted-foreground">N° bordereau</th>
                   <th className="px-6 py-3 text-left text-xs font-medium uppercase text-muted-foreground">Type</th>
                   <th className="px-6 py-3 text-left text-xs font-medium uppercase text-muted-foreground">Cédante / réassureur</th>
@@ -235,7 +235,7 @@ export default function BordereauxList() {
                   const settled = Number(b.montantRegle) > 0;
                   return (
                     <tr key={b.id} className="transition-colors hover:bg-muted/20">
-                      <td className="px-4 py-4"><input type="checkbox" aria-label={`Sélectionner ${b.numero}`} checked={selectedIds.includes(b.id)} onChange={() => handleSelectOne(b.id)} className="rounded" /></td>
+                      <td className="px-4 py-4"><input type="checkbox" aria-label={`Sélectionner ${b.numero}`} checked={selectedIds.includes(b.id)} onChange={() => handleSelectOne(b.id)} className="rounded-2xl" /></td>
                       <td className="px-6 py-4">
                         <button type="button" onClick={() => navigate(`/bordereaux/${b.id}`)} className="text-sm font-medium hover:underline">
                           {b.numero}{(b.versionNumber ?? 1) > 1 && <span className="ml-1 text-xs text-muted-foreground">v{b.versionNumber}</span>}

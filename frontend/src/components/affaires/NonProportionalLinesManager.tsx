@@ -183,7 +183,7 @@ export default function NonProportionalLinesManager({
   const columnCount = groupedColumns + reassureurs.length * columnsPerReinsurer + actionColumns;
 
   return (
-    <section className="space-y-4 rounded-xl border border-border p-4">
+    <section className="space-y-4 rounded-2xl border border-border p-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h4 className="text-[14px] font-semibold">Tableau des couches non proportionnelles</h4>
@@ -200,12 +200,12 @@ export default function NonProportionalLinesManager({
               tauxCommissionArs: 0,
             })))]);
             setDirty(true);
-          }} className="inline-flex items-center gap-1 rounded border border-border px-3 py-2 text-[12px] text-primary">
+          }} className="inline-flex items-center gap-1 rounded-2xl border border-border px-3 py-2 text-[12px] text-primary">
             <Plus size={14} /> Ajouter une couche
           </button>
           {dirty && (
             <button type="button" onClick={() => save.mutate()} disabled={save.isPending || missingPmd}
-              className="inline-flex items-center gap-1 rounded bg-primary px-3 py-2 text-[12px] text-primary-foreground disabled:opacity-50">
+              className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-2 text-[12px] text-primary-foreground disabled:opacity-50">
               <Save size={13} /> {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
             </button>
           )}
@@ -220,12 +220,12 @@ export default function NonProportionalLinesManager({
       )}
 
       {reassureurs.length === 0 && (
-        <p className="rounded border border-amber-300 bg-amber-50 p-3 text-[12px] text-amber-900">
+        <p className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[12px] text-amber-900">
           Ajoutez d'abord un réassureur à l'affaire pour saisir sa part et calculer ses commissions.
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto rounded-2xl border border-border">
         <table className="min-w-max border-collapse text-[11px]">
           <thead>
             <tr className="bg-muted/70">
@@ -275,7 +275,7 @@ export default function NonProportionalLinesManager({
                         required={field === 'pmd'} aria-invalid={field === 'pmd' && Number(line.pmd) <= 0}
                         step="0.001" value={line[field] ?? 0}
                         onChange={(event) => updateLine(lineIndex, { [field]: Number(event.target.value) || 0 })}
-                        className="w-24 rounded border border-border bg-background px-2 py-1.5 text-right" />
+                        className="w-24 rounded-xl border border-border bg-background px-2 py-1.5 text-right" />
                     </td>
                   ))}
                   <td className="border-r border-border px-2 py-2 text-right font-medium whitespace-nowrap">
@@ -295,13 +295,13 @@ export default function NonProportionalLinesManager({
                           <input aria-label={`Part d'ordre ${reassureur.reassureur.code}, couche ${lineIndex + 1}`}
                             type="number" min="0" max="100" step="0.001" value={placement.partPct}
                             onChange={(event) => updatePlacement(lineIndex, reassureur.reassureurId, { partPct: Number(event.target.value) || 0 })}
-                            className="w-20 rounded border border-border bg-background px-2 py-1.5 text-right" />
+                            className="w-20 rounded-xl border border-border bg-background px-2 py-1.5 text-right" />
                         </td>,
                         <td key={`${reassureur.reassureurId}-cedante-rate`} className="border-r border-border p-1">
                           <input aria-label={`Taux cédante ${reassureur.reassureur.code}, couche ${lineIndex + 1}`}
                             type="number" min="0" max="100" step="0.001" value={placement.tauxCommissionCedante ?? 0}
                             onChange={(event) => updatePlacement(lineIndex, reassureur.reassureurId, { tauxCommissionCedante: Number(event.target.value) || 0 })}
-                            className="w-20 rounded border border-border bg-background px-2 py-1.5 text-right" />
+                            className="w-20 rounded-xl border border-border bg-background px-2 py-1.5 text-right" />
                         </td>,
                         <td key={`${reassureur.reassureurId}-cedante-commission`} className="border-r border-border px-2 py-2 text-right whitespace-nowrap">
                           {formatCurrency(computed.commissionCedante, devise)}
@@ -310,7 +310,7 @@ export default function NonProportionalLinesManager({
                           <input aria-label={`Taux ARS ${reassureur.reassureur.code}, couche ${lineIndex + 1}`}
                             type="number" min="0" max="100" step="0.001" value={placement.tauxCommissionArs ?? 0}
                             onChange={(event) => updatePlacement(lineIndex, reassureur.reassureurId, { tauxCommissionArs: Number(event.target.value) || 0 })}
-                            className="w-20 rounded border border-border bg-background px-2 py-1.5 text-right" />
+                            className="w-20 rounded-xl border border-border bg-background px-2 py-1.5 text-right" />
                         </td>,
                         <td key={`${reassureur.reassureurId}-ars-commission`} className="border-r border-border px-2 py-2 text-right whitespace-nowrap">
                           {formatCurrency(computed.commissionArs, devise)}
@@ -371,7 +371,7 @@ export default function NonProportionalLinesManager({
       </div>
 
       {rows.map((line, lineIndex) => (
-        <div key={`installments-${lineIndex}`} className="space-y-2 rounded border border-border px-3 py-2">
+        <div key={`installments-${lineIndex}`} className="space-y-2 rounded-2xl border border-border px-3 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong className="text-[11px]">Tranches — couche {lineIndex + 1}</strong>
             <button type="button" onClick={() => updateLine(lineIndex, {
@@ -383,7 +383,7 @@ export default function NonProportionalLinesManager({
           {(line.installments ?? []).map((installment, installmentIndex) => {
             const installmentCount = line.installments?.length ?? 1;
             return (
-              <div key={installmentIndex} className="flex flex-wrap items-center gap-3 rounded bg-muted/30 px-2 py-2">
+              <div key={installmentIndex} className="flex flex-wrap items-center gap-3 rounded-2xl bg-muted/30 px-2 py-2">
                 <label className="text-[11px] text-muted-foreground">Échéance {installmentIndex + 1}</label>
                 <input aria-label={`Date d'échéance, tranche ${installmentIndex + 1}, couche ${lineIndex + 1}`}
                   type="date" value={installment.dateEcheance}
@@ -392,7 +392,7 @@ export default function NonProportionalLinesManager({
                       ? { dateEcheance: event.target.value }
                       : item),
                   })}
-                  className="rounded border border-border bg-background px-2 py-1 text-[11px]" />
+                  className="rounded-full border border-border bg-background px-2 py-1 text-[11px]" />
                 <button type="button" aria-label={`Supprimer la tranche ${installmentIndex + 1} de la couche ${lineIndex + 1}`}
                   onClick={() => updateLine(lineIndex, {
                     installments: line.installments?.filter((_, index) => index !== installmentIndex),

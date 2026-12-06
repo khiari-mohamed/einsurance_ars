@@ -37,10 +37,10 @@ export default function SinistresList() {
   return (
     <div className="p-8">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="font-display text-3xl font-semibold text-foreground">Sinistres</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Sinistres</h1>
         <button
           onClick={() => navigate('/sinistres/new')}
-          className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90"
+          className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-full hover:bg-primary/90"
         >
           <Plus size={20} />
           Nouveau Sinistre
@@ -73,7 +73,7 @@ export default function SinistresList() {
           <select
             value={filters.statut || ''}
             onChange={(e) => setFilters({ ...filters, statut: (e.target.value || undefined) as SinistreStatut })}
-            className="border border-border bg-background rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
+            className="border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
           >
             <option value="">Tous les statuts</option>
             {Object.entries(STATUT_LABELS).map(([key, label]) => (

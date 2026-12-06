@@ -88,7 +88,7 @@ export function GuaranteeLinesManager({ affaireId, currency = 'TND' }: Props) {
               type="button"
               onClick={handleSave}
               disabled={saveMutation.isPending}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50"
             >
               <Save size={13} />
               {saveMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
@@ -98,18 +98,18 @@ export function GuaranteeLinesManager({ affaireId, currency = 'TND' }: Props) {
       </div>
 
       {error && (
-        <div className="mb-3 p-2.5 bg-red-50 border border-red-200 rounded-lg text-[12px] text-red-700 flex items-center gap-2">
+        <div className="mb-3 p-2.5 bg-red-50 border border-red-200 rounded-2xl text-[12px] text-red-700 flex items-center gap-2">
           <AlertCircle size={14} />
           {error}
         </div>
       )}
 
       {rows.length === 0 ? (
-        <p className="text-[13px] text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-lg">
+        <p className="text-[13px] text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-2xl">
           Aucun capital détaillé. Cliquez sur « Ajouter une ligne » ou le bordereau affichera « AS PLACEMENT DETAILS ».
         </p>
       ) : (
-        <div className="border border-gray-100 rounded-lg overflow-hidden">
+        <div className="border border-gray-100 rounded-2xl overflow-hidden">
           <table className="w-full">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
@@ -128,7 +128,7 @@ export function GuaranteeLinesManager({ affaireId, currency = 'TND' }: Props) {
                       value={r.garantie}
                       onChange={(e) => updateRow(idx, { garantie: e.target.value })}
                       placeholder="Ex: Bâtiments / équipements"
-                      className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </td>
                   <td className="px-3 py-2">
@@ -138,11 +138,11 @@ export function GuaranteeLinesManager({ affaireId, currency = 'TND' }: Props) {
                       min="0"
                       value={r.capitauxAssures100}
                       onChange={(e) => updateRow(idx, { capitauxAssures100: parseFloat(e.target.value) || 0 })}
-                      className="w-full px-2 py-1.5 border border-gray-200 rounded text-[13px] text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <button type="button" onClick={() => removeRow(idx)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors">
+                    <button type="button" onClick={() => removeRow(idx)} className="p-1.5 rounded-full hover:bg-red-50 text-red-600 transition-colors">
                       <Trash2 size={14} />
                     </button>
                   </td>
