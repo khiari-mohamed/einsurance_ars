@@ -1,328 +1,852 @@
 -- ============================================================================
--- sql/05_contract_v5.sql  —  ARS Réassurance, DB contract, round 4
--- Run AFTER the Prisma v4 migration, sql/03_contract.sql and sql/04_contract_v4.sql. Idempotent.
--- No Prisma change is needed: this file only adds / replaces functions, triggers and CHECK constraints
--- (no FK, no index), so Prisma's migration diff never sees anything to drop.
+-- ARS Réassurance, consolidated DB contract, review revision 14
+-- Run after the Prisma schema migrations. Idempotent. Triggers / functions only.
 --
--- Closes
---   AUDIT-043  COMPENSATION = lettrage alone (no cash movement) + the lettrage must belong to the
---              same bordereau and the same counterparty                       [CDC p.5, p.12-13]
---   AUDIT-044  a link can no longer be broken AFTER it was made (parent rows are protected)
---   AUDIT-045  WorkflowTask: each task TYPE has its required parent(s); all parents must agree
---                                                                              [CDC p.4-5, p.10-14, PR24 p.10-13]
---   AUDIT-046  section / rubrique / bordereau consistency is protected in BOTH directions
---   AUDIT-047  BordereauPayment: explicit rule per bordereau type, per party and per direction
---                                                                              [CDC p.12-13, PR24 p.8-11]
---   + XOL "global line": one per bordereau, never on a proportional business   (client answer)
---   + resets JournalLine amounts to the NON-strict rule (AUDIT-042 stays OPEN, see bottom)
+-- Implements the following contract checks; PostgreSQL execution and concurrency tests are still required.
+--   AUDIT-048  a bordereau linked to a SITUATION is checked on every situation change, including when both
+--              affaireId and situationId are set; new ownership is resolved from NEW.traiteId.
+--   AUDIT-049  the Situation row is locked (before the treaty row) whenever XOL eligibility is resolved.
+--   AUDIT-050  WorkflowTask serializes payment relationship checks through OrdrePaiement; parent-side guards
+--              protect situation, sinistre, traité, and payment links.
+--   AUDIT-051  guarded-table writes serialize through one transaction-scoped advisory lock.
+--   AFFAIRE    every Affaire has exactly one detail row matching its type at transaction commit.
 --
--- Why "forbid the change" instead of "recheck the children": accounting documents are corrected by
--- reversal, not by editing history. A receipt already used as evidence for a recovery, a lettrage or a
--- bordereau payment keeps its counterparty; to correct it, unlink (or reverse) first.
+-- DECISION (flagged, easy to relax): a bordereau LINE that carries a sectionId needs a business owner, i.e. the
+-- bordereau must be tied to an affaire or to a situation of a traité. A line with a section on an unlinked
+-- bordereau can not be checked, so it is refused. Treaty-less situations may contain multiple affaires;
+-- each section line must match its own SituationLine rather than a single situation-wide owner.
+--
+-- All writes to the related tables acquire the same transaction-scoped advisory lock in a BEFORE
+-- STATEMENT trigger, before PostgreSQL locks any affected row. This intentionally serializes those
+-- writes so row-level guards cannot form parent/child lock inversions.
 -- ============================================================================
 
 BEGIN;
 
 -- ----------------------------------------------------------------------------
--- 0. Remove what this file supersedes (names used by 03 v3.1 and 04) so the final state is the same
---    whichever version of 03 was applied.
+-- 1. Helpers
 -- ----------------------------------------------------------------------------
-DROP TRIGGER IF EXISTS ars_bp_counterparty_trg      ON "BordereauPayment";
-DROP TRIGGER IF EXISTS ars_recovery_coherence_trg   ON "SinistreRecovery";
-DROP TRIGGER IF EXISTS ars_task_coherence_trg       ON "WorkflowTask";
-DROP TRIGGER IF EXISTS ars_detail_fac_trg           ON "FacultativeAffaire";
-DROP TRIGGER IF EXISTS ars_detail_traite_trg        ON "TraiteAffaire";
-DROP FUNCTION IF EXISTS ars_bp_counterparty_guard();
-DROP FUNCTION IF EXISTS ars_recovery_coherence_guard();
-DROP FUNCTION IF EXISTS ars_task_coherence_guard();
-DROP FUNCTION IF EXISTS ars_affaire_detail_on_detail();
-DROP FUNCTION IF EXISTS ars_affaire_detail_on_affaire();
-DROP FUNCTION IF EXISTS ars_affaire_detail_assert(text);
-DROP FUNCTION IF EXISTS ars_affaire_detail_required();
-ALTER TABLE "BordereauPayment" DROP CONSTRAINT IF EXISTS bp_traceability_chk;
+CREATE OR REPLACE FUNCTION ars_contract_global_lock_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'TRUNCATE' THEN
+    RAISE EXCEPTION 'TRUNCATE is prohibited on ARS contract tables'
+      USING ERRCODE = '23514';
+  END IF;
+  PERFORM pg_advisory_xact_lock(2147418111, 20261206);
+  RETURN NULL;
+END $$;
 
--- ----------------------------------------------------------------------------
--- A. AUDIT-043 — COMPENSATION payments
---    [CDC p.5] a claim is recovered "auprès des réassureurs (encaissement) ou en soustraction de la prime
---    (compensation)"; [CDC p.12-13] netting of a situation. Compensation therefore moves NO cash:
---    it is evidenced by the lettrage that matched the amounts.
--- ----------------------------------------------------------------------------
-ALTER TABLE "BordereauPayment" DROP CONSTRAINT IF EXISTS ars_bp_movement_chk;
-ALTER TABLE "BordereauPayment" ADD CONSTRAINT ars_bp_movement_chk CHECK (
-  CASE
-    WHEN "modePaiement" = 'COMPENSATION'
-      THEN "lettrageId" IS NOT NULL
-       AND num_nonnulls("encaissementId", "decaissementId") = 0
-    ELSE num_nonnulls("encaissementId", "decaissementId") = 1
-       AND "lettrageId" IS NULL
-  END) NOT VALID;
+DO $$
+DECLARE
+  v_table text;
+BEGIN
+  FOREACH v_table IN ARRAY ARRAY[
+    'Affaire', 'TraiteAffaire', 'FacultativeAffaire',
+    'Situation', 'SituationLine', 'TraiteSection',
+    'Bordereau', 'BordereauLine', 'BordereauPayment',
+    'Sinistre', 'SinistreRecovery', 'CashCall',
+    'Encaissement', 'Decaissement', 'OrdrePaiement',
+    'WorkflowTask'
+  ]
+  LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS ars_contract_global_lock ON %I', v_table);
+    EXECUTE format(
+      'CREATE TRIGGER ars_contract_global_lock
+       BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON %I
+       FOR EACH STATEMENT EXECUTE FUNCTION ars_contract_global_lock_guard()',
+      v_table
+    );
+  END LOOP;
+END $$;
 
--- ----------------------------------------------------------------------------
--- B. AUDIT-047 — BordereauPayment guard (replaces the 04 version)
---
---  Counterparty rules
---    * a bank movement linked to a bordereau is always with the CÉDANTE or the RÉASSUREUR: the assuré and
---      the co-courtier never settle a bordereau (the assuré pays the GROSS premium, [CDC p.12] step 1,
---      which is not a bordereau payment; the co-courtier is paid commission, not a bordereau balance)
---    * the movement's party must be the bordereau's own party; a bordereau that has no cédante (or no
---      réassureur) can not be settled by a cédante (or réassureur) movement
---  Expected party by bordereau type
---    CESSION_CEDANTE     -> CEDANTE        [CDC p.17: note de débit to the cédante]
---    CESSION_REASSUREUR  -> REASSUREUR     [CDC p.18]
---    SINISTRE_FACULTATIVE-> REASSUREUR or CEDANTE (claim account: recovered from the reinsurer, or paid out
---                           to the cédante)   [CDC p.19, p.5]
---    every other type    -> the bordereau's cédante or réassureur, whichever it carries
---  Direction (only when the bordereau states soldeDirection = the CDC netting rule, [CDC p.12-13])
---    CEDANTE_DOIT        -> receipt from the CÉDANTE          (primes > sinistres: the cédante pays)
---    ARS_DOIT            -> payment to the CÉDANTE            (sinistres > primes: ARS pays via the reinsurers)
---    ARS_DOIT_REASSUREUR -> payment to the RÉASSUREUR
---    REASSUREUR_DOIT     -> receipt from the RÉASSUREUR
---    EQUILIBRE           -> no cash at all (only a COMPENSATION)
---    NULL                -> direction not constrained (facultative bordereaux have no net-balance direction)
---  COMPENSATION
---    the lettrage must belong to the same counterparty, must not be an assuré lettrage, and must already
---    hold an item for THIS bordereau (create the lettrage and its items first, then the payment)
--- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION ars_bordereau_payment_guard() RETURNS trigger
+-- Shared serialization point for a workflow task and a payment insertion on the same payment order.
+CREATE OR REPLACE FUNCTION ars_lock_workflow_ordre(p_ordre text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF p_ordre IS NOT NULL THEN
+    PERFORM 1 FROM "OrdrePaiement" WHERE "id" = p_ordre FOR NO KEY UPDATE;       -- rank 11
+  END IF;
+END $$;
+
+-- The detail row's business identity is immutable; section ownership resolution relies on it.
+CREATE OR REPLACE FUNCTION ars_affaire_detail_identity_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION '% detail rows cannot be physically deleted; deactivate the affaire instead',
+      TG_TABLE_NAME
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW."affaireId" IS DISTINCT FROM OLD."affaireId" THEN
+    RAISE EXCEPTION '%: affaireId is immutable', TG_TABLE_NAME
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS ars_traite_affaire_identity_guard ON "TraiteAffaire";
+CREATE TRIGGER ars_traite_affaire_identity_guard
+  BEFORE UPDATE OF "affaireId" OR DELETE ON "TraiteAffaire"
+  FOR EACH ROW EXECUTE FUNCTION ars_affaire_detail_identity_guard();
+
+DROP TRIGGER IF EXISTS ars_facultative_affaire_identity_guard ON "FacultativeAffaire";
+CREATE TRIGGER ars_facultative_affaire_identity_guard
+  BEFORE UPDATE OF "affaireId" OR DELETE ON "FacultativeAffaire"
+  FOR EACH ROW EXECUTE FUNCTION ars_affaire_detail_identity_guard();
+
+CREATE OR REPLACE FUNCTION ars_affaire_detail_exactly_one_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-  b_type "BordereauType"; b_ced text; b_rea text; b_dir "SituationSoldeDirection";
-  m_party "FinancialPartyType"; m_ced text; m_rea text; m_receipt boolean;
-  l_ced text; l_rea text; l_assure text;
+  v_affaire text;
+  v_type text;
+  v_traite_count integer;
+  v_facultative_count integer;
 BEGIN
-  SELECT "type", "cedanteId", "reassureurId", "soldeDirection"
-    INTO b_type, b_ced, b_rea, b_dir
-    FROM "Bordereau" WHERE "id" = NEW."bordereauId";
-  IF NOT FOUND THEN
-    RETURN NEW; -- the foreign key reports the missing bordereau
+  IF TG_TABLE_NAME = 'Affaire' THEN
+    IF TG_OP = 'DELETE' THEN
+      RETURN NULL;
+    END IF;
+    v_affaire := NEW."id";
+  ELSIF TG_OP = 'DELETE' THEN
+    v_affaire := OLD."affaireId";
+  ELSE
+    v_affaire := NEW."affaireId";
   END IF;
 
-  ------------------------------------------------------------------ COMPENSATION
-  IF NEW."modePaiement" = 'COMPENSATION' THEN
-    SELECT "cedanteId", "reassureurId", "assureId" INTO l_ced, l_rea, l_assure
-      FROM "Lettrage" WHERE "id" = NEW."lettrageId";
+  SELECT "type"::text
+    INTO v_type
+    FROM "Affaire"
+   WHERE "id" = v_affaire;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT count(*) INTO v_traite_count
+    FROM "TraiteAffaire" WHERE "affaireId" = v_affaire;
+  SELECT count(*) INTO v_facultative_count
+    FROM "FacultativeAffaire" WHERE "affaireId" = v_affaire;
+
+  IF v_type IN ('TRAITE', 'FAC_OB') THEN
+    IF v_traite_count <> 1 OR v_facultative_count <> 0 THEN
+      RAISE EXCEPTION
+        'Affaire % of type % must have exactly one TraiteAffaire detail and no FacultativeAffaire detail',
+        v_affaire, v_type
+        USING ERRCODE = '23514';
+    END IF;
+  ELSIF v_type = 'FACULTATIVE' THEN
+    IF v_facultative_count <> 1 OR v_traite_count <> 0 THEN
+      RAISE EXCEPTION
+        'Affaire % of type FACULTATIVE must have exactly one FacultativeAffaire detail and no TraiteAffaire detail',
+        v_affaire
+        USING ERRCODE = '23514';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Affaire % has unsupported type %', v_affaire, v_type
+      USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NULL;
+END $$;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+      FROM "Affaire" a
+      LEFT JOIN "TraiteAffaire" t ON t."affaireId" = a."id"
+      LEFT JOIN "FacultativeAffaire" f ON f."affaireId" = a."id"
+     GROUP BY a."id", a."type"
+    HAVING
+      (a."type"::text IN ('TRAITE', 'FAC_OB')
+       AND (count(DISTINCT t."id") <> 1 OR count(DISTINCT f."id") <> 0))
+      OR
+      (a."type"::text = 'FACULTATIVE'
+       AND (count(DISTINCT f."id") <> 1 OR count(DISTINCT t."id") <> 0))
+      OR a."type"::text NOT IN ('TRAITE', 'FAC_OB', 'FACULTATIVE')
+  ) THEN
+    RAISE EXCEPTION 'Existing Affaire rows do not satisfy the exactly-one-detail contract';
+  END IF;
+END $$;
+
+DROP TRIGGER IF EXISTS ars_affaire_detail_exactly_one ON "Affaire";
+CREATE CONSTRAINT TRIGGER ars_affaire_detail_exactly_one
+  AFTER INSERT OR UPDATE ON "Affaire"
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION ars_affaire_detail_exactly_one_guard();
+
+DROP TRIGGER IF EXISTS ars_traite_detail_exactly_one ON "TraiteAffaire";
+CREATE CONSTRAINT TRIGGER ars_traite_detail_exactly_one
+  AFTER INSERT OR UPDATE OR DELETE ON "TraiteAffaire"
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION ars_affaire_detail_exactly_one_guard();
+
+DROP TRIGGER IF EXISTS ars_facultative_detail_exactly_one ON "FacultativeAffaire";
+CREATE CONSTRAINT TRIGGER ars_facultative_detail_exactly_one
+  AFTER INSERT OR UPDATE OR DELETE ON "FacultativeAffaire"
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION ars_affaire_detail_exactly_one_guard();
+
+-- Lock and resolve the business of a situation, and ensure an explicitly paired affaire is the same one.
+-- For a situation without a treaty, a matching SituationLine is the business link.
+CREATE OR REPLACE FUNCTION ars_situation_affaire_locked(p_situation text, p_affaire text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE v_traite text; v_aff text;
+BEGIN
+  SELECT "traiteId" INTO v_traite
+    FROM "Situation" WHERE "id" = p_situation FOR NO KEY UPDATE;                 -- rank 2
+  IF NOT FOUND THEN
+    RETURN NULL; -- the foreign key reports a missing situation
+  END IF;
+
+  IF v_traite IS NOT NULL THEN
+    SELECT "affaireId" INTO v_aff
+      FROM "TraiteAffaire" WHERE "id" = v_traite FOR NO KEY UPDATE;              -- rank 9
+    IF p_affaire IS NOT NULL AND v_aff IS DISTINCT FROM p_affaire THEN
+      RAISE EXCEPTION 'Bordereau: affaire % and situation % belong to different businesses',
+        p_affaire, p_situation USING ERRCODE = '23514';
+    END IF;
+    RETURN v_aff;
+  END IF;
+
+  IF p_affaire IS NOT NULL THEN
+    PERFORM 1 FROM "TraiteAffaire"
+      WHERE "affaireId" = p_affaire FOR NO KEY UPDATE;                            -- rank 9; affaireId is unique
     IF NOT FOUND THEN
-      RETURN NEW; -- the foreign key reports the missing lettrage
+      PERFORM 1 FROM "FacultativeAffaire"
+        WHERE "affaireId" = p_affaire FOR NO KEY UPDATE;                          -- rank 9; affaireId is unique
     END IF;
-    IF l_assure IS NOT NULL
-       OR (l_ced IS NOT NULL AND l_ced IS DISTINCT FROM b_ced)
-       OR (l_rea IS NOT NULL AND l_rea IS DISTINCT FROM b_rea) THEN
-      RAISE EXCEPTION 'BordereauPayment %: lettrage % is not the lettrage of the bordereau counterparty',
-        NEW."id", NEW."lettrageId" USING ERRCODE = '23514';
+    PERFORM 1 FROM "SituationLine"
+      WHERE "situationId" = p_situation AND "affaireId" = p_affaire
+      ORDER BY "id" FOR NO KEY UPDATE;                                           -- rank 12
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Bordereau: affaire % has no line in situation %',
+        p_affaire, p_situation USING ERRCODE = '23514';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM "LettrageItem"
-                    WHERE "lettrageId" = NEW."lettrageId" AND "bordereauId" = NEW."bordereauId") THEN
-      RAISE EXCEPTION 'BordereauPayment %: lettrage % has no item for bordereau %',
-        NEW."id", NEW."lettrageId", NEW."bordereauId" USING ERRCODE = '23514';
+    RETURN p_affaire;
+  END IF;
+  RETURN NULL;
+END $$;
+
+-- AUDIT-049: lock the Situation row (rank 2), then resolve its traité and lock the business row (rank 9)
+CREATE OR REPLACE FUNCTION ars_business_type_locked(
+  p_affaire text,
+  p_situation text
+) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_traite text;
+  v_aff text := p_affaire;
+  v_rt text;
+  v_affaire_count integer;
+BEGIN
+  IF p_situation IS NOT NULL THEN
+    -- The caller has already locked the Situation (rank 2).
+    -- Read its treaty association without acquiring another lock.
+    SELECT "traiteId"
+      INTO v_traite
+      FROM "Situation"
+     WHERE "id" = p_situation;
+
+    IF NOT FOUND THEN
+      RETURN NULL;
     END IF;
+
+    -- Treaty-backed situation: its treaty determines the affaire.
+    IF v_traite IS NOT NULL THEN
+      SELECT "affaireId", "reassuranceType"::text
+        INTO v_aff, v_rt
+        FROM "TraiteAffaire"
+       WHERE "id" = v_traite
+       FOR NO KEY UPDATE;
+
+      IF NOT FOUND THEN
+        RETURN NULL;
+      END IF;
+
+      IF p_affaire IS NOT NULL
+         AND v_aff IS DISTINCT FROM p_affaire THEN
+        RAISE EXCEPTION
+          'Bordereau: affaire % and situation % belong to different businesses',
+          p_affaire, p_situation
+          USING ERRCODE = '23514';
+      END IF;
+
+      RETURN v_rt;
+    END IF;
+
+    -- Treaty-less situation, without a direct affaire:
+    -- resolve only when exactly one distinct affaire exists.
+    IF v_aff IS NULL THEN
+      SELECT count(DISTINCT "affaireId"), min("affaireId")
+        INTO v_affaire_count, v_aff
+        FROM "SituationLine"
+       WHERE "situationId" = p_situation;
+
+      IF v_affaire_count = 0 THEN
+        RETURN NULL;
+      END IF;
+
+      IF v_affaire_count > 1 THEN
+        RAISE EXCEPTION
+          'Bordereau: cannot determine one reassurance type for treaty-less situation % containing multiple affaires',
+          p_situation
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+  END IF;
+
+  IF v_aff IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  -- Lock the selected business detail at rank 9.
+  -- Deliberately do not lock SituationLine here.
+  SELECT "reassuranceType"::text
+    INTO v_rt
+    FROM "TraiteAffaire"
+   WHERE "affaireId" = v_aff
+   FOR NO KEY UPDATE;
+
+  IF FOUND THEN
+    RETURN v_rt;
+  END IF;
+
+  SELECT "reassuranceType"::text
+    INTO v_rt
+    FROM "FacultativeAffaire"
+   WHERE "affaireId" = v_aff
+   FOR NO KEY UPDATE;
+
+  IF FOUND THEN
+    RETURN v_rt;
+  END IF;
+
+  RETURN NULL;
+END $$;
+
+-- AUDIT-048: the affaire that OWNS a bordereau = its own affaireId, else the affaire of the traité of its situation.
+-- Locks the Situation row (rank 2); needs no lock on the traité (affaireId is immutable).
+CREATE OR REPLACE FUNCTION ars_bordereau_owner_locked(p_affaire text, p_situation text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE v text;
+BEGIN
+  IF p_situation IS NOT NULL THEN
+    v := ars_situation_affaire_locked(p_situation, p_affaire);
+    RETURN coalesce(p_affaire, v);
+  END IF;
+  RETURN p_affaire;
+END $$;
+
+-- Read-only equivalent used by the section-move trigger, which already holds a section-row lock (rank 10).
+-- It must not acquire lower-ranked Situation / treaty locks from that trigger.
+CREATE OR REPLACE FUNCTION ars_bordereau_owner_matches(
+  p_affaire text, p_situation text, p_expected_affaire text
+) RETURNS boolean
+LANGUAGE plpgsql AS $$
+DECLARE v_situation_aff text;
+BEGIN
+  IF p_affaire IS NOT NULL AND p_affaire IS DISTINCT FROM p_expected_affaire THEN
+    RETURN false;
+  END IF;
+  IF p_situation IS NULL THEN
+    RETURN p_affaire IS NOT NULL AND p_affaire = p_expected_affaire;
+  END IF;
+
+  SELECT t."affaireId" INTO v_situation_aff
+    FROM "Situation" s
+    LEFT JOIN "TraiteAffaire" t ON t."id" = s."traiteId"
+   WHERE s."id" = p_situation;
+  IF v_situation_aff IS NOT NULL THEN
+    RETURN v_situation_aff = p_expected_affaire
+       AND (p_affaire IS NULL OR p_affaire = v_situation_aff);
+  END IF;
+
+  IF p_affaire IS NOT NULL THEN
+    RETURN p_affaire = p_expected_affaire
+       AND EXISTS (SELECT 1 FROM "SituationLine"
+                    WHERE "situationId" = p_situation AND "affaireId" = p_expected_affaire);
+  END IF;
+  RETURN EXISTS (SELECT 1 FROM "SituationLine"
+                  WHERE "situationId" = p_situation AND "affaireId" = p_expected_affaire);
+END $$;
+
+-- Resolve a treaty section's affaire. This migration enforces the TraiteAffaire.affaireId identity.
+-- Rank 10: lock the section before reading its treaty owner.
+CREATE OR REPLACE FUNCTION ars_section_affaire_locked(p_section text)
+RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_traite text;
+  v_aff text;
+BEGIN
+  SELECT "traiteId"
+    INTO v_traite
+    FROM "TraiteSection"
+   WHERE "id" = p_section
+   FOR NO KEY UPDATE;
+
+  IF NOT FOUND OR v_traite IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT "affaireId"
+    INTO v_aff
+    FROM "TraiteAffaire"
+   WHERE "id" = v_traite;
+
+  RETURN v_aff;
+END $$;
+
+-- ----------------------------------------------------------------------------
+-- 2. AUDIT-048 — bordereau lines and sections, owner resolved through the situation
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION ars_bordereau_line_section_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_aff text;
+  v_sit text;
+  v_traite text;
+  v_situation_aff text;
+  v_section_aff text;
+  v_reassurance_type text;
+  v_affaire_count integer;
+BEGIN
+  IF NEW."sectionId" IS NULL AND NOT NEW."isGlobal" THEN
     RETURN NEW;
   END IF;
 
-  ------------------------------------------------------------------ cash movement
-  IF b_dir = 'EQUILIBRE' THEN
-    RAISE EXCEPTION 'BordereauPayment %: bordereau % is balanced (EQUILIBRE), no cash movement expected',
-      NEW."id", NEW."bordereauId" USING ERRCODE = '23514';
+  -- Rank 1: lock the bordereau.
+  SELECT "affaireId", "situationId"
+    INTO v_aff, v_sit
+    FROM "Bordereau"
+   WHERE "id" = NEW."bordereauId"
+   FOR NO KEY UPDATE;
+
+  IF NEW."isGlobal" THEN
+    v_reassurance_type := ars_business_type_locked(v_aff, v_sit);
+    IF v_reassurance_type IS NULL OR v_reassurance_type = 'PROPORTIONNEL' THEN
+      RAISE EXCEPTION
+        'BordereauLine: a global XOL line requires known non-proportional business'
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF v_sit IS NOT NULL THEN
+      SELECT "traiteId" INTO v_traite
+        FROM "Situation" WHERE "id" = v_sit FOR NO KEY UPDATE;
+      IF v_traite IS NULL THEN
+        IF v_aff IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM "SituationLine"
+           WHERE "situationId" = v_sit AND "affaireId" = v_aff
+        ) THEN
+          RAISE EXCEPTION
+            'BordereauLine: global XOL affaire % has no line in situation %',
+            v_aff, v_sit
+            USING ERRCODE = '23514';
+        END IF;
+
+        IF v_aff IS NULL THEN
+          SELECT count(DISTINCT "affaireId") INTO v_affaire_count
+            FROM "SituationLine" WHERE "situationId" = v_sit;
+          IF v_affaire_count <> 1 THEN
+            RAISE EXCEPTION
+              'BordereauLine: global XOL requires exactly one affaire in treaty-less situation %',
+              v_sit
+              USING ERRCODE = '23514';
+          END IF;
+        END IF;
+      END IF;
+    END IF;
   END IF;
 
-  IF NEW."encaissementId" IS NOT NULL THEN
-    m_receipt := true;
-    SELECT "partyType", "cedanteId", "reassureurId" INTO m_party, m_ced, m_rea
-      FROM "Encaissement" WHERE "id" = NEW."encaissementId";
+  IF NEW."sectionId" IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  -- Rank 2, then rank 9: resolve and lock the situation's treaty, if any.
+  IF v_sit IS NOT NULL THEN
+    SELECT "traiteId"
+      INTO v_traite
+      FROM "Situation"
+     WHERE "id" = v_sit
+     FOR NO KEY UPDATE;
+
+    IF v_traite IS NOT NULL THEN
+      SELECT "affaireId"
+        INTO v_situation_aff
+        FROM "TraiteAffaire"
+       WHERE "id" = v_traite
+       FOR NO KEY UPDATE;
+
+      IF v_aff IS NOT NULL AND v_aff IS DISTINCT FROM v_situation_aff THEN
+        RAISE EXCEPTION
+          'Bordereau %: direct affaire does not match situation % treaty',
+          NEW."bordereauId", v_sit
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+  END IF;
+
+  -- Rank 10: resolve and lock the section's affaire.
+  v_section_aff := ars_section_affaire_locked(NEW."sectionId");
+
+  IF v_section_aff IS NULL THEN
+    RAISE EXCEPTION
+      'BordereauLine: section % has no resolvable affaire',
+      NEW."sectionId"
+      USING ERRCODE = '23514';
+  END IF;
+
+  -- If a direct affaire or treaty owner exists, the section must match it.
+  IF coalesce(v_aff, v_situation_aff) IS NOT NULL THEN
+    IF v_section_aff IS DISTINCT FROM coalesce(v_aff, v_situation_aff) THEN
+      RAISE EXCEPTION 'BordereauLine: section % does not belong to the business of bordereau %',
+        NEW."sectionId", NEW."bordereauId"
+        USING ERRCODE = '23514';
+    END IF;
   ELSE
-    m_receipt := false;
-    SELECT "partyType", "cedanteId", "reassureurId" INTO m_party, m_ced, m_rea
-      FROM "Decaissement" WHERE "id" = NEW."decaissementId";
-  END IF;
-  IF NOT FOUND THEN
-    RETURN NEW; -- the foreign key reports the missing movement
-  END IF;
-
-  IF m_party NOT IN ('CEDANTE', 'REASSUREUR') THEN
-    RAISE EXCEPTION 'BordereauPayment %: a bordereau is settled with the cédante or the réassureur, not with %',
-      NEW."id", m_party USING ERRCODE = '23514';
-  END IF;
-  IF m_party = 'CEDANTE'    AND (b_ced IS NULL OR m_ced IS DISTINCT FROM b_ced) THEN
-    RAISE EXCEPTION 'BordereauPayment %: the movement cédante is not the cédante of bordereau %',
-      NEW."id", NEW."bordereauId" USING ERRCODE = '23514';
-  END IF;
-  IF m_party = 'REASSUREUR' AND (b_rea IS NULL OR m_rea IS DISTINCT FROM b_rea) THEN
-    RAISE EXCEPTION 'BordereauPayment %: the movement réassureur is not the réassureur of bordereau %',
-      NEW."id", NEW."bordereauId" USING ERRCODE = '23514';
-  END IF;
-
-  IF b_type = 'CESSION_CEDANTE'    AND m_party <> 'CEDANTE' THEN
-    RAISE EXCEPTION 'BordereauPayment %: a CESSION_CEDANTE bordereau is settled with the cédante', NEW."id"
-      USING ERRCODE = '23514';
-  END IF;
-  IF b_type = 'CESSION_REASSUREUR' AND m_party <> 'REASSUREUR' THEN
-    RAISE EXCEPTION 'BordereauPayment %: a CESSION_REASSUREUR bordereau is settled with the réassureur', NEW."id"
-      USING ERRCODE = '23514';
-  END IF;
-
-  IF b_dir IS NOT NULL THEN
-    IF NOT (   (b_dir = 'CEDANTE_DOIT'         AND m_party = 'CEDANTE'    AND m_receipt)
-            OR (b_dir = 'ARS_DOIT'             AND m_party = 'CEDANTE'    AND NOT m_receipt)
-            OR (b_dir = 'ARS_DOIT_REASSUREUR'  AND m_party = 'REASSUREUR' AND NOT m_receipt)
-            OR (b_dir = 'REASSUREUR_DOIT'      AND m_party = 'REASSUREUR' AND m_receipt)) THEN
-      RAISE EXCEPTION 'BordereauPayment %: a % movement with % (%) contradicts the balance direction %',
-        NEW."id", CASE WHEN m_receipt THEN 'receipt' ELSE 'payment' END, m_party, b_type, b_dir
+    -- Treaty-less situation: the section's own affaire must have a line in this situation.
+    IF v_sit IS NULL OR NOT EXISTS (
+      SELECT 1
+        FROM "SituationLine" sl
+       WHERE sl."situationId" = v_sit
+         AND sl."affaireId" = v_section_aff
+    ) THEN
+      RAISE EXCEPTION
+        'BordereauLine: section % has no matching affaire in situation %',
+        NEW."sectionId", v_sit
         USING ERRCODE = '23514';
     END IF;
   END IF;
+
+  -- Rank 12: lock the matching situation line after the section lock.
+  IF v_sit IS NOT NULL AND v_situation_aff IS NULL THEN
+    PERFORM 1
+      FROM "SituationLine"
+     WHERE "situationId" = v_sit
+       AND "affaireId" = v_section_aff
+     ORDER BY "id"
+     FOR NO KEY UPDATE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION
+        'BordereauLine: section % has no matching situation line',
+        NEW."sectionId"
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
   RETURN NEW;
 END $$;
 
-DROP TRIGGER IF EXISTS ars_bordereau_payment_guard ON "BordereauPayment";
-CREATE TRIGGER ars_bordereau_payment_guard
-  BEFORE INSERT OR UPDATE OF "bordereauId","modePaiement","encaissementId","decaissementId","lettrageId"
-  ON "BordereauPayment"
-  FOR EACH ROW EXECUTE FUNCTION ars_bordereau_payment_guard();
+DROP TRIGGER IF EXISTS ars_bordereau_line_section_guard ON "BordereauLine";
+CREATE TRIGGER ars_bordereau_line_section_guard
+  BEFORE INSERT OR UPDATE OF "bordereauId", "sectionId", "isGlobal"
+  ON "BordereauLine"
+  FOR EACH ROW EXECUTE FUNCTION ars_bordereau_line_section_guard();
 
--- ----------------------------------------------------------------------------
--- C. AUDIT-044 — protect links AFTER they exist
---    (04 validates a link when it is written; these triggers stop the PARENT from being edited
---     into a state that would make the existing link wrong)
--- ----------------------------------------------------------------------------
--- C1. a receipt that is already used keeps its party and its sinistre
-CREATE OR REPLACE FUNCTION ars_encaissement_link_guard() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  IF ROW(NEW."partyType", NEW."assureId", NEW."cedanteId", NEW."reassureurId", NEW."coCourtId", NEW."sinistreId")
-     IS NOT DISTINCT FROM
-     ROW(OLD."partyType", OLD."assureId", OLD."cedanteId", OLD."reassureurId", OLD."coCourtId", OLD."sinistreId") THEN
-    RETURN NEW;
-  END IF;
-  IF EXISTS (SELECT 1 FROM "BordereauPayment" WHERE "encaissementId" = OLD."id")
-  OR EXISTS (SELECT 1 FROM "SinistreRecovery" WHERE "encaissementId" = OLD."id")
-  OR EXISTS (SELECT 1 FROM "LettrageItem"     WHERE "encaissementId" = OLD."id")
-  OR EXISTS (SELECT 1 FROM "CashCall"         WHERE "encaissementId" = OLD."id") THEN
-    RAISE EXCEPTION 'Encaissement %: party / sinistre cannot change while it is linked (bordereau payment, recovery, lettrage or cash call); unlink it first',
-      OLD."id" USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
-END $$;
-
-DROP TRIGGER IF EXISTS ars_encaissement_link_guard ON "Encaissement";
-CREATE TRIGGER ars_encaissement_link_guard
-  BEFORE UPDATE OF "partyType","assureId","cedanteId","reassureurId","coCourtId","sinistreId" ON "Encaissement"
-  FOR EACH ROW EXECUTE FUNCTION ars_encaissement_link_guard();
-
--- C2. same for a payment
-CREATE OR REPLACE FUNCTION ars_decaissement_link_guard() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  IF ROW(NEW."partyType", NEW."assureId", NEW."cedanteId", NEW."reassureurId", NEW."coCourtId", NEW."sinistreId")
-     IS NOT DISTINCT FROM
-     ROW(OLD."partyType", OLD."assureId", OLD."cedanteId", OLD."reassureurId", OLD."coCourtId", OLD."sinistreId") THEN
-    RETURN NEW;
-  END IF;
-  IF EXISTS (SELECT 1 FROM "BordereauPayment" WHERE "decaissementId" = OLD."id")
-  OR EXISTS (SELECT 1 FROM "SinistreRecovery" WHERE "compensationDecaissementId" = OLD."id")
-  OR EXISTS (SELECT 1 FROM "LettrageItem"     WHERE "decaissementId" = OLD."id") THEN
-    RAISE EXCEPTION 'Décaissement %: party / sinistre cannot change while it is linked (bordereau payment, recovery or lettrage); unlink it first',
-      OLD."id" USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
-END $$;
-
-DROP TRIGGER IF EXISTS ars_decaissement_link_guard ON "Decaissement";
-CREATE TRIGGER ars_decaissement_link_guard
-  BEFORE UPDATE OF "partyType","assureId","cedanteId","reassureurId","coCourtId","sinistreId" ON "Decaissement"
-  FOR EACH ROW EXECUTE FUNCTION ars_decaissement_link_guard();
-
--- C3. a bordereau that already has payments keeps its type, parties and balance direction.
---     (it also covers AUDIT-046: moving a bordereau to another affaire must not orphan its section lines)
+-- Bordereau parent guard (replaces 06): checks in lock order  payments -> global line (2, 9) -> section lines (10)
 CREATE OR REPLACE FUNCTION ars_bordereau_link_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE
+  v_bordereau text := NEW."id";
+  v_rt text;
+  v_traite text;
+  v_situation_aff text;
+  v_section_aff text;
+  v_has_global_xol boolean := false;
+  v_affaire_count integer;
+  v_section_affaires text[] := ARRAY[]::text[];
+  v_line record;
 BEGIN
-  IF ROW(NEW."type", NEW."cedanteId", NEW."reassureurId", NEW."soldeDirection")
-     IS DISTINCT FROM
-     ROW(OLD."type", OLD."cedanteId", OLD."reassureurId", OLD."soldeDirection")
-     AND EXISTS (SELECT 1 FROM "BordereauPayment" WHERE "bordereauId" = OLD."id") THEN
-    RAISE EXCEPTION 'Bordereau %: type / cédante / réassureur / soldeDirection cannot change once payments exist',
-      OLD."id" USING ERRCODE = '23514';
+  IF TG_OP = 'UPDATE' THEN
+    IF ROW(NEW."type", NEW."cedanteId", NEW."reassureurId", NEW."soldeDirection")
+       IS DISTINCT FROM
+       ROW(OLD."type", OLD."cedanteId", OLD."reassureurId", OLD."soldeDirection")
+       AND EXISTS (
+         SELECT 1
+           FROM "BordereauPayment"
+          WHERE "bordereauId" = OLD."id"
+       ) THEN
+      RAISE EXCEPTION
+        'Bordereau %: type / cédante / réassureur / soldeDirection cannot change once payments exist',
+        OLD."id"
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF ROW(NEW."affaireId", NEW."situationId")
+       IS NOT DISTINCT FROM
+       ROW(OLD."affaireId", OLD."situationId") THEN
+      RETURN NEW;
+    END IF;
   END IF;
-  IF NEW."affaireId" IS DISTINCT FROM OLD."affaireId" AND NEW."affaireId" IS NOT NULL
-     AND EXISTS (SELECT 1 FROM "BordereauLine" l
-                  WHERE l."bordereauId" = OLD."id" AND l."sectionId" IS NOT NULL
-                    AND ars_section_affaire(l."sectionId") IS DISTINCT FROM NEW."affaireId") THEN
-    RAISE EXCEPTION 'Bordereau %: its lines point at sections of another affaire', OLD."id"
-      USING ERRCODE = '23514';
+
+  -- Rank 2: lock and resolve the new situation.
+  IF NEW."situationId" IS NOT NULL THEN
+    SELECT "traiteId"
+      INTO v_traite
+      FROM "Situation"
+     WHERE "id" = NEW."situationId"
+     FOR NO KEY UPDATE;
+
+    -- Rank 9: lock the treaty and resolve its affaire.
+    IF v_traite IS NOT NULL THEN
+      SELECT "affaireId"
+        INTO v_situation_aff
+        FROM "TraiteAffaire"
+       WHERE "id" = v_traite
+       FOR NO KEY UPDATE;
+
+      IF NEW."affaireId" IS NOT NULL
+         AND NEW."affaireId" IS DISTINCT FROM v_situation_aff THEN
+        RAISE EXCEPTION
+          'Bordereau %: affaire % does not match situation % treaty affaire %',
+          v_bordereau, NEW."affaireId", NEW."situationId", v_situation_aff
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
   END IF;
+
+  -- Preserve the XOL global-line restriction.
+  v_has_global_xol := EXISTS (
+    SELECT 1
+      FROM "BordereauLine"
+     WHERE "bordereauId" = v_bordereau
+       AND "isGlobal"
+  );
+  IF v_has_global_xol THEN
+    v_rt := ars_business_type_locked(
+      NEW."affaireId",
+      NEW."situationId"
+    );
+
+    IF v_rt IS NULL OR v_rt = 'PROPORTIONNEL' THEN
+      RAISE EXCEPTION
+        'Bordereau %: it carries an XOL global line and can only point at known non-proportional business',
+        v_bordereau
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  -- Validate every section line against the direct affaire, treaty affaire, or its own SituationLine.
+  -- Acquire all section locks before taking any SituationLine locks.
+  FOR v_line IN
+    SELECT "id", "sectionId"
+      FROM "BordereauLine"
+     WHERE "bordereauId" = v_bordereau
+       AND "sectionId" IS NOT NULL
+     ORDER BY "sectionId", "id"
+  LOOP
+    -- Rank 10: resolve and lock the section's affaire.
+    v_section_aff := ars_section_affaire_locked(v_line."sectionId");
+
+    IF v_section_aff IS NULL THEN
+      RAISE EXCEPTION
+        'BordereauLine %: section % has no resolvable affaire',
+        v_line."id", v_line."sectionId"
+        USING ERRCODE = '23514';
+    END IF;
+
+    v_section_affaires := array_append(v_section_affaires, v_section_aff);
+
+    IF NEW."affaireId" IS NOT NULL
+       OR v_situation_aff IS NOT NULL THEN
+      IF v_section_aff IS DISTINCT FROM
+         coalesce(NEW."affaireId", v_situation_aff) THEN
+        RAISE EXCEPTION
+          'BordereauLine %: section % does not belong to the new bordereau business',
+          v_line."id", v_line."sectionId"
+          USING ERRCODE = '23514';
+      END IF;
+    ELSE
+      -- No direct affaire and no treaty owner: validate the relationship before taking any line locks.
+      IF NEW."situationId" IS NULL THEN
+        RAISE EXCEPTION
+          'BordereauLine %: section lines require an affaire or situation owner',
+          v_line."id"
+          USING ERRCODE = '23514';
+      END IF;
+
+      IF NOT EXISTS (
+        SELECT 1
+          FROM "SituationLine"
+         WHERE "situationId" = NEW."situationId"
+           AND "affaireId" = v_section_aff
+      ) THEN
+        RAISE EXCEPTION
+          'BordereauLine %: section affaire % has no line in situation %',
+          v_line."id", v_section_aff, NEW."situationId"
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+  END LOOP;
+
+  -- Rank 12: after all section locks, lock every required SituationLine in primary-key order.
+  IF NEW."situationId" IS NOT NULL AND v_traite IS NULL THEN
+    PERFORM 1
+      FROM "SituationLine" sl
+     WHERE sl."situationId" = NEW."situationId"
+       AND (
+         sl."affaireId" = ANY(v_section_affaires)
+         OR sl."affaireId" = NEW."affaireId"
+         OR (v_has_global_xol AND NEW."affaireId" IS NULL)
+       )
+     ORDER BY sl."id"
+     FOR NO KEY UPDATE;
+
+    -- XOL on a treaty-less situation without a direct affaire depends on the situation's sole affair.
+    IF v_has_global_xol AND NEW."affaireId" IS NULL THEN
+      SELECT count(DISTINCT sl."affaireId")
+        INTO v_affaire_count
+        FROM "SituationLine" sl
+       WHERE sl."situationId" = NEW."situationId";
+
+      IF v_affaire_count IS DISTINCT FROM 1 THEN
+        RAISE EXCEPTION
+          'Bordereau %: global XOL requires exactly one affaire in treaty-less situation %',
+        v_bordereau, NEW."situationId"
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+
+    -- This check also applies when the bordereau has no section lines.
+    IF NEW."affaireId" IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1
+           FROM "SituationLine"
+          WHERE "situationId" = NEW."situationId"
+            AND "affaireId" = NEW."affaireId"
+       ) THEN
+      RAISE EXCEPTION
+        'Bordereau %: affaire % has no line in treaty-less situation %',
+        v_bordereau, NEW."affaireId", NEW."situationId"
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
   RETURN NEW;
 END $$;
 
 DROP TRIGGER IF EXISTS ars_bordereau_link_guard ON "Bordereau";
 CREATE TRIGGER ars_bordereau_link_guard
-  BEFORE UPDATE OF "type","cedanteId","reassureurId","soldeDirection","affaireId" ON "Bordereau"
+  BEFORE INSERT OR UPDATE OF
+    "affaireId", "situationId",
+    "type", "cedanteId", "reassureurId", "soldeDirection"
+  ON "Bordereau"
   FOR EACH ROW EXECUTE FUNCTION ars_bordereau_link_guard();
 
--- C4. a lettrage used by a compensation keeps its counterparty
-CREATE OR REPLACE FUNCTION ars_lettrage_link_guard() RETURNS trigger
+-- Situation parent guard (replaces 06): tasks, XOL global lines, section lines of its bordereaux
+CREATE OR REPLACE FUNCTION ars_situation_link_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE v_rt text; v_new_aff text;
 BEGIN
-  IF ROW(NEW."cedanteId", NEW."reassureurId", NEW."assureId")
-     IS DISTINCT FROM ROW(OLD."cedanteId", OLD."reassureurId", OLD."assureId")
-     AND EXISTS (SELECT 1 FROM "BordereauPayment" WHERE "lettrageId" = OLD."id") THEN
-    RAISE EXCEPTION 'Lettrage %: counterparty cannot change while a compensation payment relies on it', OLD."id"
-      USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
-END $$;
-
-DROP TRIGGER IF EXISTS ars_lettrage_link_guard ON "Lettrage";
-CREATE TRIGGER ars_lettrage_link_guard
-  BEFORE UPDATE OF "cedanteId","reassureurId","assureId" ON "Lettrage"
-  FOR EACH ROW EXECUTE FUNCTION ars_lettrage_link_guard();
-
--- C5. the last item that proves a compensation for a bordereau cannot be removed or moved
-CREATE OR REPLACE FUNCTION ars_lettrage_item_guard() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  IF TG_OP = 'UPDATE'
-     AND ROW(NEW."lettrageId", NEW."bordereauId") IS NOT DISTINCT FROM ROW(OLD."lettrageId", OLD."bordereauId") THEN
+  IF NEW."traiteId" IS NOT DISTINCT FROM OLD."traiteId" THEN
     RETURN NEW;
   END IF;
-  IF EXISTS (SELECT 1 FROM "BordereauPayment" p
-              WHERE p."lettrageId" = OLD."lettrageId" AND p."bordereauId" = OLD."bordereauId"
-                AND p."modePaiement" = 'COMPENSATION')
-     AND NOT EXISTS (SELECT 1 FROM "LettrageItem" i
-                      WHERE i."lettrageId" = OLD."lettrageId" AND i."bordereauId" = OLD."bordereauId"
-                        AND i."id" <> OLD."id") THEN
-    RAISE EXCEPTION 'LettrageItem %: it is the only evidence of a compensation payment', OLD."id"
+  IF NEW."traiteId" IS NOT NULL THEN
+    SELECT "affaireId", "reassuranceType"::text INTO v_new_aff, v_rt
+      FROM "TraiteAffaire" WHERE "id" = NEW."traiteId" FOR NO KEY UPDATE;       -- rank 9
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM "WorkflowTask" t
+     WHERE t."situationId" = OLD."id"
+       AND (
+         (t."traiteId" IS NOT NULL AND t."traiteId" IS DISTINCT FROM NEW."traiteId")
+         OR (
+           t."affaireId" IS NOT NULL
+           AND NOT (
+             (v_new_aff IS NOT NULL AND t."affaireId" = v_new_aff)
+             OR EXISTS (SELECT 1 FROM "SituationLine" sl
+                         WHERE sl."situationId" = OLD."id" AND sl."affaireId" = t."affaireId")
+           )
+         )
+       )
+  ) THEN
+    RAISE EXCEPTION 'Situation %: changing its traité would invalidate a workflow task parent relationship', OLD."id"
       USING ERRCODE = '23514';
   END IF;
-  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  IF EXISTS (SELECT 1 FROM "BordereauLine" l JOIN "Bordereau" b ON b."id" = l."bordereauId"
+              WHERE l."isGlobal" AND b."situationId" = OLD."id"
+                AND (v_rt IS NULL OR v_rt = 'PROPORTIONNEL'
+                     OR (b."affaireId" IS NOT NULL AND b."affaireId" IS DISTINCT FROM v_new_aff))) THEN
+    RAISE EXCEPTION 'Situation %: linked bordereaux with global XOL lines require the matching non-proportional traité',
+      OLD."id" USING ERRCODE = '23514';
+  END IF;
+  -- Direct affaire links must remain consistent with the new treaty, or with a line of a treaty-less situation.
+  IF EXISTS (SELECT 1 FROM "Bordereau" b
+              WHERE b."situationId" = OLD."id" AND b."affaireId" IS NOT NULL
+                AND ((NEW."traiteId" IS NOT NULL AND b."affaireId" IS DISTINCT FROM v_new_aff)
+                  OR (NEW."traiteId" IS NULL AND NOT EXISTS (
+                        SELECT 1 FROM "SituationLine" sl
+                         WHERE sl."situationId" = OLD."id" AND sl."affaireId" = b."affaireId")))) THEN
+    RAISE EXCEPTION 'Situation %: a linked bordereau affaire does not match the new situation relationship', OLD."id"
+      USING ERRCODE = '23514';
+  END IF;
+  -- AUDIT-048: treaty-less situations can contain lines for multiple affaires; match each section to a line.
+  IF EXISTS (
+    SELECT 1
+      FROM "BordereauLine" l
+      JOIN "Bordereau" b ON b."id" = l."bordereauId"
+      CROSS JOIN LATERAL (
+        SELECT ars_section_affaire_locked(l."sectionId") AS "affaireId"
+      ) section_owner
+     WHERE b."situationId" = OLD."id"
+       AND l."sectionId" IS NOT NULL
+       AND (
+         CASE
+           WHEN b."affaireId" IS NOT NULL THEN
+             section_owner."affaireId" IS NOT DISTINCT FROM b."affaireId"
+           WHEN v_new_aff IS NOT NULL THEN
+             section_owner."affaireId" IS NOT DISTINCT FROM v_new_aff
+           ELSE EXISTS (
+             SELECT 1 FROM "SituationLine" sl
+              WHERE sl."situationId" = OLD."id"
+                AND sl."affaireId" = section_owner."affaireId"
+           )
+         END
+       ) IS NOT TRUE
+  ) THEN
+    RAISE EXCEPTION 'Situation %: a bordereau section must match its affaire, new treaty, or a situation line',
+      OLD."id"
+      USING ERRCODE = '23514';
+  END IF;
   RETURN NEW;
 END $$;
 
-DROP TRIGGER IF EXISTS ars_lettrage_item_guard ON "LettrageItem";
-CREATE TRIGGER ars_lettrage_item_guard
-  BEFORE UPDATE OF "lettrageId","bordereauId" OR DELETE ON "LettrageItem"
-  FOR EACH ROW EXECUTE FUNCTION ars_lettrage_item_guard();
+DROP TRIGGER IF EXISTS ars_situation_link_guard ON "Situation";
+CREATE TRIGGER ars_situation_link_guard
+  BEFORE UPDATE OF "traiteId"
+  ON "Situation"
+  FOR EACH ROW EXECUTE FUNCTION ars_situation_link_guard();
 
--- C6. a cash call that has recoveries keeps its sinistre
-CREATE OR REPLACE FUNCTION ars_cash_call_link_guard() RETURNS trigger
+CREATE OR REPLACE FUNCTION ars_sinistre_task_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW."sinistreId" IS DISTINCT FROM OLD."sinistreId"
-     AND EXISTS (SELECT 1 FROM "SinistreRecovery" WHERE "cashCallId" = OLD."id") THEN
-    RAISE EXCEPTION 'CashCall %: sinistre cannot change while recoveries reference it', OLD."id"
-      USING ERRCODE = '23514';
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW."affaireId" IS NOT DISTINCT FROM OLD."affaireId" THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM "WorkflowTask" WHERE "sinistreId" = OLD."id"
+  ) THEN
+    RAISE EXCEPTION
+      'Sinistre %: its affaire relationship cannot change while workflow tasks depend on it',
+      OLD."id" USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
   END IF;
   RETURN NEW;
 END $$;
 
-DROP TRIGGER IF EXISTS ars_cash_call_link_guard ON "CashCall";
-CREATE TRIGGER ars_cash_call_link_guard
-  BEFORE UPDATE OF "sinistreId" ON "CashCall"
-  FOR EACH ROW EXECUTE FUNCTION ars_cash_call_link_guard();
+DROP TRIGGER IF EXISTS ars_sinistre_task_guard ON "Sinistre";
+CREATE TRIGGER ars_sinistre_task_guard
+  BEFORE UPDATE OF "affaireId" OR DELETE ON "Sinistre"
+  FOR EACH ROW EXECUTE FUNCTION ars_sinistre_task_guard();
 
--- ----------------------------------------------------------------------------
--- D. AUDIT-046 — structure consistency in the other direction
--- ----------------------------------------------------------------------------
--- D1. a section cannot be moved to another traité (= another affaire) if claims, situation lines or
---     bordereau lines already point at it from the old affaire
+-- Section move guard (replaces 05): bordereau lines are checked against the owner resolved through the
+-- direct affaire, the situation's treaty, or a matching SituationLine for treaty-less situations.
 CREATE OR REPLACE FUNCTION ars_section_move_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE v_new text;
@@ -331,11 +855,13 @@ BEGIN
     RETURN NEW;
   END IF;
   SELECT "affaireId" INTO v_new FROM "TraiteAffaire" WHERE "id" = NEW."traiteId";
-  IF EXISTS (SELECT 1 FROM "Sinistre"       WHERE "sectionId" = OLD."id" AND "affaireId" IS DISTINCT FROM v_new)
-  OR EXISTS (SELECT 1 FROM "SituationLine"  WHERE "sectionId" = OLD."id" AND "affaireId" IS DISTINCT FROM v_new)
-  OR EXISTS (SELECT 1 FROM "BordereauLine" l JOIN "Bordereau" b ON b."id" = l."bordereauId"
-              WHERE l."sectionId" = OLD."id" AND b."affaireId" IS NOT NULL AND b."affaireId" IS DISTINCT FROM v_new) THEN
-    RAISE EXCEPTION 'TraiteSection %: claims / situation lines / bordereau lines of another affaire still point at it',
+  IF EXISTS (SELECT 1 FROM "Sinistre"      WHERE "sectionId" = OLD."id" AND "affaireId" IS DISTINCT FROM v_new)
+  OR EXISTS (SELECT 1 FROM "SituationLine" WHERE "sectionId" = OLD."id" AND "affaireId" IS DISTINCT FROM v_new)
+  OR EXISTS (SELECT 1 FROM "BordereauLine" l
+               JOIN "Bordereau" b ON b."id" = l."bordereauId"
+              WHERE l."sectionId" = OLD."id"
+                AND NOT ars_bordereau_owner_matches(b."affaireId", b."situationId", v_new)) THEN
+    RAISE EXCEPTION 'TraiteSection %: claims / situation lines / bordereau lines of another business still point at it',
       OLD."id" USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
@@ -343,71 +869,113 @@ END $$;
 
 DROP TRIGGER IF EXISTS ars_section_move_guard ON "TraiteSection";
 CREATE TRIGGER ars_section_move_guard
-  BEFORE UPDATE OF "traiteId" ON "TraiteSection"
+  BEFORE UPDATE OF "traiteId"
+  ON "TraiteSection"
   FOR EACH ROW EXECUTE FUNCTION ars_section_move_guard();
 
--- D2. a rubrique cannot be moved to another traité while sections of the old one use it
-CREATE OR REPLACE FUNCTION ars_rubrique_move_guard() RETURNS trigger
+-- ----------------------------------------------------------------------------
+-- 3. AUDIT-051 — recovery guard follows the lock order: Encaissement (3) -> Decaissement (4) -> CashCall (7)
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION ars_sinistre_recovery_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE
+  m_type "FinancialPartyType"; m_rea text; m_sin text; c_sin text;
 BEGIN
-  IF NEW."traiteId" IS DISTINCT FROM OLD."traiteId"
-     AND EXISTS (SELECT 1 FROM "TraiteSection" WHERE "rubriqueId" = OLD."id" AND "traiteId" IS DISTINCT FROM NEW."traiteId") THEN
-    RAISE EXCEPTION 'TreatyAccountRubrique %: sections of its current traité still use it', OLD."id"
-      USING ERRCODE = '23514';
+  IF NEW."encaissementId" IS NOT NULL THEN
+    SELECT "partyType", "reassureurId", "sinistreId" INTO m_type, m_rea, m_sin
+      FROM "Encaissement" WHERE "id" = NEW."encaissementId" FOR NO KEY UPDATE;
+    IF m_type IS DISTINCT FROM 'REASSUREUR' OR m_rea IS DISTINCT FROM NEW."reassureurId" THEN
+      RAISE EXCEPTION 'SinistreRecovery: encaissement % is not a receipt from reinsurer %',
+        NEW."encaissementId", NEW."reassureurId" USING ERRCODE = '23514';
+    END IF;
+    IF m_sin IS NOT NULL AND m_sin <> NEW."sinistreId" THEN
+      RAISE EXCEPTION 'SinistreRecovery: encaissement % belongs to another sinistre', NEW."encaissementId"
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF NEW."compensationDecaissementId" IS NOT NULL THEN
+    SELECT "partyType", "reassureurId", "sinistreId" INTO m_type, m_rea, m_sin
+      FROM "Decaissement" WHERE "id" = NEW."compensationDecaissementId" FOR NO KEY UPDATE;
+    IF m_type IS DISTINCT FROM 'REASSUREUR' OR m_rea IS DISTINCT FROM NEW."reassureurId" THEN
+      RAISE EXCEPTION 'SinistreRecovery: décaissement % is not a payment to reinsurer %',
+        NEW."compensationDecaissementId", NEW."reassureurId" USING ERRCODE = '23514';
+    END IF;
+    IF m_sin IS NOT NULL AND m_sin <> NEW."sinistreId" THEN
+      RAISE EXCEPTION 'SinistreRecovery: décaissement % belongs to another sinistre', NEW."compensationDecaissementId"
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF NEW."cashCallId" IS NOT NULL THEN
+    SELECT "sinistreId" INTO c_sin FROM "CashCall" WHERE "id" = NEW."cashCallId" FOR NO KEY UPDATE;
+    IF c_sin IS DISTINCT FROM NEW."sinistreId" THEN
+      RAISE EXCEPTION 'SinistreRecovery: cash call % belongs to another sinistre', NEW."cashCallId"
+        USING ERRCODE = '23514';
+    END IF;
   END IF;
   RETURN NEW;
 END $$;
 
-DROP TRIGGER IF EXISTS ars_rubrique_move_guard ON "TreatyAccountRubrique";
-CREATE TRIGGER ars_rubrique_move_guard
-  BEFORE UPDATE OF "traiteId" ON "TreatyAccountRubrique"
-  FOR EACH ROW EXECUTE FUNCTION ars_rubrique_move_guard();
-
--- D3. a detail row belongs to its affaire for life (moving it would silently move every section, claim
---     and situation that hangs under it)
-CREATE OR REPLACE FUNCTION ars_detail_affaire_immutable() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  IF NEW."affaireId" IS DISTINCT FROM OLD."affaireId" THEN
-    RAISE EXCEPTION '%.affaireId is immutable (detail row %)', TG_TABLE_NAME, OLD."id" USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
-END $$;
-
-DROP TRIGGER IF EXISTS ars_traite_affaire_immutable ON "TraiteAffaire";
-CREATE TRIGGER ars_traite_affaire_immutable
-  BEFORE UPDATE OF "affaireId" ON "TraiteAffaire"
-  FOR EACH ROW EXECUTE FUNCTION ars_detail_affaire_immutable();
-DROP TRIGGER IF EXISTS ars_facultative_affaire_immutable ON "FacultativeAffaire";
-CREATE TRIGGER ars_facultative_affaire_immutable
-  BEFORE UPDATE OF "affaireId" ON "FacultativeAffaire"
-  FOR EACH ROW EXECUTE FUNCTION ars_detail_affaire_immutable();
+DROP TRIGGER IF EXISTS ars_sinistre_recovery_guard ON "SinistreRecovery";
+CREATE TRIGGER ars_sinistre_recovery_guard
+  BEFORE INSERT OR UPDATE OF
+    "encaissementId", "compensationDecaissementId",
+    "cashCallId", "reassureurId", "sinistreId"
+  ON "SinistreRecovery"
+  FOR EACH ROW EXECUTE FUNCTION ars_sinistre_recovery_guard();
 
 -- ----------------------------------------------------------------------------
--- E. AUDIT-045 — WorkflowTask: required parent(s) per task TYPE + coherence (replaces the 04 version)
---    Derived from the documents (edit the CASE if ARS corrects a flow):
---      VALIDATION_COTATION / VALIDATION_BORDEREAUX   affaire            [CDC p.4 the two validation diamonds]
---      PRIME_ENCAISSEE_NOTIFIER                      affaire            [PR24 p.11 finance -> chargé de dossier]
---      VALIDATION_SINISTRE                           sinistre           [CDC p.5]
---      VERIFIER_REGLEMENT_CEDANTE                    sinistre           [CDC p.5 step 2]
---      AVIS_SINISTRE_REASSUREUR                      sinistre           [CDC p.11, PR24 p.12-13]
---      CASH_CALL_FOLLOW_UP                           sinistre           [CDC p.10, PR24 p.13]
---      RENOUVELLEMENT_TRAITE                         traité             [CDC p.11: parameters re-set each 1 Jan]
---      SAP_ANNUEL_31_DEC                             sinistre or traité + exercice  [CDC p.10 (fac), p.11 (XOL)]
---      SITUATION_A_COMPILER                          situation or traité            [CDC p.13-14]
---      ORDRE_REGLEMENT_REASSUREUR                    affaire or ordre de paiement   [PR24 p.11]
---      SWIFT_A_JOINDRE                               ordre de paiement              [PR24 p.11 copie du Swift]
---      ETAT_CA_TRIMESTRIEL_A_PRODUIRE                affaire, traité or situation   [PR24 p.10]
---      INTER_DEPARTEMENT_HANDOFF                     any (the "at least one parent" CHECK applies)
---    Coherence: every parent that is set must belong to the same affaire / traité.
+-- 4. AUDIT-050 + 051 — WorkflowTask: lock parents in order, then validate payment rows
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION ars_workflow_task_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
   v_aff text := NEW."affaireId";
-  s_aff text; t_aff text; sit_tr text; o_ref text; v_ok boolean;
+  v_parent text;
+  s_aff text; t_aff text; sit_tr text; v_ok boolean;
 BEGIN
-  -- (1) required parents for the task type
+  -- ---- lock phase, global lock order (Situation 2, Sinistre 8, Traité 9, Ordre 11, SituationLine 12)
+  IF TG_OP = 'UPDATE' THEN
+    PERFORM 1 FROM "Situation"
+      WHERE "id" IN (OLD."situationId", NEW."situationId")
+      ORDER BY "id" FOR NO KEY UPDATE;
+    PERFORM 1 FROM "Sinistre"
+      WHERE "id" IN (OLD."sinistreId", NEW."sinistreId")
+      ORDER BY "id" FOR NO KEY UPDATE;
+    PERFORM 1 FROM "TraiteAffaire"
+      WHERE "id" IN (OLD."traiteId", NEW."traiteId")
+      ORDER BY "id" FOR NO KEY UPDATE;
+    FOR v_parent IN
+      SELECT DISTINCT parent_id
+        FROM unnest(ARRAY[OLD."ordrePaiementId", NEW."ordrePaiementId"]) AS parents(parent_id)
+       WHERE parent_id IS NOT NULL
+       ORDER BY parent_id
+    LOOP
+      PERFORM ars_lock_workflow_ordre(v_parent); -- rank 11
+    END LOOP;
+    PERFORM 1 FROM "SituationLine"
+      WHERE "situationId" IN (OLD."situationId", NEW."situationId")
+      ORDER BY "situationId", "id" FOR NO KEY UPDATE;
+  ELSE
+    IF NEW."situationId" IS NOT NULL THEN
+      PERFORM 1 FROM "Situation" WHERE "id" = NEW."situationId" FOR NO KEY UPDATE;
+    END IF;
+    IF NEW."sinistreId" IS NOT NULL THEN
+      PERFORM 1 FROM "Sinistre" WHERE "id" = NEW."sinistreId" FOR NO KEY UPDATE;
+    END IF;
+    IF NEW."traiteId" IS NOT NULL THEN
+      PERFORM 1 FROM "TraiteAffaire" WHERE "id" = NEW."traiteId" FOR NO KEY UPDATE;
+    END IF;
+    PERFORM ars_lock_workflow_ordre(NEW."ordrePaiementId"); -- rank 11
+    IF NEW."situationId" IS NOT NULL THEN
+      PERFORM 1 FROM "SituationLine"
+        WHERE "situationId" = NEW."situationId"
+        ORDER BY "id" FOR NO KEY UPDATE;
+    END IF;
+  END IF;
+
+  -- ---- check phase: payment relationship reads occur after the shared parent lock
   v_ok := CASE NEW."type"
     WHEN 'VALIDATION_COTATION'           THEN NEW."affaireId" IS NOT NULL
     WHEN 'VALIDATION_BORDEREAUX'         THEN NEW."affaireId" IS NOT NULL
@@ -431,7 +999,6 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
-  -- (2) all parents agree
   IF NEW."sinistreId" IS NOT NULL THEN
     SELECT "affaireId" INTO s_aff FROM "Sinistre" WHERE "id" = NEW."sinistreId";
     IF v_aff IS NOT NULL AND s_aff IS DISTINCT FROM v_aff THEN
@@ -456,8 +1023,6 @@ BEGIN
       RAISE EXCEPTION 'WorkflowTask: situation % belongs to another traité', NEW."situationId"
         USING ERRCODE = '23514';
     END IF;
-    -- a deal-level situation spans several affaires: it must contain a line of THIS affaire
-    -- (or belong to this affaire's traité)
     IF v_aff IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM "SituationLine" WHERE "situationId" = NEW."situationId" AND "affaireId" = v_aff)
        AND NOT EXISTS (SELECT 1 FROM "Situation" s JOIN "TraiteAffaire" t ON t."id" = s."traiteId"
@@ -467,8 +1032,14 @@ BEGIN
     END IF;
   END IF;
 
-  -- the ordre de paiement must be the payment of this affaire: through its décaissement, or by the
-  -- affaire number printed on the order
+  IF NEW."ordrePaiementId" IS NOT NULL AND v_aff IS NOT NULL
+     AND EXISTS (SELECT 1 FROM "Decaissement" d
+                  WHERE d."ordrePaiementId" = NEW."ordrePaiementId"
+                    AND d."affaireId" IS NOT NULL
+                    AND d."affaireId" IS DISTINCT FROM v_aff) THEN
+    RAISE EXCEPTION 'WorkflowTask: ordre de paiement % has a décaissement for another affaire %',
+      NEW."ordrePaiementId", v_aff USING ERRCODE = '23514';
+  END IF;
   IF NEW."ordrePaiementId" IS NOT NULL AND v_aff IS NOT NULL
      AND NOT EXISTS (SELECT 1 FROM "Decaissement" d
                       WHERE d."ordrePaiementId" = NEW."ordrePaiementId" AND d."affaireId" = v_aff)
@@ -482,74 +1053,302 @@ END $$;
 
 DROP TRIGGER IF EXISTS ars_workflow_task_guard ON "WorkflowTask";
 CREATE TRIGGER ars_workflow_task_guard
-  BEFORE INSERT OR UPDATE OF "type","affaireId","sinistreId","traiteId","situationId","ordrePaiementId","exercice"
+  BEFORE INSERT OR UPDATE
   ON "WorkflowTask"
   FOR EACH ROW EXECUTE FUNCTION ars_workflow_task_guard();
 
--- ----------------------------------------------------------------------------
--- F. XOL "global line" (client answer: stored and exported separately)
---    at most ONE per bordereau (serialised with a row lock) and never on a PROPORTIONAL business.
---    The reassurance type is read from the traité / facultative the bordereau belongs to (directly or
---    through its situation). If it cannot be determined, the line is accepted (service decides).
--- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION ars_bordereau_global_line_guard() RETURNS trigger
+-- parent-side: what a task relied on can not be edited away from under it
+-- (a) a décaissement of the ordre: affaire / ordre cannot change or disappear
+CREATE OR REPLACE FUNCTION ars_decaissement_task_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
-DECLARE v_aff text; v_sit text; v_rt text;
 BEGIN
-  IF NOT NEW."isGlobal" THEN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW."ordrePaiementId" IS NOT NULL THEN
+      -- Serialize with task creation before checking the task's affaire relationship (rank 11).
+      PERFORM ars_lock_workflow_ordre(NEW."ordrePaiementId");
+      IF NEW."affaireId" IS NOT NULL
+         AND EXISTS (SELECT 1 FROM "WorkflowTask"
+                      WHERE "ordrePaiementId" = NEW."ordrePaiementId"
+                        AND "affaireId" IS NOT NULL
+                        AND "affaireId" IS DISTINCT FROM NEW."affaireId") THEN
+        RAISE EXCEPTION 'Décaissement: affaire % conflicts with a workflow task for ordre de paiement %',
+          NEW."affaireId", NEW."ordrePaiementId" USING ERRCODE = '23514';
+      END IF;
+    END IF;
     RETURN NEW;
   END IF;
-  -- NO KEY UPDATE serialises global-line writers without clashing with the FK's KEY SHARE locks
-  SELECT "affaireId", "situationId" INTO v_aff, v_sit
-    FROM "Bordereau" WHERE "id" = NEW."bordereauId" FOR NO KEY UPDATE;
-  IF EXISTS (SELECT 1 FROM "BordereauLine"
-              WHERE "bordereauId" = NEW."bordereauId" AND "isGlobal" AND "id" <> NEW."id") THEN
-    RAISE EXCEPTION 'Bordereau %: only one global line is allowed', NEW."bordereauId" USING ERRCODE = '23514';
+
+  IF TG_OP = 'UPDATE'
+     AND ROW(NEW."affaireId", NEW."ordrePaiementId") IS NOT DISTINCT FROM ROW(OLD."affaireId", OLD."ordrePaiementId") THEN
+    RETURN NEW;
   END IF;
-  IF v_aff IS NULL AND v_sit IS NOT NULL THEN
-    SELECT t."affaireId" INTO v_aff FROM "Situation" s JOIN "TraiteAffaire" t ON t."id" = s."traiteId"
-     WHERE s."id" = v_sit;
+  IF TG_OP = 'DELETE' THEN
+    PERFORM ars_lock_workflow_ordre(OLD."ordrePaiementId");
+  ELSIF TG_OP = 'UPDATE' THEN
+    -- PostgreSQL has already locked this tuple before the BEFORE ROW trigger. Task creation only
+    -- locks the parent and reads Decaissement rows, avoiding a parent/child lock inversion.
+    -- If reassigned, acquire both parent locks in stable ID order.
+    IF OLD."ordrePaiementId" IS NULL THEN
+      PERFORM ars_lock_workflow_ordre(NEW."ordrePaiementId");
+    ELSIF NEW."ordrePaiementId" IS NULL OR OLD."ordrePaiementId" <= NEW."ordrePaiementId" THEN
+      PERFORM ars_lock_workflow_ordre(OLD."ordrePaiementId");
+      IF NEW."ordrePaiementId" IS DISTINCT FROM OLD."ordrePaiementId" THEN
+        PERFORM ars_lock_workflow_ordre(NEW."ordrePaiementId");
+      END IF;
+    ELSE
+      PERFORM ars_lock_workflow_ordre(NEW."ordrePaiementId");
+      PERFORM ars_lock_workflow_ordre(OLD."ordrePaiementId");
+    END IF;
   END IF;
-  IF v_aff IS NOT NULL THEN
-    SELECT "reassuranceType"::text INTO v_rt FROM "TraiteAffaire" WHERE "affaireId" = v_aff;
-    IF v_rt IS NULL THEN
-      SELECT "reassuranceType"::text INTO v_rt FROM "FacultativeAffaire" WHERE "affaireId" = v_aff;
-    END IF;
-    IF v_rt = 'PROPORTIONNEL' THEN
-      RAISE EXCEPTION 'Bordereau %: a global line only exists on non-proportional business', NEW."bordereauId"
-        USING ERRCODE = '23514';
-    END IF;
+  IF OLD."ordrePaiementId" IS NOT NULL
+     AND EXISTS (SELECT 1 FROM "WorkflowTask" WHERE "ordrePaiementId" = OLD."ordrePaiementId" AND "affaireId" IS NOT NULL) THEN
+    RAISE EXCEPTION 'Décaissement %: affaire / ordre de paiement cannot change while workflow tasks rely on that ordre', OLD."id"
+      USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW."ordrePaiementId" IS NOT NULL AND NEW."affaireId" IS NOT NULL
+     AND EXISTS (SELECT 1 FROM "WorkflowTask"
+                  WHERE "ordrePaiementId" = NEW."ordrePaiementId"
+                    AND "affaireId" IS NOT NULL
+                    AND "affaireId" IS DISTINCT FROM NEW."affaireId") THEN
+    RAISE EXCEPTION 'Décaissement: affaire % conflicts with a workflow task for ordre de paiement %',
+      NEW."affaireId", NEW."ordrePaiementId" USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS ars_decaissement_task_guard ON "Decaissement";
+CREATE TRIGGER ars_decaissement_task_guard
+  BEFORE INSERT OR UPDATE OF "affaireId","ordrePaiementId" OR DELETE ON "Decaissement"
+  FOR EACH ROW EXECUTE FUNCTION ars_decaissement_task_guard();
+
+-- (b) the affaire number printed on the ordre
+CREATE OR REPLACE FUNCTION ars_ordre_task_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW."referenceAffaire" IS DISTINCT FROM OLD."referenceAffaire"
+     AND EXISTS (SELECT 1 FROM "WorkflowTask" WHERE "ordrePaiementId" = OLD."id" AND "affaireId" IS NOT NULL) THEN
+    RAISE EXCEPTION 'OrdrePaiement %: referenceAffaire cannot change while workflow tasks rely on it', OLD."id"
+      USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
 END $$;
 
-DROP TRIGGER IF EXISTS ars_bordereau_global_line_guard ON "BordereauLine";
-CREATE TRIGGER ars_bordereau_global_line_guard
-  BEFORE INSERT OR UPDATE OF "isGlobal","bordereauId" ON "BordereauLine"
-  FOR EACH ROW EXECUTE FUNCTION ars_bordereau_global_line_guard();
+DROP TRIGGER IF EXISTS ars_ordre_task_guard ON "OrdrePaiement";
+CREATE TRIGGER ars_ordre_task_guard
+  BEFORE UPDATE OF "referenceAffaire" ON "OrdrePaiement"
+  FOR EACH ROW EXECUTE FUNCTION ars_ordre_task_guard();
 
--- ----------------------------------------------------------------------------
--- G. JournalLine amounts: back to the NON-strict rule (AUDIT-042 is an open decision, see below)
--- ----------------------------------------------------------------------------
-ALTER TABLE "JournalLine" DROP CONSTRAINT IF EXISTS jl_amounts_chk;
-ALTER TABLE "JournalLine" ADD CONSTRAINT jl_amounts_chk CHECK (
-  COALESCE("debit", 0) >= 0 AND COALESCE("credit", 0) >= 0
-  AND NOT (COALESCE("debit", 0) > 0 AND COALESCE("credit", 0) > 0)) NOT VALID;
+-- (c) the situation line that ties a situation to an affaire: it can not be deleted or moved while a task
+--     relies on it and neither another line nor the traité of the situation still ties them
+CREATE OR REPLACE FUNCTION ars_situation_line_task_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_traite text;
+  v_treat_aff text;
+  v_section_aff text;
+  v_old_line_remains boolean;
+  v_affaire_count integer;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    SELECT "traiteId" INTO v_traite
+      FROM "Situation" WHERE "id" = NEW."situationId" FOR NO KEY UPDATE;
+    IF v_traite IS NOT NULL THEN
+      SELECT "affaireId" INTO v_treat_aff
+        FROM "TraiteAffaire" WHERE "id" = v_traite FOR NO KEY UPDATE;
+      IF NEW."affaireId" IS DISTINCT FROM v_treat_aff THEN
+        RAISE EXCEPTION
+          'SituationLine: affaire % does not match situation % treaty affaire %',
+          NEW."affaireId", NEW."situationId", v_treat_aff
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+
+    IF NEW."sectionId" IS NOT NULL THEN
+      v_section_aff := ars_section_affaire_locked(NEW."sectionId");
+      IF v_section_aff IS NULL OR v_section_aff IS DISTINCT FROM NEW."affaireId" THEN
+        RAISE EXCEPTION
+          'SituationLine: section % does not belong to affaire %',
+          NEW."sectionId", NEW."affaireId"
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+
+    IF v_traite IS NULL AND EXISTS (
+      SELECT 1
+        FROM "BordereauLine" l
+        JOIN "Bordereau" b ON b."id" = l."bordereauId"
+       WHERE l."isGlobal" AND b."situationId" = NEW."situationId"
+         AND b."affaireId" IS NULL
+    ) THEN
+      SELECT count(DISTINCT "affaireId") INTO v_affaire_count
+        FROM (
+          SELECT "affaireId" FROM "SituationLine"
+           WHERE "situationId" = NEW."situationId"
+          UNION
+          SELECT NEW."affaireId"
+        ) lines_after;
+      IF v_affaire_count <> 1 THEN
+        RAISE EXCEPTION
+          'SituationLine: adding affaire % would invalidate a global XOL line on situation %',
+          NEW."affaireId", NEW."situationId"
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE'
+     AND ROW(NEW."situationId", NEW."affaireId", NEW."sectionId")
+       IS NOT DISTINCT FROM
+         ROW(OLD."situationId", OLD."affaireId", OLD."sectionId") THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT "traiteId" INTO v_traite
+    FROM "Situation" WHERE "id" = OLD."situationId" FOR NO KEY UPDATE;
+  IF v_traite IS NOT NULL THEN
+    SELECT "affaireId" INTO v_treat_aff
+      FROM "TraiteAffaire" WHERE "id" = v_traite FOR NO KEY UPDATE;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    SELECT EXISTS (
+      SELECT 1 FROM "SituationLine" l
+       WHERE l."situationId" = OLD."situationId"
+         AND l."affaireId" = OLD."affaireId"
+         AND l."id" <> OLD."id"
+    ) OR (
+      NEW."situationId" = OLD."situationId"
+      AND NEW."affaireId" = OLD."affaireId"
+    ) INTO v_old_line_remains;
+  ELSE
+    SELECT EXISTS (
+      SELECT 1 FROM "SituationLine" l
+       WHERE l."situationId" = OLD."situationId"
+         AND l."affaireId" = OLD."affaireId"
+         AND l."id" <> OLD."id"
+    ) INTO v_old_line_remains;
+  END IF;
+
+  IF NOT v_old_line_remains AND v_treat_aff IS DISTINCT FROM OLD."affaireId" THEN
+    IF EXISTS (
+      SELECT 1 FROM "WorkflowTask" t
+       WHERE t."situationId" = OLD."situationId"
+         AND t."affaireId" = OLD."affaireId"
+    ) THEN
+      RAISE EXCEPTION
+        'SituationLine %: a workflow task relies on this situation-affaire link',
+        OLD."id" USING ERRCODE = '23514';
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM "Bordereau" b
+       WHERE b."situationId" = OLD."situationId"
+         AND b."affaireId" = OLD."affaireId"
+    ) OR EXISTS (
+      SELECT 1
+        FROM "BordereauLine" l
+        JOIN "Bordereau" b ON b."id" = l."bordereauId"
+        JOIN "TraiteSection" s ON s."id" = l."sectionId"
+        JOIN "TraiteAffaire" t ON t."id" = s."traiteId"
+       WHERE b."situationId" = OLD."situationId"
+         AND b."affaireId" IS NULL
+         AND t."affaireId" = OLD."affaireId"
+    ) THEN
+      RAISE EXCEPTION
+        'SituationLine %: a bordereau depends on this situation-affaire link',
+        OLD."id" USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF v_traite IS NULL AND EXISTS (
+    SELECT 1
+      FROM "BordereauLine" l
+      JOIN "Bordereau" b ON b."id" = l."bordereauId"
+     WHERE l."isGlobal" AND b."situationId" = OLD."situationId"
+       AND b."affaireId" IS NULL
+  ) THEN
+    IF TG_OP = 'UPDATE' THEN
+      SELECT count(DISTINCT "affaireId") INTO v_affaire_count
+        FROM (
+          SELECT "affaireId" FROM "SituationLine"
+           WHERE "situationId" = OLD."situationId" AND "id" <> OLD."id"
+          UNION
+          SELECT NEW."affaireId"
+           WHERE NEW."situationId" = OLD."situationId"
+        ) lines_after;
+    ELSE
+      SELECT count(DISTINCT "affaireId") INTO v_affaire_count
+        FROM "SituationLine"
+       WHERE "situationId" = OLD."situationId" AND "id" <> OLD."id";
+    END IF;
+    IF v_affaire_count <> 1 THEN
+      RAISE EXCEPTION
+        'SituationLine %: removing or moving it would invalidate a global XOL line on situation %',
+        OLD."id", OLD."situationId"
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    SELECT "traiteId" INTO v_traite
+      FROM "Situation" WHERE "id" = NEW."situationId" FOR NO KEY UPDATE;
+    IF v_traite IS NOT NULL THEN
+      SELECT "affaireId" INTO v_treat_aff
+        FROM "TraiteAffaire" WHERE "id" = v_traite FOR NO KEY UPDATE;
+      IF NEW."affaireId" IS DISTINCT FROM v_treat_aff THEN
+        RAISE EXCEPTION
+          'SituationLine: affaire % does not match new situation % treaty affaire %',
+          NEW."affaireId", NEW."situationId", v_treat_aff
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+    IF NEW."sectionId" IS NOT NULL THEN
+      v_section_aff := ars_section_affaire_locked(NEW."sectionId");
+      IF v_section_aff IS NULL OR v_section_aff IS DISTINCT FROM NEW."affaireId" THEN
+        RAISE EXCEPTION
+          'SituationLine: section % does not belong to affaire %',
+          NEW."sectionId", NEW."affaireId"
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+
+    IF NEW."situationId" IS DISTINCT FROM OLD."situationId"
+       AND v_traite IS NULL
+       AND EXISTS (
+         SELECT 1
+           FROM "BordereauLine" l
+           JOIN "Bordereau" b ON b."id" = l."bordereauId"
+          WHERE l."isGlobal" AND b."situationId" = NEW."situationId"
+            AND b."affaireId" IS NULL
+       ) THEN
+      SELECT count(DISTINCT "affaireId") INTO v_affaire_count
+        FROM (
+          SELECT "affaireId" FROM "SituationLine"
+           WHERE "situationId" = NEW."situationId"
+          UNION
+          SELECT NEW."affaireId"
+        ) lines_after;
+      IF v_affaire_count <> 1 THEN
+        RAISE EXCEPTION
+          'SituationLine: moving this line would invalidate a global XOL line on situation %',
+          NEW."situationId"
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NULL;
+END $$;
+
+DROP TRIGGER IF EXISTS ars_situation_line_task_guard ON "SituationLine";
+CREATE TRIGGER ars_situation_line_task_guard
+  BEFORE INSERT OR UPDATE OF "situationId", "affaireId", "sectionId" OR DELETE ON "SituationLine"
+  FOR EACH ROW EXECUTE FUNCTION ars_situation_line_task_guard();
 
 COMMIT;
-
--- ============================================================================
--- Validate the NOT VALID constraint once legacy rows are clean:
---   SELECT id FROM "BordereauPayment" WHERE NOT (CASE WHEN "modePaiement"='COMPENSATION'
---     THEN "lettrageId" IS NOT NULL AND num_nonnulls("encaissementId","decaissementId")=0
---     ELSE num_nonnulls("encaissementId","decaissementId")=1 AND "lettrageId" IS NULL END);
---   ALTER TABLE "BordereauPayment" VALIDATE CONSTRAINT ars_bp_movement_chk;
---
--- STILL OPEN (business decisions, deliberately not enforced; ready-to-use blocks are in sql/04):
---   AUDIT-038  exactly one leader on a PLACEMENT_REALISE affaire.
---              CDC p.9-10 only says "en mentionnant le leader"; PR24 p.6 has the slip de couverture signed by
---              "le réassureur leader". Recommendation: enable it, but only for an affaire that has at least
---              one reinsurer row, once ARS confirms that a placement made directly through the Aon subsidiary
---              (PR24 p.6 "filiale Aon") still names a leader.
---   AUDIT-042  zero-value journal lines. Not in the CDC. Enable only after the generator drops 0-amount lines.
--- ============================================================================

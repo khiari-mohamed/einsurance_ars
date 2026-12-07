@@ -5,6 +5,8 @@ import { useThemeStore } from '../lib/theme-store';
  * Applies theme (light/dark/system), primary color, and text direction
  * to <html>. Call once, near the root of the app (App.tsx).
  */
+let themeAppliedOnce = false;
+
 export function useApplyTheme() {
   const theme = useThemeStore((s) => s.theme);
   const primaryColor = useThemeStore((s) => s.primaryColor);
@@ -15,6 +17,12 @@ export function useApplyTheme() {
     const root = document.documentElement;
 
     const applyMode = () => {
+      // Cross-fade colors when the user switches theme (skipped on first paint)
+      if (themeAppliedOnce) {
+        root.classList.add('theme-transition');
+        window.setTimeout(() => root.classList.remove('theme-transition'), 450);
+      }
+      themeAppliedOnce = true;
       if (theme === 'system') {
         const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         root.classList.toggle('dark', prefersDark);

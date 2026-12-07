@@ -6,6 +6,7 @@ import SidebarNav from './navigation/SidebarNav';
 import HorizontalNav from './navigation/HorizontalNav';
 import NotificationBell from './NotificationBell';
 import AppearanceDialog from './settings/AppearanceDialog';
+import { PageTransition, RouteProgress } from './motion';
 import { useAuthStore } from '../lib/store';
 import { useThemeStore } from '../lib/theme-store';
 
@@ -86,8 +87,11 @@ export default function DashboardLayout() {
     return (
       <div className="flex flex-col h-screen bg-background overflow-hidden transition-colors">
         <HorizontalNav onOpenAppearance={() => setAppearanceOpen(true)} />
+        <RouteProgress />
         <main className="flex-1 overflow-auto pt-[88px] bg-background transition-colors">
-          <Outlet />
+          <PageTransition>
+            <Outlet />
+          </PageTransition>
         </main>
         <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
       </div>
@@ -96,6 +100,7 @@ export default function DashboardLayout() {
 
   return (
     <div className="flex h-screen bg-background overflow-hidden transition-colors">
+      <RouteProgress />
       <SidebarNav
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
@@ -103,7 +108,7 @@ export default function DashboardLayout() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        <header className="flex-shrink-0 flex items-center gap-4 px-4 pt-4 pb-3 lg:px-8 lg:pt-6 lg:pb-4 transition-colors">
+        <header className="anim-fade flex-shrink-0 flex items-center gap-4 px-4 pt-4 pb-3 lg:px-8 lg:pt-6 lg:pb-4 transition-colors">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -165,7 +170,7 @@ export default function DashboardLayout() {
               {userMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
-                  <div className="absolute right-0 z-50 mt-3 w-60 overflow-hidden rounded-3xl border border-border bg-popover py-1 shadow-pop">
+                  <div className="absolute right-0 z-50 mt-3 w-60 origin-top-right animate-pop-in overflow-hidden rounded-3xl border border-border bg-popover py-1 shadow-pop">
                     <div className="border-b border-border px-5 py-3.5">
                       <p className="text-[13px] font-semibold text-foreground">{userDisplayName}</p>
                       <p className="truncate text-[12px] text-muted-foreground">{user?.email}</p>
@@ -188,7 +193,9 @@ export default function DashboardLayout() {
         </header>
 
         <main className="flex-1 overflow-auto bg-background transition-colors">
-          <Outlet />
+          <PageTransition>
+            <Outlet />
+          </PageTransition>
         </main>
       </div>
 

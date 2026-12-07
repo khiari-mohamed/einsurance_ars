@@ -10,6 +10,7 @@ import {
   AlertTriangle, Printer, BarChart3, Wifi, WifiOff, MoreHorizontal,
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/store';
+import AnimatedValue from '../../components/motion/AnimatedValue';
 import type { UserRole } from '../../lib/store';
 import api from '../../lib/api';
 import { dashboardApi, type DashboardFilters } from '../../api/dashboard.api';
@@ -274,7 +275,7 @@ function Sparkline({ id, data, color = C[0], height = 42 }: { id: string; data: 
             <stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <Area
+        <Area animationDuration={900} animationEasing="ease-out"
           type="monotone"
           dataKey="v"
           stroke={color}
@@ -540,7 +541,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
   return (
     <>
       <style>{DASHBOARD_PRINT_STYLES}</style>
-      <div ref={dashboardRef} className="dashboard-printable p-4 lg:p-6 space-y-6">
+      <div ref={dashboardRef} className="dashboard-printable stagger p-4 lg:p-6 space-y-6">
       {/* Header — the live greeting / page title lives in the app shell; this row
           keeps the print action, plus a print-only title for the paper copy. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -571,7 +572,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
       <AlertPanel alerts={alerts} />
 
       {/* KPI hero row — 3 equal bento cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
+      <div className="stagger grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
         <KPICard
           title="CA Réalisé"
           value={fmt(kpis?.ca?.realise ?? 0)}
@@ -624,7 +625,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
               <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
               <Tooltip cursor={false} content={<CaTooltip fmt={fmt} />} />
               <Legend wrapperStyle={LEGEND_STYLE} />
-              <Bar
+              <Bar animationDuration={900} animationEasing="ease-out"
                 dataKey="realise"
                 name="Réalisé"
                 fill="hsl(var(--accent))"
@@ -636,9 +637,9 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
                   <Cell key={i} fill={i === activeCaBar ? 'url(#caHatch)' : 'hsl(var(--accent))'} />
                 ))}
               </Bar>
-              <Line type="monotone" dataKey="previsionnel" stroke={C[1]} strokeWidth={2} dot={false} strokeDasharray="5 5" name="Prévisionnel" />
+              <Line animationDuration={900} animationEasing="ease-out" type="monotone" dataKey="previsionnel" stroke={C[1]} strokeWidth={2} dot={false} strokeDasharray="5 5" name="Prévisionnel" />
               {/* FIX (audit): CAEvolutionData.target existed but wasn't plotted */}
-              <Line type="monotone" dataKey="target"        stroke={C[3]} strokeWidth={1.5} dot={false} strokeDasharray="2 4" name="Objectif" />
+              <Line animationDuration={900} animationEasing="ease-out" type="monotone" dataKey="target"        stroke={C[3]} strokeWidth={1.5} dot={false} strokeDasharray="2 4" name="Objectif" />
             </ComposedChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -648,7 +649,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
             <div className="relative h-[190px] w-[190px] flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie
+                  <Pie animationDuration={900} animationEasing="ease-out"
                     data={caCedantes}
                     dataKey="ca"
                     nameKey="cedanteName"
@@ -674,7 +675,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
                 <p className="max-w-full truncate font-display text-[15px] font-bold tabular-nums tracking-[-0.02em] text-foreground">
-                  {fmt(caCedantes.reduce((sum, d) => sum + d.ca, 0))}
+                  <AnimatedValue value={fmt(caCedantes.reduce((sum, d) => sum + d.ca, 0))} />
                 </p>
                 <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">Total CA</p>
               </div>
@@ -702,7 +703,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
       </div>
 
       {/* Secondary KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+      <div className="stagger grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         <KPICard
           size="compact"
           title="Sinistres Ouverts"
@@ -828,7 +829,7 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
                   [`${fmt(v)} (${props?.payload?.affairesCount ?? 0} affaire(s))`, props?.payload?.reassureurName]
                 }
               />
-              <Bar dataKey="ca" fill={C[0]} radius={[0, 12, 12, 0]} barSize={16} />
+              <Bar animationDuration={900} animationEasing="ease-out" dataKey="ca" fill={C[0]} radius={[0, 12, 12, 0]} barSize={16} />
             </BarChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -863,8 +864,8 @@ function GeneralDashboard({ currency, saveCurrency, savedFilters, saveFilters, f
                 }
               />
               <Legend wrapperStyle={LEGEND_STYLE} />
-              <Area type="monotone" dataKey="primes"    stroke={C[0]} fill="url(#gradPrimesGeneral)" name="Primes" />
-              <Area type="monotone" dataKey="sinistres" stroke={C[4]} fill="url(#gradSinistresGeneral)" name="Sinistres" />
+              <Area animationDuration={900} animationEasing="ease-out" type="monotone" dataKey="primes"    stroke={C[0]} fill="url(#gradPrimesGeneral)" name="Primes" />
+              <Area animationDuration={900} animationEasing="ease-out" type="monotone" dataKey="sinistres" stroke={C[4]} fill="url(#gradSinistresGeneral)" name="Sinistres" />
             </AreaChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -1092,7 +1093,7 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
           all, despite being the two roles most likely to print statements
           (DAF / IRDS). Now wrapped the same way GeneralDashboard is. */}
       <style>{DASHBOARD_PRINT_STYLES}</style>
-      <div className="dashboard-printable p-4 lg:p-6 space-y-6">
+      <div className="dashboard-printable stagger p-4 lg:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold text-foreground">Tableau de Bord — Finances</h1>
@@ -1207,8 +1208,8 @@ function FinanceDashboard({ savedFilters, saveFilters, fmt, currency, saveCurren
             <YAxis tick={AXIS_TICK} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
             <Tooltip {...TOOLTIP_PROPS} formatter={(v: number) => fmt(v)} />
             <Legend wrapperStyle={LEGEND_STYLE} />
-            <Area type="monotone" dataKey="encaissements" stroke="#5E7A52" fill="url(#gradEncaissements)" name="Encaissements" />
-            <Area type="monotone" dataKey="decaissements" stroke="#D9412E" fill="url(#gradDecaissements)" name="Décaissements" />
+            <Area animationDuration={900} animationEasing="ease-out" type="monotone" dataKey="encaissements" stroke="#5E7A52" fill="url(#gradEncaissements)" name="Encaissements" />
+            <Area animationDuration={900} animationEasing="ease-out" type="monotone" dataKey="decaissements" stroke="#D9412E" fill="url(#gradDecaissements)" name="Décaissements" />
           </AreaChart>
         </ResponsiveContainer>
       </ChartCard>
@@ -1324,7 +1325,7 @@ function SinistresDashboard({ fmt, savedFilters, saveFilters, currency, saveCurr
   return (
     <>
       <style>{DASHBOARD_PRINT_STYLES}</style>
-      <div className="dashboard-printable p-4 lg:p-6 space-y-6">
+      <div className="dashboard-printable stagger p-4 lg:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold text-foreground">Tableau de Bord — Sinistres</h1>
@@ -1411,8 +1412,8 @@ function SinistresDashboard({ fmt, savedFilters, saveFilters, currency, saveCurr
               }
             />
             <Legend wrapperStyle={LEGEND_STYLE} />
-            <Area type="monotone" dataKey="primes"    stroke={C[0]} fill="url(#gradPrimesIrds)" name="Primes" />
-            <Area type="monotone" dataKey="sinistres" stroke={C[4]} fill="url(#gradSinistresIrds)" name="Sinistres" />
+            <Area animationDuration={900} animationEasing="ease-out" type="monotone" dataKey="primes"    stroke={C[0]} fill="url(#gradPrimesIrds)" name="Primes" />
+            <Area animationDuration={900} animationEasing="ease-out" type="monotone" dataKey="sinistres" stroke={C[4]} fill="url(#gradSinistresIrds)" name="Sinistres" />
           </AreaChart>
         </ResponsiveContainer>
       </ChartCard>
@@ -1834,7 +1835,7 @@ function KPICard({
             hero ? 'text-[32px] leading-none' : 'text-[24px] leading-none'
           }`}
         >
-          {value}
+          <AnimatedValue value={value} />
         </p>
         {!trendNeutral && (
           <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${

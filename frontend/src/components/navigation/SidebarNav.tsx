@@ -162,7 +162,7 @@ export default function SidebarNav({ isOpen, onClose, onOpenAppearance }: Sideba
 
           {/* ── Navigation ───────────────────────────────────────────── */}
           <nav
-            className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar py-2 space-y-1.5 ${
+            className={`stagger-rail flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar py-2 space-y-1.5 ${
               compact ? 'px-0' : 'px-3'
             }`}
           >
@@ -344,7 +344,7 @@ export default function SidebarNav({ isOpen, onClose, onOpenAppearance }: Sideba
           <>
             <div className="fixed inset-0 z-[70]" onClick={() => setFlyout(null)} />
             <div
-              className="fixed z-[71] w-64 rounded-3xl border border-border bg-popover p-2 shadow-pop"
+              className="fixed z-[71] w-64 origin-left animate-pop-in rounded-3xl border border-border bg-popover p-2 shadow-pop"
               style={{ top: flyout.top, [flyout.rtl ? 'right' : 'left']: flyout.edge }}
             >
               <p className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">

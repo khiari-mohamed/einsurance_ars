@@ -19,6 +19,31 @@ export default {
         garamond: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
+      keyframes: {
+        'pop-in': {
+          from: { opacity: '0', transform: 'scale(0.96) translateY(-4px)' },
+          to: { opacity: '1', transform: 'none' },
+        },
+        'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
+        rise: {
+          from: { opacity: '0', transform: 'translateY(14px)' },
+          to: { opacity: '1', transform: 'none' },
+        },
+        'bell-ring': {
+          '0%, 12%, 100%': { transform: 'rotate(0)' },
+          '2%': { transform: 'rotate(14deg)' },
+          '4%': { transform: 'rotate(-12deg)' },
+          '6%': { transform: 'rotate(9deg)' },
+          '8%': { transform: 'rotate(-6deg)' },
+          '10%': { transform: 'rotate(3deg)' },
+        },
+      },
+      animation: {
+        'pop-in': 'pop-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'fade-in': 'fade-in 0.2s ease-out both',
+        rise: 'rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'bell-ring': 'bell-ring 6s ease-in-out infinite',
+      },
       boxShadow: {
         card: 'var(--shadow-card)',
         pop: 'var(--shadow-pop)',

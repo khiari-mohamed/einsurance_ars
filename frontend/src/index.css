@@ -425,6 +425,7 @@ table, td, th, input[inputmode='decimal'], input[type='number'], .tabular-nums {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
+    animation-delay: 0ms !important;
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -464,3 +465,115 @@ table, td, th, input[inputmode='decimal'], input[type='number'], .tabular-nums {
 .dark [data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='error'] { background: hsl(7 30% 14%) !important; color: hsl(7 80% 78%) !important; border-color: hsl(7 69% 56% / 0.4) !important; }
 .dark [data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='warning'] { background: hsl(38 30% 14%) !important; color: hsl(38 70% 72%) !important; }
 .dark [data-sonner-toaster][data-rich-colors='true'] [data-sonner-toast][data-type='info'] { background: hsl(96 8% 12%) !important; color: hsl(44 30% 88%) !important; border-color: hsl(96 7% 20%) !important; }
+
+
+/* ─────────────────────────────────────────
+   MOTION LAYER
+   Easing: cubic-bezier(.22,1,.36,1) = soft "expo out" — quick start, gentle landing.
+   Every animation ends on `transform: none` so it never creates a stacking
+   context that would trap position:fixed modals. Reduced-motion users get
+   instant states (see the media query at the bottom of this block).
+───────────────────────────────────────── */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes rail-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+@keyframes row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes route-progress {
+  0%   { transform: scaleX(0); opacity: 1; }
+  65%  { transform: scaleX(.92); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* Page change */
+.page-enter { min-height: 100%; animation: rise .45s cubic-bezier(.22,1,.36,1) both; }
+.route-progress {
+  position: fixed; top: 0; left: 0; z-index: 100001; width: 100%; height: 3px;
+  transform-origin: left; pointer-events: none;
+  background: linear-gradient(90deg, hsl(var(--primary)), #8aa67c);
+  animation: route-progress .8s cubic-bezier(.22,1,.36,1) both;
+}
+
+/* Single element + staggered children (put .stagger on a grid / list / stack) */
+.anim-rise { animation: rise .55s cubic-bezier(.22,1,.36,1) both; }
+.anim-fade { animation: fade-in .4s ease-out both; }
+.stagger > * { animation: rise .55s cubic-bezier(.22,1,.36,1) both; }
+.stagger > *:nth-child(1) { animation-delay: 0ms; }
+.stagger > *:nth-child(2) { animation-delay: 55ms; }
+.stagger > *:nth-child(3) { animation-delay: 110ms; }
+.stagger > *:nth-child(4) { animation-delay: 165ms; }
+.stagger > *:nth-child(5) { animation-delay: 220ms; }
+.stagger > *:nth-child(6) { animation-delay: 275ms; }
+.stagger > *:nth-child(7) { animation-delay: 330ms; }
+.stagger > *:nth-child(8) { animation-delay: 385ms; }
+.stagger > *:nth-child(9) { animation-delay: 440ms; }
+.stagger > *:nth-child(10) { animation-delay: 495ms; }
+.stagger > *:nth-child(11) { animation-delay: 550ms; }
+.stagger > *:nth-child(12) { animation-delay: 605ms; }
+.stagger > *:nth-child(13) { animation-delay: 660ms; }
+.stagger > *:nth-child(14) { animation-delay: 715ms; }
+.stagger > *:nth-child(n+15) { animation-delay: 770ms; }
+
+/* Navigation rail entrance */
+.stagger-rail > * { animation: rail-in .5s cubic-bezier(.22,1,.36,1) both; }
+.stagger-rail > *:nth-child(1) { animation-delay: 80ms; }
+.stagger-rail > *:nth-child(2) { animation-delay: 108ms; }
+.stagger-rail > *:nth-child(3) { animation-delay: 136ms; }
+.stagger-rail > *:nth-child(4) { animation-delay: 164ms; }
+.stagger-rail > *:nth-child(5) { animation-delay: 192ms; }
+.stagger-rail > *:nth-child(6) { animation-delay: 220ms; }
+.stagger-rail > *:nth-child(7) { animation-delay: 248ms; }
+.stagger-rail > *:nth-child(8) { animation-delay: 276ms; }
+.stagger-rail > *:nth-child(9) { animation-delay: 304ms; }
+.stagger-rail > *:nth-child(10) { animation-delay: 332ms; }
+.stagger-rail > *:nth-child(11) { animation-delay: 360ms; }
+.stagger-rail > *:nth-child(12) { animation-delay: 388ms; }
+.stagger-rail > *:nth-child(13) { animation-delay: 416ms; }
+.stagger-rail > *:nth-child(14) { animation-delay: 444ms; }
+.stagger-rail > *:nth-child(15) { animation-delay: 472ms; }
+.stagger-rail > *:nth-child(16) { animation-delay: 500ms; }
+
+/* Scroll reveal (see <Reveal />) */
+.reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s cubic-bezier(.22,1,.36,1); }
+.reveal.reveal-in { opacity: 1; transform: none; }
+
+/* Modals: every `fixed inset-0` overlay in the app, without touching each file */
+.fixed.inset-0[class*="backdrop-blur"], .fixed.inset-0[class*="bg-black"] { animation: fade-in .2s ease-out both; }
+.fixed.inset-0 > .rounded-3xl, .fixed.inset-0 > div > .rounded-3xl { animation: modal-in .26s cubic-bezier(.22,1,.36,1) both; }
+
+/* Notification bell */
+.animate-bell-ring { transform-origin: 50% 0; animation: bell-ring 6s ease-in-out infinite; }
+
+/* Buttons & links: tactile press everywhere */
+button:not(:disabled), a[href], [role="button"] { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled):active { transition-duration: 80ms; }
+
+/* Tables: rows slide in, first dozen staggered */
+@media (prefers-reduced-motion: no-preference) {
+  tbody tr { animation: row-in .4s cubic-bezier(.22,1,.36,1) both; }
+  tbody tr:nth-child(2) { animation-delay: 28ms; }
+  tbody tr:nth-child(3) { animation-delay: 56ms; }
+  tbody tr:nth-child(4) { animation-delay: 84ms; }
+  tbody tr:nth-child(5) { animation-delay: 112ms; }
+  tbody tr:nth-child(6) { animation-delay: 140ms; }
+  tbody tr:nth-child(7) { animation-delay: 168ms; }
+  tbody tr:nth-child(8) { animation-delay: 196ms; }
+  tbody tr:nth-child(9) { animation-delay: 224ms; }
+  tbody tr:nth-child(10) { animation-delay: 252ms; }
+  tbody tr:nth-child(11) { animation-delay: 280ms; }
+  tbody tr:nth-child(12) { animation-delay: 308ms; }
+  tbody tr:nth-child(n+13) { animation-delay: 330ms; }
+}
+
+/* Smooth theme switch (light <-> dark) */
+html.theme-transition, html.theme-transition *, html.theme-transition *::before, html.theme-transition *::after {
+  transition: background-color .35s ease, border-color .35s ease, color .25s ease, fill .35s ease, stroke .35s ease !important;
+}
+
+@media print {
+  .page-enter, .anim-rise, .anim-fade, .stagger > *, .stagger-rail > *, tbody tr, .reveal, .route-progress {
+    animation: none !important; opacity: 1 !important; transform: none !important; transition: none !important;
+  }
+  .route-progress { display: none !important; }
+}

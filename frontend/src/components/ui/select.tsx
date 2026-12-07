@@ -53,7 +53,7 @@ export function SelectContent({ children, className }: { children: React.ReactNo
   return (
     <>
       <div className="fixed inset-0 z-40" onClick={() => context.setOpen(false)} />
-      <div className={cn('absolute z-50 mt-2 max-h-60 w-full overflow-auto rounded-2xl border border-border bg-popover p-1 shadow-pop', className)}>
+      <div className={cn('absolute z-50 mt-2 max-h-60 w-full origin-top animate-pop-in overflow-auto rounded-2xl border border-border bg-popover p-1 shadow-pop', className)}>
         {children}
       </div>
     </>

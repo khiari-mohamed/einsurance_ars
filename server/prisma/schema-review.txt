@@ -1,0 +1,692 @@
+Prisma Schema and Directory Review
+==================================
+
+Repository path: server/prisma
+
+Summary
+-------
+
+The repository-wide and earlier consolidated-migration findings below are
+retained as historical context. The "Revision 14 update" at the end records
+the current source, migration, and staging-database state.
+
+- schema.prisma parses and passes Prisma validation.
+- The schema contains 79 models, 53 enums, and 1,493 model-field declarations.
+- The migrations directory contains 38 timestamped migration folders.
+- Prisma validation confirms schema syntax and Prisma-level relations. It does
+  not prove that custom PostgreSQL triggers/functions are installed or correct.
+- The contract migration folder remains named contract_v5; its SQL header
+  identifies consolidated contract revision 14.
+- The three schema-v4 migrations and revision-14 contract have been applied to
+  the configured staging database. See the latest update for verification.
+- Backend TypeScript/schema alignment remains a separate release blocker; the
+  previously observed 109 TypeScript errors have not been addressed here.
+
+Validation and scope
+--------------------
+
+The local Prisma CLI validation completed successfully for schema.prisma.
+It emitted a non-blocking warning that package.json#prisma configuration is
+deprecated for Prisma 7.
+
+This review covers the complete Prisma schema structurally, the migration
+inventory, and the schema/SQL contract concerns relevant to Situation,
+SituationLine, Bordereau, payment orders, and workflow tasks. The Prisma
+validator parses the model fields, but a successful validation is not a
+semantic review of every business rule or a database execution test.
+
+Prisma directory contents
+-------------------------
+
+Top-level files:
+- schema.prisma
+- seed.ts
+- seed-dashboard.ts
+- migrations/migration_lock.toml
+
+Migration folders, in order:
+1. 20260507085810_init
+2. 20260716142459_update_referentiel_identifiant_resident_audit
+3. 20260718_fix_exchange_rate_taux
+4. 20260718020413_confirmed_ref_fixes_dual_code_fx_rate_journal_contact_bank_convention_cocourtier
+5. 20260718021150_apply_all_review_fixes_1_to_11
+6. 20260718023256_password_reset_token_table
+7. 20260720172219_add_is_default_to_contact
+8. 20260723061740_add_co_courtier_group_key_devise
+9. 20260724155300_add_document_ocr_and_share_fields
+10. 20260725154916_add_treaty_parameter_version
+11. 20260725182353_add_bordereau_payment
+12. 20260725183047_add_bordereau_cedante_relation
+13. 20260725225921_finances_approval_workflow
+14. 20260727174833_sinistre_descriptive_fields
+15. 20260729032913_integration_export_batch
+16. 20260803042203_add_bordereau_solde_direction
+17. 20260915091652_add_traite_liquidation
+18. 20260915093922_add_recovery_journal_entry_type
+19. 20261011121000_add_affaire_roe
+20. 20261011124500_add_affaire_charge_dossier
+21. 20261031191500_add_affaire_nom
+22. 20261031194500_add_affaire_renewal_negotiations
+23. 20261101230000_add_reinsurer_financial_inputs
+24. 20261101230500_add_non_proportional_lines
+25. 20261101231100_backfill_affaire_names_from_policy_numbers
+26. 20261103093000_add_claim_bordereau_fields
+27. 20261103094500_backfill_sinistre_payments
+28. 20261103101500_add_bordereau_versioning
+29. 20261121104000_add_claim_payment_participations
+30. 20261121105000_add_bordereau_occurrence_year
+31. 20261121110000_add_xol_line_placements
+32. 20261122120000_add_currency_quote_unit
+33. 20261125120000_add_bordereau_xol_installments
+34. 20261201120000_add_bordereau_global_line
+35. 20261206171636_contract_v5
+
+The latest migration folder is 20261206171636_contract_v5. Do not rename it
+without checking the migration history recorded in the target database.
+There is no standalone generated migration file labeled as the complete v4
+schema. A subsequent repository-wide search found no separate scripts
+03_contract.sql through 06_contract_v4.sql. The schema comments refer to
+contract scripts 03 and 04, so their absence prevents checking whether earlier
+trigger registrations and definitions match the current draft.
+
+Schema inventory
+----------------
+
+Models (79):
+CompanyProfile, CompanyBankAccount, CompanyContact, CompanyFreeField,
+PasswordPolicy, PrinterConfig, DataTransferJob, BackupJob, Currency,
+ExchangeRate, User, RefreshToken, PasswordResetToken, Sequence, CodeRegistry,
+Contact, BankAccount, Assure, Cedante, Reassureur, CoCourtier, Convention,
+Affaire, AffaireValidation, CotationRequest, AffaireCoCourtier,
+AffaireNegotiation, AffaireReassureur, FacultativeAffaire, GuaranteeLine,
+NonProportionalLine, NonProportionalPlacement, NonProportionalInstallment,
+TraiteAffaire, TraiteSection, TraiteSectionPlacement,
+TreatyParameterVersion, TraiteLiquidation, TreatyAccountRubrique,
+PmdInstalment, Sinistre, SinistreSap, SinistreEvent, SinistreParticipation,
+SinistrePayment, SinistrePaymentParticipation, SinistreRecovery, CashCall,
+SinistreAudit, Encaissement, Decaissement, Settlement, Situation,
+SituationLine, OrdrePaiement, Lettrage, LettrageItem, BankMovement, FxGainLoss,
+PlanComptable, AuxiliaryAccount, FiscalPeriod, JournalEntry, JournalLine,
+ExportBatch, IntegrationExport, Bordereau, BordereauPayment, BordereauLine,
+Document, DocumentVersion, DocumentLink, DocumentChecklist,
+DocumentChecklistItem, DocumentShare, DocumentAccessLog, WorkflowTask,
+BudgetTarget, AuditLog.
+
+Enums (53):
+UserRole, UserFonction, AffaireStatut, AffaireType, AffaireOrigine,
+ModePaiement, PayeurPrime, ReassuranceType, FormeCouverture, Periodicite,
+ModeRenouvellement, NegotiationSubject, NegotiationStatus, CotationReponse,
+AffaireValidationGate, ValidationDecision, TiersCategorie, SinistreStatut,
+SinistreEventType, NotificationRelay, CashCallStatut, CashCallInitiateur,
+RecoveryMethod, SinistreRecoveryStatut, FinancialPartyType,
+FinancialMovementType, FluxFacStep, SettlementMode, SituationCote,
+SituationSoldeDirection, TraiteLiquidationStatut, OrdreVirementStatut,
+DecaissementStatut, JournalEntryStatut, JournalEntryType, BordereauType,
+BordereauStatut, BordereauEmetteur, PaymentMode, DocumentStatut,
+DocumentEntityType, DocumentTypeCode, CommissionMode, FxGainLossType, FxSens,
+WorkflowTaskType, WorkflowTaskStatut, IntegrationExportFormat,
+DataTransferDirection, DataTransferFormat, DataTransferStatut, BackupType,
+BackupStatut.
+
+Relevant relationship and enforcement findings
+-----------------------------------------------
+
+1. Situation and SituationLine
+   - Situation.traiteId is optional.
+   - SituationLine requires situationId and affaireId; sectionId is optional.
+   - SituationLine has indexes for its individual relation fields, but no
+     Prisma unique constraint on (situationId, affaireId).
+   - A treaty-less situation can therefore be represented with multiple
+     affaires. Ownership and serialization requirements are not guaranteed by
+     these Prisma declarations alone.
+
+2. Bordereau and BordereauLine
+   - Bordereau.affaireId and Bordereau.situationId are separate optional
+     relations. Their business consistency cannot be inferred from those
+     foreign keys alone.
+   - BordereauLine.sectionId is optional. Its ownership relationship to the
+     bordereau's affaire/situation requires additional validation.
+   - The schema comments identify global-line restrictions and amount
+     reconciliation as service/database rules, not as ordinary Prisma field
+     constraints.
+
+3. Affaire and treaty details
+   - TraiteAffaire and FacultativeAffaire represent different business detail
+     records. The schema comments identify type compatibility and same-affaire
+     section/claim ownership as rules requiring database contract logic.
+   - A default reassurance type is not sufficient to enforce the correct type
+     for every affaire; the service must set the intended type where noted.
+
+4. OrdrePaiement, Decaissement, and WorkflowTask
+   - Decaissement.ordrePaiementId is optional.
+   - WorkflowTask can reference multiple optional business targets. The
+     schema explicitly allows combinations such as an affaire plus a more
+     specific record, so a simple exactly-one-target constraint would be wrong.
+   - Consistency among a task, payment order, and disbursements needs the
+     contract guards and concurrency behavior; foreign keys alone do not prove
+     that those relationships remain valid under reassignment/deletion.
+
+5. Exchange rates
+   - Currency and ExchangeRate are modeled in the schema. The schema comments
+     specify roe as a TND-per-unit rate and mark when it is required.
+   - Actual conversion behavior and rate selection remain application/service
+     behavior; the schema does not by itself prove a conversion helper is used
+     consistently.
+
+Schema markers that remain unresolved
+-------------------------------------
+
+The schema contains 38 [DB-RULE] markers, 9 [SERVICE-RULE] markers, and
+5 [OPEN] marker occurrences. Important open business questions called out in
+the schema include:
+- The exact FAC_OB definition and capacity/business rules.
+- AUDIT-038: whether a realized placement must have exactly one leader.
+- AUDIT-042: whether journal lines with zero debit and zero credit are allowed.
+
+There are also assumptions documented in the schema. They should be confirmed
+with the business owner before treating them as definitive requirements.
+
+Contract SQL draft and audit status
+-----------------------------------
+
+The contract_v5 migration contains 14 SQL function definitions and 3 CREATE
+TRIGGER statements. Its SQL header describes the contract draft as v11.
+The draft includes the recent changes to ars_business_type_locked() and
+ars_bordereau_link_guard(), including delayed SituationLine locking and the
+global-XOL/no-direct-affaire path. The file is not proof that all needed
+triggers are registered: earlier contract scripts are missing from the
+workspace, and some guard functions may depend on trigger registrations from
+those scripts.
+
+ars_section_affaire_locked() is referenced by the contract draft, but its
+definition is not present in the available local files. Its lock behavior
+cannot be independently verified from this checkout.
+
+AUDIT-048 - Bordereau ownership:
+The draft contains relevant ownership checks, but completeness across all
+insert/update/delete triggers and concurrent SituationLine changes is
+unverified. Not closed.
+
+AUDIT-049 - Situation locking:
+The draft includes the intended locking changes, but PostgreSQL execution and
+interaction with the missing earlier scripts are unverified. Not closed.
+
+AUDIT-050 - WorkflowTask/Decaissement consistency:
+The draft contains shared-parent locking logic, but concurrent create,
+reassign, and delete scenarios have not been tested. Not closed.
+
+AUDIT-051 - Global lock order:
+The latest draft intends to acquire section locks before SituationLine locks,
+and its XOL resolver avoids taking SituationLine locks prematurely. The
+complete lock order cannot be certified without scripts 03-06 and the missing
+section helper. Not closed.
+
+Verification still required
+---------------------------
+
+- Do not apply this draft to the project or production database yet.
+- Obtain and review the actual scripts 03-06 and the definition/trigger
+  registration for ars_section_affaire_locked().
+- On a disposable PostgreSQL database, apply the Prisma migrations and
+  contract scripts in their documented order; verify fresh install and
+  idempotency.
+- Run two-session concurrency tests for WorkflowTask/Decaissement create,
+  reassignment, and deletion; Bordereau updates against SituationLine
+  insertion/deletion; and Situation treaty changes against Bordereau updates.
+- Inspect resulting database state, not only SQL return codes. Confirm
+  transaction retry handling for expected deadlocks.
+
+No PostgreSQL migration execution or two-session concurrency tests were
+performed for this review. A passing Prisma validation and static SQL
+inspection are not substitutes for those tests.
+
+Baseline repository-wide symbol search (before revision 12 edits)
+-----------------------------------------------------------------
+
+This section records the pre-edit search state. The latest state is recorded
+under "Revision 12 update" at the end of this file.
+
+The current schema file is server/prisma/schema.prisma (2,882 lines). It was
+revalidated successfully in this review. SHA-256:
+5DE09CADFA716344877681F4E3D4D2D85452D036D179D2B1E2BAE0A64F6EA6E2
+
+The six requested symbols were searched across repository source files, and
+all 35 repository SQL migration files were enumerated and searched. The only
+source file containing any of these symbols (excluding this report) is:
+server/prisma/migrations/20261206171636_contract_v5/migration.sql
+
+Results:
+- ars_section_affaire_locked: no function definition found. The migration
+  references it at lines 279, 420, and 562.
+- ars_situation_link_guard: function definition at line 510; no CREATE TRIGGER
+  registration for it was found in the repository SQL files.
+- ars_workflow_task_guard: function definition at line 656; no CREATE TRIGGER
+  registration for it was found in the repository SQL files.
+- ars_decaissement_task_guard: function definition at line 759; trigger
+  registration on Decaissement at lines 817-820.
+- ars_lock_workflow_ordre: function definition at line 39; called by the
+  workflow/payment guard functions in this same migration.
+- ars_business_type_locked: function definition at line 89; call site at
+  line 397.
+
+The only CREATE TRIGGER registrations found in repository SQL files are in
+this migration:
+- ars_decaissement_task_guard on Decaissement (lines 817-820)
+- ars_ordre_task_guard on OrdrePaiement (lines 834-837)
+- ars_situation_line_task_guard on SituationLine (lines 861-864)
+
+The migration also defines ars_bordereau_line_section_guard(),
+ars_bordereau_link_guard(), ars_section_move_guard(), and
+ars_sinistre_recovery_guard(), but no trigger registrations for these guards
+were found among the repository SQL files. The corresponding registrations
+may have been intended to come from earlier contract scripts; those scripts
+are absent from this repository checkout. Therefore the source checkout does
+not establish that these guards are registered in a deployed database.
+
+The search establishes absence from the repository files searched, not the
+state of any deployed database. Inspect the database catalog separately
+before drawing conclusions about triggers already installed there.
+
+Baseline consolidated-migration review (before revision 12 edits)
+-----------------------------------------------------------------
+
+Review scope:
+- Read the complete 866-line contract migration.
+- Rechecked the current schema models used by those guards.
+- Enumerated all 35 Prisma migration folders and searched all 35 SQL files for
+  function and trigger definitions/registrations.
+- Revalidated schema.prisma. No migration was executed and no database was
+  queried or modified.
+
+Critical finding: the consolidated migration does not register several
+guards it defines
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The migration defines guard functions, but only attaches three trigger
+functions:
+- ars_decaissement_task_guard() -> Decaissement
+- ars_ordre_task_guard() -> OrdrePaiement
+- ars_situation_line_task_guard() -> SituationLine
+
+The following trigger functions have no CREATE TRIGGER registration anywhere
+in the repository's 35 SQL migrations:
+- ars_bordereau_line_section_guard() -> expected BordereauLine guard
+- ars_bordereau_link_guard() -> expected Bordereau guard
+- ars_situation_link_guard() -> expected Situation.traiteId guard
+- ars_section_move_guard() -> expected TraiteSection guard
+- ars_sinistre_recovery_guard() -> expected SinistreRecovery guard
+- ars_workflow_task_guard() -> expected WorkflowTask guard
+
+Consequences for a fresh database built from this repository:
+- Bordereau line/parent ownership checks, Situation treaty-change checks,
+  section reassignment checks, recovery checks, and WorkflowTask parent
+  validation are not activated by this migration history.
+- The three task/payment triggers that are attached cannot substitute for
+  those missing guards. In particular, payment-side checks do not validate
+  all new WorkflowTask rows without ars_workflow_task_guard().
+- The source history therefore does not establish that the advertised
+  AUDIT-048/049/050/051 protections are active.
+
+This is a repository migration-history finding. A database that had triggers
+installed manually or by a separate deployment process could differ; its
+catalog has not been inspected.
+
+Critical finding: ars_section_affaire_locked() is missing
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+There is no definition of ars_section_affaire_locked() in any repository SQL
+file. The current migration calls it from:
+- ars_bordereau_line_section_guard() at line 279
+- ars_bordereau_link_guard() at line 420
+- ars_situation_link_guard() at line 562
+
+The migration may create PL/pgSQL functions whose bodies reference this
+missing helper, but when an attached guard reaches those statements it cannot
+resolve the function and will fail at runtime. Since those guards are also
+unregistered in this repository, the missing helper and missing registrations
+are separate defects; adding registrations without supplying the helper would
+make the affected paths fail.
+
+Ownership/concurrency gaps visible in the current functions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. SituationLine insertion is not covered by a trigger in the repository
+   migration history. The v11 XOL path locks existing SituationLine rows and
+   counts distinct affaires, but an insert can occur concurrently without a
+   shared parent-lock protocol. The check therefore does not by itself prove
+   that a treaty-less global-XOL situation remains single-affaire through
+   commit.
+
+2. ars_situation_line_task_guard() protects only task dependencies on
+   UPDATE/DELETE. It does not guard INSERT, and it does not check whether a
+   deleted/moved line is still needed by Bordereau section ownership. A
+   treaty-less SituationLine used by an existing bordereau can therefore
+   lose that relationship unless another installed guard protects it; none is
+   registered in the repository migration history.
+
+3. ars_bordereau_line_section_guard() and ars_bordereau_link_guard() contain
+   the intended section-before-SituationLine locking and ownership checks,
+   but their lack of trigger registrations means those checks are not
+   enforced for a fresh migration install.
+
+4. ars_situation_link_guard() contains treaty-change checks, but it is not
+   attached to Situation in the repository history. Thus the current source
+   does not prevent a treaty change from invalidating existing links.
+
+Lock-order review
+~~~~~~~~~~~~~~~~~
+
+The intended order inside the relevant function bodies is internally
+consistent in the paths inspected:
+- Bordereau -> Situation -> TraiteAffaire -> TraiteSection ->
+  SituationLine.
+- WorkflowTask parents -> OrdrePaiement -> SituationLine.
+- Decaissement tuple -> OrdrePaiement, with reassignment locking two payment
+  orders in stable ID order.
+- Recovery movements are read/locked in Encaissement -> Decaissement ->
+  CashCall order.
+
+However, those observations do not close AUDIT-051. Several functions are
+not attached to triggers, SituationLine insertions lack the shared lock
+protocol, and no PostgreSQL two-session test has verified the races or
+deadlock behavior. A function-body lock order is not an enforced system-wide
+lock order until every relevant trigger is installed and all competing paths
+are tested.
+
+Final status and recommendation
+-------------------------------
+
+- Prisma schema v4: valid under the installed Prisma CLI.
+- Local Prisma migration inventory: 35 folders; latest is
+  20261206171636_contract_v5.
+- Contract migration: 866 lines; SQL header calls it contract v11.
+- Consolidated migration self-containment: NOT PASS. One called helper is
+  undefined and six defined guard functions have no trigger registration.
+- AUDIT-048: OPEN. Required ownership guards are not registered; line mutation
+  serialization and deletion behavior are not proven.
+- AUDIT-049: OPEN. The Situation guard is not registered and has not been
+  executed or concurrency-tested.
+- AUDIT-050: OPEN. The payment-side guards are partially registered, but the
+  WorkflowTask guard is not; task/payment concurrency is untested.
+- AUDIT-051: OPEN. Function-level order is not enough; several triggers are
+  missing and concurrency behavior is untested.
+
+Do not apply the contract migration to a working or production database. The
+next code review step is to make the current migration self-contained:
+define ars_section_affaire_locked(), attach every intended guard to the
+correct table and events, and add/verify serialization for SituationLine
+mutations. Then test the SQL and the named two-session scenarios on a
+disposable PostgreSQL database before considering deployment.
+
+Revision 12 implementation update (2026-12-07)
+----------------------------------------------
+
+The current SQL file is:
+server/prisma/migrations/20261206171636_contract_v5/migration.sql
+
+The migration folder identity remains unchanged. At this stage the SQL header
+called the file the consolidated DB contract, review revision 12, and no longer
+instructed the operator to apply separate scripts 03-06.
+
+Changes made:
+- Added ars_section_affaire_locked(). It locks TraiteSection, reads its
+  traiteId, then reads the owning TraiteAffaire.affaireId.
+- Added ars_affaire_detail_identity_guard() and attached it to UPDATE of
+  TraiteAffaire.affaireId / FacultativeAffaire.affaireId and DELETE on both
+  detail tables. The current trigger body blocks identity changes and
+  hard-deletion, consistent with the selected deactivate-only lifecycle.
+- Registered ars_bordereau_line_section_guard() for BordereauLine INSERT and
+  UPDATE of bordereauId/sectionId.
+- Registered ars_bordereau_link_guard() for the relevant Bordereau ownership
+  and payment-sensitive UPDATE columns.
+- Registered ars_situation_link_guard() for Situation.traiteId updates.
+- Registered ars_section_move_guard() for TraiteSection.traiteId updates.
+- Registered ars_sinistre_recovery_guard() for recovery relationship inserts
+  and updates.
+- Registered ars_workflow_task_guard() for WorkflowTask INSERT and UPDATE.
+- Preserved the existing Decaissement, OrdrePaiement, and SituationLine task
+  trigger registrations.
+
+The requested relation and trigger column names were checked against
+schema.prisma. Current status after revision 12: ars_section_affaire_locked() is defined; all
+six previously missing guards are registered; and the two detail-identity
+triggers are present.
+
+Remaining blockers:
+- SituationLine mutation serialization is not solved. The existing
+  ars_situation_line_task_guard() remains limited to UPDATE/DELETE and only
+  protects WorkflowTask dependencies. It does not guard INSERT or prevent
+  removing/reassigning a line still needed by a Bordereau.
+- ars_workflow_task_guard() locks and validates NEW parents, but does not
+  explicitly lock OLD parents on reassignment. This was not changed; its need
+  and safe ordering require targeted concurrency review.
+- These SQL changes have not been executed by PostgreSQL. Trigger creation,
+  function compilation, idempotency, and concurrent transaction behavior
+  remain unverified.
+- ars_bordereau_link_guard() is registered for UPDATE only, as specified in
+  the proposed patch, and its body depends on OLD. A new Bordereau with an
+  inconsistent direct affaire/situation pair and no section lines is not
+  checked by this trigger at INSERT time. Confirm whether a separate insert
+  validator or service-level validation is required for that case.
+
+Validation after the edits:
+- Prisma schema validation passed (the schema itself was not changed).
+- git diff --check passed for the migration SQL.
+- No migration was run and no database was queried or modified.
+
+Updated audit status:
+- Missing helper: addressed in source; PostgreSQL execution unverified.
+- Missing six trigger registrations: addressed in source; PostgreSQL execution
+  unverified.
+- AUDIT-048: OPEN pending a SituationLine protocol and concurrency tests.
+- AUDIT-049: PARTIAL; Situation guard is now attached, but unexecuted.
+- AUDIT-050: PARTIAL; WorkflowTask guard is now attached, but old-parent and
+  task/payment concurrency behavior is untested.
+- AUDIT-051: OPEN pending complete lock-order tests and transaction retry
+  verification.
+
+Do not apply revision 12 to a working or production database yet. First
+resolve the SituationLine and WorkflowTask concurrency design, then run
+fresh-install, idempotency, and two-session tests on a disposable PostgreSQL
+database.
+
+Follow-up lifecycle and fresh-install audit (2026-12-07)
+--------------------------------------------------------
+
+The read-only pasted review was inspected but not edited. This follow-up
+checks the detail-row deletion behavior and compares schema models with the
+complete local Prisma migration SQL inventory.
+
+Schema/migration coverage:
+- schema.prisma declares 79 models.
+- The 35 local migration SQL files create tables for 70 distinct models.
+- No @@map table-name overrides exist in schema.prisma; the four @map
+  annotations found are scalar column renames.
+- The following nine schema models have no CREATE TABLE statement in the
+  local migration history:
+  DataTransferJob, BackupJob, AffaireValidation, CotationRequest,
+  AffaireCoCourtier, TraiteSection, TraiteSectionPlacement, SinistreSap,
+  SinistreRecovery.
+- Both TraiteSection and SinistreRecovery are targets of triggers added to
+  revision 12. On a clean install from these migration files, CREATE TRIGGER
+  against either missing table will fail unless an untracked prerequisite
+  schema migration is supplied. Prisma schema validation does not detect this
+  migration-history gap.
+- No CREATE CONSTRAINT TRIGGER statement was found in the repository SQL
+  migrations. The schema's comment that exactly one detail is enforced by
+  deferred triggers is therefore not established by this migration history.
+
+Detail-row deletion findings:
+- The initial migration has TraiteAffaire.affaireId -> Affaire.id and
+  FacultativeAffaire.affaireId -> Affaire.id foreign keys with ON DELETE
+  RESTRICT. This prevents deleting the parent Affaire while its detail row
+  exists; it does not prevent deleting the detail row first.
+- The migration history has restrictive treaty-detail dependencies through
+  TreatyAccountRubrique, PmdInstalment, TreatyParameterVersion, and
+  TraiteLiquidation. It also has NonProportionalLine -> TraiteAffaire with
+  ON DELETE CASCADE, and Situation.traiteId -> TraiteAffaire with
+  ON DELETE SET NULL.
+- The schema declares TraiteSection.traiteId with ON DELETE CASCADE, but no
+  TraiteSection table or FK is created by the local migration history. Its
+  actual deployed delete behavior cannot be inferred from these files.
+- FacultativeAffaire has a restrictive GuaranteeLine dependency. Additional
+  related schema models are absent from migration history, so their effective
+  database constraints are not established by this checkout.
+- The UPDATE immutability trigger does not prohibit DELETE followed by INSERT.
+  Depending on which restrictive dependents exist, a detail can be deleted;
+  cascades or SET NULL actions may also remove or detach related records.
+  The migration history does not enforce the schema's exactly-one-detail
+  invariant at transaction commit.
+
+The user selected a no-hard-delete lifecycle: detail rows are retained and
+Affaire.isActive is used for deactivation. The follow-up SQL edit extends
+ars_affaire_detail_identity_guard() to reject DELETE on both detail tables and
+attaches it to DELETE as well as affaireId UPDATE. This blocks the
+delete/recreate path when this contract migration is installed. Parent Affaire
+deletion is also blocked while its detail FK remains.
+
+This does not enforce the separate exactly-one-detail invariant at creation
+time: an Affaire can still be inserted without a detail unless a deferred
+constraint is added. No such constraint trigger exists in the migration
+history, and it remains a release gap.
+
+The current SQL header is revision 13. The migration folder name remains
+20261206171636_contract_v5. It has only been executed in the approved
+ars_contract_audit test database, not in the project database.
+
+Test environment:
+- Docker's engine is unavailable, but local PostgreSQL 16 is running on
+  127.0.0.1:5432 and psql is installed.
+- With user approval, a separate database named ars_contract_audit was
+  created. The project database configured in server/.env was not migrated.
+- Prisma migrate diff replayed the 34 pre-contract migration folders in the
+  disposable database and compared their resulting schema with schema.prisma.
+  The generated SQL was kept in session scratch only, not as a repository
+  migration, because its data-preservation implications need review.
+
+Schema-reconciliation dry run (2026-12-07)
+-----------------------------------------
+
+The diff excluded contract_v5 so its missing-table trigger failure would not
+mask the schema comparison. Prisma generated a 1,478-line reconciliation:
+- 21 CREATE TYPE statements and 9 ALTER TYPE operations.
+- 9 CREATE TABLE statements, matching the nine schema models missing from
+  the local migration history.
+- 39 ALTER TABLE operations.
+- 15 DROP COLUMN clauses, including former fields whose replacements appear
+  to require data mapping/backfill.
+- No DROP TABLE operations.
+
+This is not safe to add or apply as-is to a database that may contain data.
+The diff includes removed/renamed fields (for example affaire assignment,
+reinsurer identifiers, payment step, exchange-rate currency, and sinistre
+period/SAP fields), required columns without a backfill for existing rows,
+and enum conversions. Prisma can derive structural SQL but cannot infer the
+business data mappings. No generated reconciliation SQL has been added to the
+repository or applied to the project database.
+
+Release decision remains NOT READY. The safe next step is to agree how to
+preserve/backfill the data affected by those changes, then produce a reviewed
+forward migration. After that, apply the full migration sequence to
+ars_contract_audit and run fresh-install, idempotency, catalog, and
+two-session concurrency tests. No project or production database was migrated.
+
+Disposable PostgreSQL execution (2026-12-07)
+---------------------------------------------
+
+Using the user-approved ars_contract_audit database on local PostgreSQL 16:
+- Prisma replayed the 34 migrations preceding contract_v5 for the diff; the
+  test database had the expected 70 pre-contract tables.
+- The generated 1,478-line schema reconciliation applied successfully to
+  that disposable database.
+- Contract revision 13 then applied successfully and was rerun successfully
+  to check idempotency.
+- PostgreSQL catalog inspection found all 11 expected ars_* triggers attached
+  to their intended tables.
+- A transaction-level test confirmed TraiteAffaire.affaireId reassignment and
+  physical deletion both raise the expected check violation; the test data was
+  rolled back.
+- These checks establish SQL creation/execution and the selected lifecycle
+  guard on this disposable database only. They do not prove data preservation
+  for existing databases or close concurrency audits.
+
+The generated reconciliation has not been added to the repository. Contract
+revision 13 still cannot pass a clean install from the checked-in migration
+history by itself because its two trigger targets among the missing models do
+not exist before contract_v5. A reviewed prerequisite migration is required.
+Two-session race tests remain outstanding, including SituationLine mutations,
+WorkflowTask old/new parent reassignment, and Bordereau/Situation ownership.
+
+The user confirmed that databases which ran the earlier migrations contain
+data that must be preserved. No generated reconciliation migration has been
+added; explicit data mappings and preflight checks are required before it can
+be made deployable.
+
+The user selected an additive-first strategy: retain legacy columns and fail
+clearly when values cannot be mapped. The generated Prisma diff has not yet
+been rewritten to implement that strategy.
+
+The disposable database also matched schema.prisma exactly after the
+reconciliation (`prisma migrate diff --from-url ... --to-schema-datamodel`
+reported no difference). That confirms structural parity only; PostgreSQL
+schema diff does not validate application behavior or data backfills.
+
+After generating Prisma Client from schema.prisma, `npm run build` failed with
+109 TypeScript errors across 19 files. The earlier successful build used the
+stale generated client. Current application code still references multiple
+removed fields (including `currencyId`, `stepNumber`, `reassureurCode`,
+`Sinistre.sap`, and `renewalReminderSent`) and does not provide several
+newly-required fields. Application/schema alignment is therefore another
+release blocker.
+
+The application alignment was kept out of scope at the user's request. The
+user-authorized ars_contract_audit database was dropped after the SQL checks;
+the project database was not changed. The 1,478-line scratch diff and copied
+pre-contract migration directory were also removed. The status at that point
+is historical; see the Revision 14 update below.
+
+Revision 14 update (2026-12-07)
+-------------------------------
+
+Migration sequence and staging:
+- Added prerequisite DDL for the nine models absent from the original history,
+  separate enum extensions, and an additive schema-v4 reconciliation before
+  the existing contract_v5 migration.
+- The reconciliation retains replaced legacy columns. For the two staging
+  Bordereau rows whose legacy reinsurer values were accounting numbers, the
+  user approved an exact, unique Reassureur.compteComptable fallback. The
+  legacy values remain in reassureurCodeLegacy.
+- A read-only preflight found one missing currency reference: XOF in Affaire
+  and BankAccount. The user approved adding Currency(code='XOF', label='XOF');
+  both existing currency values were retained.
+- All 38 migrations are now applied to the configured staging database
+  ars_reinsurance using server/.env. Prisma migrate status reports that the
+  database is up to date. No superseded standalone SQL scripts were executed.
+- The first additive-migration attempt failed on the missing XOF reference.
+  Its transaction rolled back; verification confirmed the old columns and
+  data remained intact. The approved XOF reference was added to the migration,
+  the migration was marked rolled back, and Prisma deploy then completed.
+
+Post-migration verification:
+- prisma validate passed; prisma migrate status passed.
+- Staging catalog checks found 16 shared global-lock triggers, one each for
+  the Bordereau, WorkflowTask, and SituationLine guards, and all three deferred
+  detail triggers.
+- Staging checks confirmed XOF exists, BOR-0001 and BOR-0003 retain their
+  original legacy values and resolve to REA-0005 / REA-0004 respectively, and
+  the legacy Affaire and Bordereau columns remain present.
+- On isolated PostgreSQL 16 databases, the 38-migration install and contract
+  rerun succeeded. Focused behavior checks passed for Bordereau INSERT
+  ownership, global XOL ownership, SituationLine INSERT protection,
+  WorkflowTask reassignment/dependency protection, and deferred Affaire detail
+  enforcement.
+- A two-session test confirmed a conflicting SituationLine INSERT waited for
+  the transaction-scoped global lock, then was rejected without invalidating
+  the global-XOL relationship.
+
+Still open:
+- The 109 TypeScript build errors previously found across 19 files remain
+  unresolved and outside this migration task.
+- Focused concurrency tests do not cover every payment, recovery, or parent
+  reassignment interleaving. The staging migration is applied, but backend
+  compatibility and broader runtime behavior remain deployment gates.

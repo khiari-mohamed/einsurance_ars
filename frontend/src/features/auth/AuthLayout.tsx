@@ -14,7 +14,7 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-background p-0 lg:p-4 gap-0 lg:gap-4">
       {/* ── Left panel ─────────────────────────────────────────────── */}
-      <div className="hidden lg:flex lg:w-[46%] xl:w-[44%] relative overflow-hidden rounded-[2rem] border border-border shadow-card">
+      <div className="anim-fade hidden lg:flex lg:w-[46%] xl:w-[44%] relative overflow-hidden rounded-[2rem] border border-border shadow-card">
         {/* Fallback tone shown when the image fails (on-premise / no internet) */}
         {imgFailed ? (
           <div className="absolute inset-0 bg-gradient-to-br from-[#181A17] via-[#222a1f] to-[#3b4c34]" />
@@ -63,7 +63,7 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
               premium et conçue pour les usages professionnels d'ARS Tunisie.
             </p>
 
-            <div className="space-y-4">
+            <div className="stagger space-y-4">
               <FeatureItem
                 icon={<Shield className="h-5 w-5" />}
                 title="Protection des données"
@@ -103,7 +103,7 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
           </div>
 
           {/* Card */}
-          <div className="rounded-[2rem] border border-border bg-card p-6 shadow-card sm:p-9">
+          <div className="anim-rise rounded-[2rem] border border-border bg-card p-6 shadow-card sm:p-9">
             <div className="mb-7">
               <h2 className="text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-[28px]">{title}</h2>
               <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{subtitle}</p>

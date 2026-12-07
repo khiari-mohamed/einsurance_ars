@@ -37,9 +37,9 @@ export default function NotificationBell() {
           aria-label="Notifications"
           className="relative h-12 w-12 rounded-full border border-border bg-card p-0 text-foreground shadow-card transition-all hover:-translate-y-0.5 hover:bg-card hover:shadow-pop"
         >
-          <Bell size={18} className="text-foreground" />
+          <Bell size={18} className={`text-foreground ${unreadCount > 0 ? 'animate-bell-ring' : ''}`} />
           {unreadCount > 0 && (
-            <Badge className="absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground hover:bg-destructive">
+            <Badge className="absolute -top-0.5 -right-0.5 flex animate-pop-in h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground hover:bg-destructive">
               {unreadCount}
             </Badge>
           )}
