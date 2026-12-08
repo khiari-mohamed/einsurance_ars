@@ -1282,7 +1282,7 @@ model GuaranteeLine {
 // XOL layers. [DB-RULE] exactly one parent (traiteId XOR facultativeId).
 // A FAC_OB affaire reaches this table through its TraiteAffaire (traiteId): no third parent needed (AUDIT-037).
 // Client: "pas de XOL sans PMD" => pmd is REQUIRED. epi / tauxPrime are NOT confirmed as mandatory => optional (v4).
-// [CDC p.2] primeAnnuelle = tauxPrime x EPI when both are known; otherwise the service stores the agreed amount.
+// [CDC p.2] primeAnnuelle = tauxPrime x EPI when both are known; otherwise an explicitly agreed amount is required.
 model NonProportionalLine {
   id                    String                     @id @default(uuid())
   traiteId              String?
@@ -1318,6 +1318,8 @@ model NonProportionalPlacement {
   reassureur            Reassureur                   @relation(fields: [reassureurId], references: [id])
   partPct               Decimal                      @db.Decimal(7, 4)
   isLeader              Boolean                      @default(false)
+  commissionMode        CommissionMode?
+  commissionForfait     Decimal?                     @db.Decimal(20, 3)
   tauxCommissionCedante Decimal                      @default(0) @db.Decimal(7, 4)
   tauxCommissionArs     Decimal                      @default(0) @db.Decimal(7, 4)
   primePourOrdre        Decimal                      @db.Decimal(20, 3)
@@ -1409,6 +1411,8 @@ model TraiteSection {
   formeCouverture   FormeCouverture
   branche           String?
   anneeSouscription Int
+  // Expected premium at 100% for this section; required for financial Bordereau generation.
+  primePrevisionnelle Decimal? @db.Decimal(20, 3)
   // [PR24 p.8] negotiated treaty terms "rétention compagnie, capacité traitée par forme de traité".
   // Both optional: stored as the agreed figures of this line / form / underwriting year.
   retention         Decimal?                 @db.Decimal(20, 3)
@@ -1687,6 +1691,7 @@ model SinistrePayment {
   notes          String?
   createdAt      DateTime                       @default(now())
   participations SinistrePaymentParticipation[]
+  bordereauLines BordereauLine[]
 
   @@index([sinistreId, datePaiement])
 }
@@ -2562,6 +2567,8 @@ model BordereauLine {
 
   sinistreId        String?
   sinistre          Sinistre?      @relation(fields: [sinistreId], references: [id])
+  sinistrePaymentId String?
+  sinistrePayment   SinistrePayment? @relation(fields: [sinistrePaymentId], references: [id], onDelete: Restrict)
   sectionId         String?
   section           TraiteSection? @relation(fields: [sectionId], references: [id])
   reassureurId      String?
@@ -2617,6 +2624,8 @@ model BordereauLine {
   @@index([sinistreId])
   @@index([sectionId])
   @@index([reassureurId])
+  // Cancellation releases this link; replacement transfers it to the new line.
+  @@unique([sinistrePaymentId, reassureurId])
 }
 
 // ============================================================

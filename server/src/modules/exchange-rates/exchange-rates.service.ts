@@ -74,7 +74,7 @@ export class ExchangeRatesService {
   }
 
   async createRate(dto: CreateRateDto) {
-    const currency = await this.prisma.currency.upsert({
+    await this.prisma.currency.upsert({
       where: { code: dto.currencyCode },
       update: dto.uniteCotation === undefined ? {} : { uniteCotation: dto.uniteCotation },
       create: {
@@ -98,7 +98,6 @@ export class ExchangeRatesService {
         isMonthly: dto.isMonthly ?? false,
       },
       create: {
-        currencyId: currency.id,
         currencyCode: dto.currencyCode,
         taux: dto.taux,
         source: dto.source ?? 'BCT',

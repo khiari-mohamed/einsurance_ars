@@ -163,7 +163,11 @@ export class ReportingService {
   // ── SAP report ───────────────────────────────────────────────────
 
   async getSAPReport(filters: { startDate?: string; endDate?: string }) {
-    const agg = await this.prisma.sinistre.aggregate({
+    const agg = await this.prisma.sinistreSap.aggregate({
+      where: {
+        ...(filters.startDate && { dateArrete: { gte: new Date(filters.startDate) } }),
+        ...(filters.endDate && { dateArrete: { lte: new Date(filters.endDate) } }),
+      },
       _sum: { sap: true },
       _count: { id: true },
     });
@@ -346,7 +350,7 @@ export class ReportingService {
         include: { affaire: { include: { cedante: true, facultativeData: true } } },
       }),
       this.prisma.decaissement.findMany({
-        where: { reassureurCode, dateDecaissement: { gte: dateFrom, lte: dateTo } },
+        where: { reassureur: { code: reassureurCode }, dateDecaissement: { gte: dateFrom, lte: dateTo } },
       }),
     ]);
 

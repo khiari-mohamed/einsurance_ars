@@ -50,12 +50,16 @@ export class SinistreCronService {
     this.logger.log('Treaty renewal reminder check (January 1st)');
 
     const now = new Date();
+    const currentYear = now.getFullYear();
     const threeMonthsLater = new Date(now.getFullYear(), now.getMonth() + 3, now.getDate());
 
     const expiring = await this.prisma.traiteAffaire.findMany({
       where: {
         dateEcheance: { gte: now, lte: threeMonthsLater },
-        renewalReminderSent: false,
+        OR: [
+          { dernierRappelRenouvellementAnnee: null },
+          { dernierRappelRenouvellementAnnee: { not: currentYear } },
+        ],
         affaire: { statut: 'PLACEMENT_REALISE', isActive: true },
       },
       include: { affaire: { include: { cedante: true } } },
@@ -74,7 +78,7 @@ export class SinistreCronService {
         }),
         this.prisma.traiteAffaire.update({
           where: { id: traite.id },
-          data: { renewalReminderSent: true },
+          data: { dernierRappelRenouvellementAnnee: currentYear },
         }),
       ]);
 
@@ -97,7 +101,7 @@ export class SinistreCronService {
 
     const stale = await this.prisma.cashCall.findMany({
       where: {
-        statut: { in: ['REINSUREUR_CONTACTE', 'EN_ATTENTE_PAIEMENT'] },
+        statut: { in: ['REASSUREUR_CONTACTE', 'EN_ATTENTE_PAIEMENT'] },
         updatedAt: { lt: threeDaysAgo },
       },
       include: { sinistre: { select: { numero: true, affaireId: true } } },

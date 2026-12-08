@@ -74,8 +74,10 @@ import {
   JournalEntryType,
   JournalEntryStatut,
   CommissionMode,
+  DocumentTypeCode,
   DocumentStatut,
   SituationSoldeDirection,
+  SinistreEventType,
   SinistreStatut,
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
@@ -204,7 +206,7 @@ async function seedPrinterConfigs() {
   }
 }
 
-async function seedCurrencies() {
+async function seedCurrencies(): Promise<void> {
   // [REAL] TND is the base currency throughout; USD/EUR/GBP appear
   // explicitly (CDC "TND, USD, Euro…", AON UK/AON Sweden/AON Germany in the
   // tiers lists implying GBP/EUR exposure).
@@ -214,19 +216,16 @@ async function seedCurrencies() {
     { code: 'EUR', label: 'Euro' },
     { code: 'GBP', label: 'Livre Sterling' },
   ];
-  const created: Record<string, string> = {};
   for (const c of currencies) {
-    const row = await prisma.currency.upsert({
+    await prisma.currency.upsert({
       where: { code: c.code },
       update: {},
       create: { code: c.code, label: c.label },
     });
-    created[c.code] = row.id;
   }
-  return created;
 }
 
-async function seedExchangeRates(currencyIds: Record<string, string>) {
+async function seedExchangeRates() {
   // [ASSUMPTION] Illustrative rates only. Audit §6.2: the real process is
   // "saisie manuelle (copier-coller)" from the BCT site, monthly. There is
   // no automated BCT feed to seed from — these rows exist purely so
@@ -242,7 +241,6 @@ async function seedExchangeRates(currencyIds: Record<string, string>) {
       where: { currencyCode_dateEffet: { currencyCode: r.code, dateEffet: new Date(r.dateEffet) } },
       update: {},
       create: {
-        currencyId: currencyIds[r.code],
         currencyCode: r.code,
         taux: r.taux,
         dateEffet: new Date(r.dateEffet),
@@ -549,7 +547,11 @@ async function attachPlaceholderConvention(target: { cedanteId?: string; reassur
     data: {
       nom: `Convention — ${label} (à téléverser)`,
       filePath: `/seed/placeholder/convention-${label.toLowerCase().replace(/\s+/g, '-')}.pdf`,
-      documentType: 'CONVENTION',
+      documentType: target.cedanteId
+        ? DocumentTypeCode.CONVENTION_CEDANTE
+        : target.reassureurId
+          ? DocumentTypeCode.CONVENTION_REASSUREUR
+          : DocumentTypeCode.CONVENTION_CO_COURTIER,
       statut: DocumentStatut.MANQUANT, // [FIXTURE] no real file attached
     },
   });
@@ -691,6 +693,7 @@ async function seedTraiteStarOmanRe(tiers: Awaited<ReturnType<typeof seedTiers>>
       traiteData: {
         create: {
           referenceTraite: 'STAR — Traité Dommages 2014-2015',
+          anneeSouscription: 2014,
           reassuranceType: ReassuranceType.PROPORTIONNEL,
           formeCouverture: FormeCouverture.EXCES_DE_PLEIN, // [REAL] "1st Surplus" / "2nd Surplus" layers
           dateEffet: new Date('2014-01-01'),
@@ -759,7 +762,7 @@ async function seedTraiteStarOmanRe(tiers: Awaited<ReturnType<typeof seedTiers>>
       type: BordereauType.FACTURE_PRIME_REASSURANCE_DEPOT,
       statut: BordereauStatut.EMIS,
       affaireId: affaire.id,
-      reassureurCode: tiers.omanRe.compteComptable,
+      reassureurId: tiers.omanRe.id,
       dateEmission: new Date('2014-01-01'),
       datePeriodeDebut: new Date('2014-01-01'),
       datePeriodeFin: new Date('2014-12-31'),
@@ -853,7 +856,7 @@ async function seedGatOilLybiaBordereaux(
       type: BordereauType.CESSION_REASSUREUR,
       statut: BordereauStatut.EMIS,
       affaireId: affaire.id,
-      reassureurCode: tiers.continentalRe.compteComptable,
+      reassureurId: tiers.continentalRe.id,
       dateEmission: new Date('2017-06-09'), // [REAL]
       currency: 'TND',
       montantTotal: 41.505, // [REAL] "PRIME NETTE"
@@ -1000,6 +1003,7 @@ async function seedSinistreFixture(affaire: Awaited<ReturnType<typeof seedFacult
           {
             actorId: userIds['manel.hammouda@arstunisie.com'],
             actorLabel: 'Manel Hammouda',
+            type: SinistreEventType.DECLARATION_RECUE,
             action: 'Déclaration reçue cédante',
             note: '[FIXTURE] Donnée de test — aucun sinistre réel ne correspond à cette écriture.',
           },
@@ -1046,8 +1050,8 @@ async function main() {
   await seedCompanyProfile();
   await seedPasswordPolicy();
   await seedPrinterConfigs();
-  const currencyIds = await seedCurrencies();
-  await seedExchangeRates(currencyIds);
+  await seedCurrencies();
+  await seedExchangeRates();
   const userIds = await seedUsers();
 
   console.log('  → Séquences & Plan Comptable (minimal — voir SEED_DATA_NOTES.md)');

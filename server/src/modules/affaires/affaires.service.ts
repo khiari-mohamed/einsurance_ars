@@ -1,7 +1,10 @@
 import {
   Injectable, NotFoundException, BadRequestException,
 } from '@nestjs/common';
-import { AffaireStatut, AffaireType, CommissionMode, NegotiationStatus } from '@prisma/client';
+import {
+  AffaireOrigine, AffaireStatut, AffaireType, CommissionMode, DocumentTypeCode, NegotiationStatus,
+  PayeurPrime, ReassuranceType, UserFonction,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { CommissionCalculatorService } from './commission-calculator.service';
@@ -11,6 +14,12 @@ import { AffaireWorkflowService } from './workflow.service';
 import { CreateAffaireDto } from './dto/create-affaire.dto';
 import { UpdateAffaireDto } from './dto/update-affaire.dto';
 import { CreateNegotiationDto, UpdateNegotiationDto } from './dto/negotiation.dto';
+import {
+  assertLegacyXolCommissionInputsResolved,
+  createTreatyDetail,
+  persistNonProportionalLayers,
+  persistTreatyCollections,
+} from './traites/treaty-detail.persistence';
 
 @Injectable()
 export class AffairesService {
@@ -54,8 +63,27 @@ export class AffairesService {
         include: {
           cedante: { select: { id: true, code: true, raisonSociale: true, compteComptable: true } },
           reassureurs: { include: { reassureur: { select: { id: true, code: true, raisonSociale: true } } } },
-          facultativeData: { include: { assure: true, guaranteeLines: true } },
-          traiteData: { include: { accountRubriques: true, pmdInstalments: true } },
+          facultativeData: {
+            include: {
+              assure: true,
+              guaranteeLines: true,
+              nonProportionalLines: {
+                orderBy: { ordre: 'asc' },
+                include: { placements: { include: { reassureur: true, installments: { orderBy: { numeroTranche: 'asc' } } } } },
+              },
+            },
+          },
+          traiteData: {
+            include: {
+              accountRubriques: true,
+              pmdInstalments: true,
+              sections: { orderBy: { ordre: 'asc' }, include: { placements: { include: { reassureur: true } }, rubrique: true } },
+              nonProportionalLines: {
+                orderBy: { ordre: 'asc' },
+                include: { placements: { include: { reassureur: true, installments: { orderBy: { numeroTranche: 'asc' } } } } },
+              },
+            },
+          },
           _count: { select: { sinistres: true, bordereaux: true } },
         },
         skip, take: limit,
@@ -72,11 +100,25 @@ export class AffairesService {
       include: {
         cedante: true,
         reassureurs: { include: { reassureur: { include: { bankAccounts: true } } } },
-        facultativeData: { include: { assure: true, guaranteeLines: { orderBy: { ordre: 'asc' } } } },
+        facultativeData: {
+          include: {
+            assure: true,
+            guaranteeLines: { orderBy: { ordre: 'asc' } },
+            nonProportionalLines: {
+              orderBy: { ordre: 'asc' },
+              include: { placements: { include: { reassureur: true, installments: { orderBy: { numeroTranche: 'asc' } } } } },
+            },
+          },
+        },
         traiteData: {
           include: {
             accountRubriques: { orderBy: { ordre: 'asc' } },
             pmdInstalments: { orderBy: { numeroTranche: 'asc' } },
+            sections: { orderBy: { ordre: 'asc' }, include: { rubrique: true, placements: { include: { reassureur: true } } } },
+            nonProportionalLines: {
+              orderBy: { ordre: 'asc' },
+              include: { placements: { include: { reassureur: true, installments: { orderBy: { numeroTranche: 'asc' } } } } },
+            },
           },
         },
         sinistres: { orderBy: { createdAt: 'desc' }, take: 5 },
@@ -91,6 +133,38 @@ export class AffairesService {
   }
 
   async create(dto: CreateAffaireDto, userId: string) {
+    const currencyCode = dto.currency ?? 'TND';
+    const [cedante, currency, chargeDossier, assure] = await Promise.all([
+      this.prisma.cedante.findFirst({
+        where: { id: dto.cedanteId, isActive: true },
+        select: { id: true },
+      }),
+      this.prisma.currency.findFirst({
+        where: { code: currencyCode, isActive: true },
+        select: { code: true },
+      }),
+      dto.chargeDossierId
+        ? this.prisma.user.findUnique({
+            where: { id: dto.chargeDossierId },
+            select: { id: true, isActive: true, fonctions: true },
+          })
+        : Promise.resolve(null),
+      dto.facultativeData
+        ? this.prisma.assure.findFirst({
+            where: { id: dto.facultativeData.assureId, isActive: true },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
+    if (!cedante) throw new BadRequestException('Cédante introuvable ou inactive');
+    if (!currency) throw new BadRequestException(`Devise introuvable ou inactive: ${currencyCode}`);
+    if (dto.chargeDossierId && (
+      !chargeDossier?.isActive || !chargeDossier.fonctions.includes(UserFonction.CHARGE_DOSSIER)
+    )) {
+      throw new BadRequestException('Le chargé de dossier doit être un utilisateur actif avec la fonction CHARGE_DOSSIER');
+    }
+    if (dto.facultativeData && !assure) throw new BadRequestException('Assuré introuvable ou inactif');
+
     const roe = dto.roe ?? (dto.currency && dto.currency !== 'TND'
       ? (await this.exchangeRates.getLatestRate(dto.currency)).taux
       : dto.roe);
@@ -98,32 +172,58 @@ export class AffairesService {
     if (dto.type === AffaireType.FACULTATIVE && !dto.facultativeData) {
       throw new BadRequestException('facultativeData requis pour type FACULTATIVE');
     }
-    if (dto.type === AffaireType.TRAITE && !dto.traiteData) {
-      throw new BadRequestException('traiteData requis pour type TRAITE');
+    const isTreaty = dto.type === AffaireType.TRAITE || dto.type === AffaireType.FAC_OB;
+    if (isTreaty && !dto.traiteData) {
+      throw new BadRequestException('traiteData requis pour type TRAITE ou FAC_OB');
     }
     if (dto.type === AffaireType.FACULTATIVE && dto.traiteData) {
       throw new BadRequestException('traiteData ne doit pas être fourni pour type FACULTATIVE');
     }
-    if (dto.type === AffaireType.TRAITE && dto.facultativeData) {
-      throw new BadRequestException('facultativeData ne doit pas être fourni pour type TRAITE');
+    if (isTreaty && dto.facultativeData) {
+      throw new BadRequestException('facultativeData ne doit pas être fourni pour type TRAITE ou FAC_OB');
     }
 
-      // Validate reinsurer shares — facultative: total = tauxCession; treaty: 100
-    // (facultativeData presence is guaranteed by the type checks above)
-    const expectedShareTotal =
-      dto.type === AffaireType.FACULTATIVE ? Number(dto.facultativeData!.tauxCession) : 100;
-    this.commissionCalc.validateShares(dto.reassureurs, expectedShareTotal);
-    this.assertNoDuplicateReassureurs(dto.reassureurs);
+    const reassureurs = dto.reassureurs ?? [];
+    if (
+      isTreaty
+      && dto.traiteData?.reassuranceType === ReassuranceType.NON_PROPORTIONNEL
+      && reassureurs.length > 0
+    ) {
+      throw new BadRequestException('Les réassureurs non proportionnels doivent être définis par couche');
+    }
+    if (dto.type === AffaireType.FACULTATIVE && dto.facultativeData?.reassuranceType === ReassuranceType.NON_PROPORTIONNEL && reassureurs.length > 0) {
+      throw new BadRequestException('Les réassureurs non proportionnels doivent être définis par couche');
+    }
+    if (dto.type === AffaireType.FACULTATIVE && dto.facultativeData?.reassuranceType === ReassuranceType.PROPORTIONNEL && reassureurs.length > 0) {
+      this.commissionCalc.validateShares(reassureurs, Number(dto.facultativeData!.tauxCession));
+      this.validateFacultativeReinsurerInputs(reassureurs);
+    }
+    this.assertNoDuplicateReassureurs(reassureurs);
 
     if (dto.type === AffaireType.FACULTATIVE) {
+      if (dto.facultativeData?.prime100Pct == null || dto.facultativeData.tauxCession == null) {
+        throw new BadRequestException('prime100Pct et tauxCession sont requis pour une affaire facultative');
+      }
+    }
+    if (dto.type === AffaireType.FACULTATIVE && dto.facultativeData?.reassuranceType === ReassuranceType.PROPORTIONNEL) {
       if (!(Number(dto.facultativeData!.prime100Pct) > 0)) {
         throw new BadRequestException('La prime 100% globale est obligatoire et doit être positive');
       }
-      this.validateFacultativeReinsurerInputs(dto.reassureurs);
     }
 
     // Validate reassureurs exist
-    const reassureurIds = dto.reassureurs.map((r) => r.reassureurId);
+    const layerReassureurIds = [
+      ...(dto.facultativeData?.nonProportionalLines ?? []).flatMap((line) =>
+        (line.placements ?? []).map((placement) => placement.reassureurId)),
+      ...(dto.traiteData?.sections ?? []).flatMap((section) =>
+        (section.placements ?? []).map((placement) => placement.reassureurId)),
+      ...(dto.traiteData?.nonProportionalLines ?? []).flatMap((line) =>
+        (line.placements ?? []).map((placement) => placement.reassureurId)),
+    ];
+    const reassureurIds = [...new Set([
+      ...reassureurs.map((r) => r.reassureurId),
+      ...layerReassureurIds,
+    ])];
     const found = await this.prisma.reassureur.findMany({
       where: { id: { in: reassureurIds }, isActive: true },
     });
@@ -140,7 +240,7 @@ export class AffairesService {
 
     const numero = await this.sequence.next('AFFAIRE');
 
-    let reassureurData: any[] = dto.reassureurs.map((r) => ({
+    let reassureurData: any[] = reassureurs.map((r) => ({
       reassureurId: r.reassureurId,
       partPct: r.partPct,
       prime100Pct: dto.type === AffaireType.FACULTATIVE
@@ -154,15 +254,19 @@ export class AffairesService {
     }));
 
     // Compute commission amounts if facultative
-    if (dto.type === AffaireType.FACULTATIVE && dto.facultativeData) {
+    if (
+      dto.type === AffaireType.FACULTATIVE
+      && dto.facultativeData?.reassuranceType === ReassuranceType.PROPORTIONNEL
+      && dto.facultativeData
+    ) {
       const fac = dto.facultativeData;
       const legacyPrime100 = Number(fac.prime100Pct);
       const legacyTauxCedante = Number(
-        fac.tauxCommissionCedante ?? dto.reassureurs[0]?.tauxCommissionCedante ?? 0,
+        fac.tauxCommissionCedante ?? reassureurs[0]?.tauxCommissionCedante ?? 0,
       );
       const results = this.commissionCalc.calculate({
         prime100Pct: legacyPrime100,
-        reassureurs: dto.reassureurs.map((r) => ({
+        reassureurs: reassureurs.map((r) => ({
           reassureurId: r.reassureurId,
           partPct: r.partPct,
           prime100Pct: legacyPrime100,
@@ -186,14 +290,18 @@ export class AffairesService {
         };
       });
     }
-    if (dto.type === AffaireType.TRAITE && dto.traiteData && dto.traiteData.primePrevisionnelle) {
+    if (
+      isTreaty
+      && dto.traiteData?.reassuranceType === ReassuranceType.PROPORTIONNEL
+      && dto.traiteData.primePrevisionnelle
+    ) {
       const primePrev = Number(dto.traiteData.primePrevisionnelle);
       const tauxCommCed = Number(dto.traiteData.tauxCommissionCedante ?? 0);
       const primeNetteCedante = this.round3(primePrev * (1 - tauxCommCed / 100));
 
       const results = this.treatyCalc.calculateTreatyDistribution({
         primeNetteCedante,
-        reassureurs: dto.reassureurs.map((r) => ({
+        reassureurs: reassureurs.map((r) => ({
           reassureurId: r.reassureurId,
           partPct: r.partPct,
           commissionMode: r.commissionMode ?? CommissionMode.CALCULABLE,
@@ -224,14 +332,17 @@ export class AffairesService {
           modePaiement: dto.modePaiement ?? 'PAR_AFFAIRE',
           currency: dto.currency ?? 'TND',
           roe,
-          chargeDossier: dto.chargeDossier,
           nom: dto.nom,
           renouvellementDetails: dto.renouvellementDetails,
+          origine: dto.origine ?? AffaireOrigine.NOUVELLE,
+          renouvelleDeId: dto.renouvelleDeId,
+          chargeDossierId: dto.chargeDossierId,
           reassureurs: { create: reassureurData },
           facultativeData: dto.facultativeData
             ? {
                 create: {
                   reassuranceType: dto.facultativeData.reassuranceType,
+                  payeurPrime: dto.facultativeData.payeurPrime ?? PayeurPrime.CEDANTE,
                   assureId: dto.facultativeData.assureId,
                   dateEffet: new Date(dto.facultativeData.dateEffet),
                   dateEcheance: new Date(dto.facultativeData.dateEcheance),
@@ -250,56 +361,20 @@ export class AffairesService {
                   // floating-point.
                   primeCedee: this.round3(
                     Number(dto.facultativeData.prime100Pct)
-                      * (dto.facultativeData.tauxCession / 100),
+                      * (Number(dto.facultativeData.tauxCession) / 100),
                   ),
                   tauxCommissionCedante: dto.facultativeData.tauxCommissionCedante,
                   commissionCedante: (dto.facultativeData.tauxCommissionCedante
-                    ?? dto.reassureurs[0]?.tauxCommissionCedante)
+                    ?? reassureurs[0]?.tauxCommissionCedante)
                     ? this.round3(
                         Number(dto.facultativeData.prime100Pct) *
-                          (dto.facultativeData.tauxCession / 100) *
+                          (Number(dto.facultativeData.tauxCession) / 100) *
                           (Number(dto.facultativeData.tauxCommissionCedante
-                            ?? dto.reassureurs[0]?.tauxCommissionCedante) / 100),
+                            ?? reassureurs[0]?.tauxCommissionCedante) / 100),
                       )
                     : null,
                   guaranteeLines: dto.facultativeData.guaranteeLines
                     ? { create: dto.facultativeData.guaranteeLines }
-                    : undefined,
-                },
-              }
-            : undefined,
-          traiteData: dto.traiteData
-            ? {
-                create: {
-                  referenceTraite: dto.traiteData.referenceTraite,
-                  reassuranceType: dto.traiteData.reassuranceType,
-                  formeCouverture: dto.traiteData.formeCouverture,
-                  dateEffet: new Date(dto.traiteData.dateEffet),
-                  dateEcheance: new Date(dto.traiteData.dateEcheance),
-                  modeRenouvellement: dto.traiteData.modeRenouvellement,
-                  dateAvisResiliation: dto.traiteData.dateAvisResiliation
-                    ? new Date(dto.traiteData.dateAvisResiliation)
-                    : undefined,
-                  zoneGeographique: dto.traiteData.zoneGeographique,
-                  branche: dto.traiteData.branche,
-                  produit: dto.traiteData.produit,
-                  garantie: dto.traiteData.garantie,
-                  periodicite: dto.traiteData.periodicite,
-                  primePrevisionnelle: dto.traiteData.primePrevisionnelle,
-                  pmd: dto.traiteData.pmd,
-                  tauxCommissionCedante: dto.traiteData.tauxCommissionCedante,
-                  commissionLiquidationArs: dto.traiteData.commissionLiquidationArs,
-                  seuilNotification: dto.traiteData.seuilNotification,
-                  accountRubriques: dto.traiteData.accountRubriques
-                    ? { create: dto.traiteData.accountRubriques }
-                    : undefined,
-                  pmdInstalments: dto.traiteData.pmdInstalments
-                    ? {
-                        create: dto.traiteData.pmdInstalments.map((p) => ({
-                          ...p,
-                          dateEcheance: new Date(p.dateEcheance),
-                        })),
-                      }
                     : undefined,
                 },
               }
@@ -312,6 +387,24 @@ export class AffairesService {
           traiteData: { include: { accountRubriques: true, pmdInstalments: true } },
         },
       });
+      if (dto.traiteData) {
+        await createTreatyDetail(
+          tx,
+          affaire.id,
+          dto.type,
+          dto.traiteData,
+          this.treatyCalc,
+          this.commissionCalc,
+        );
+      }
+      if (dto.facultativeData?.nonProportionalLines?.length) {
+        await persistNonProportionalLayers(
+          tx,
+          { facultativeId: affaire.facultativeData!.id },
+          dto.facultativeData.nonProportionalLines,
+          this.commissionCalc,
+        );
+      }
       await tx.documentChecklist.create({
         data: {
           affaireId: affaire.id,
@@ -326,11 +419,14 @@ export class AffairesService {
       return { affaire };
     });
 
-    if (dto.type === AffaireType.FACULTATIVE && dto.reassureurs.length > 0) {
+    if (
+      dto.type === AffaireType.FACULTATIVE
+      && dto.facultativeData?.reassuranceType === ReassuranceType.PROPORTIONNEL
+      && reassureurs.length > 0
+    ) {
       await this.recalculateCommissions(affaire.id);
-      return this.findOne(affaire.id);
     }
-    return affaire;
+    return this.findOne(affaire.id);
   }
 
   async update(id: string, dto: UpdateAffaireDto, userId: string) {
@@ -351,14 +447,34 @@ export class AffairesService {
       }
     }
 
-    if (dto.type && dto.type !== affaire.type) {
-      throw new BadRequestException('Le type d\'affaire (Facultative/Traité) ne peut pas être modifié après création');
-    }
     if (dto.facultativeData && affaire.type !== AffaireType.FACULTATIVE) {
       throw new BadRequestException('Cette affaire n\'est pas de type FACULTATIVE');
     }
-    if (dto.traiteData && affaire.type !== AffaireType.TRAITE) {
-      throw new BadRequestException('Cette affaire n\'est pas de type TRAITE');
+    if (dto.traiteData && affaire.type !== AffaireType.TRAITE && affaire.type !== AffaireType.FAC_OB) {
+      throw new BadRequestException('Cette affaire n\'est pas de type TRAITE ou FAC_OB');
+    }
+    if (dto.currency !== undefined) {
+      const currency = await this.prisma.currency.findFirst({
+        where: { code: dto.currency, isActive: true },
+        select: { code: true },
+      });
+      if (!currency) throw new BadRequestException(`Devise introuvable ou inactive: ${dto.currency}`);
+    }
+    if (dto.chargeDossierId) {
+      const chargeDossier = await this.prisma.user.findUnique({
+        where: { id: dto.chargeDossierId },
+        select: { id: true, isActive: true, fonctions: true },
+      });
+      if (!chargeDossier?.isActive || !chargeDossier.fonctions.includes(UserFonction.CHARGE_DOSSIER)) {
+        throw new BadRequestException('Le chargé de dossier doit être un utilisateur actif avec la fonction CHARGE_DOSSIER');
+      }
+    }
+    if (dto.facultativeData?.assureId) {
+      const assure = await this.prisma.assure.findFirst({
+        where: { id: dto.facultativeData.assureId, isActive: true },
+        select: { id: true },
+      });
+      if (!assure) throw new BadRequestException('Assuré introuvable ou inactif');
     }
 
     if (dto.facultativeData?.dateEffet || dto.facultativeData?.dateEcheance) {
@@ -378,18 +494,55 @@ export class AffairesService {
       throw new BadRequestException('La prime 100% globale doit être positive');
     }
 
-    // Facultative: shares total tauxCession (also re-checked when only the rate changes); treaty: 100
+    const storedReassuranceType = affaire.facultativeData?.reassuranceType ?? affaire.traiteData?.reassuranceType;
     const effectiveTauxCession =
       dto.facultativeData?.tauxCession ?? Number(affaire.facultativeData?.tauxCession ?? 0);
-    const expectedShareTotal =
-      affaire.type === AffaireType.FACULTATIVE ? effectiveTauxCession : 100;
-    const sharesToCheck =
-      dto.reassureurs ??
-      (affaire.type === AffaireType.FACULTATIVE && dto.facultativeData?.tauxCession !== undefined
-        ? affaire.reassureurs.map((r) => ({ partPct: Number(r.partPct) }))
-        : undefined);
-    if (sharesToCheck) {
-      this.commissionCalc.validateShares(sharesToCheck, expectedShareTotal);
+    if (
+      storedReassuranceType === ReassuranceType.NON_PROPORTIONNEL
+      && dto.reassureurs?.length
+    ) {
+      throw new BadRequestException('Les réassureurs non proportionnels doivent être définis par couche');
+    }
+    if (
+      dto.traiteData
+      && storedReassuranceType === ReassuranceType.PROPORTIONNEL
+      && dto.traiteData.nonProportionalLines?.length
+    ) {
+      throw new BadRequestException('Un traité proportionnel ne peut pas recevoir de couches XOL');
+    }
+    if (
+      dto.traiteData
+      && storedReassuranceType === ReassuranceType.NON_PROPORTIONNEL
+      && dto.traiteData.sections?.length
+    ) {
+      throw new BadRequestException('Un traité non proportionnel ne peut pas recevoir de sections');
+    }
+    if (
+      dto.facultativeData
+      && storedReassuranceType === ReassuranceType.PROPORTIONNEL
+      && dto.facultativeData.nonProportionalLines?.length
+    ) {
+      throw new BadRequestException('Une affaire facultative proportionnelle ne peut pas recevoir de couches XOL');
+    }
+    if (dto.reassureurs?.length) {
+      const ids = [...new Set(dto.reassureurs.map((r) => r.reassureurId))];
+      const activeReassureurs = await this.prisma.reassureur.findMany({
+        where: { id: { in: ids }, isActive: true },
+        select: { id: true },
+      });
+      if (activeReassureurs.length !== ids.length) {
+        throw new BadRequestException('Un ou plusieurs réassureurs sont introuvables ou inactifs');
+      }
+    }
+    if (
+      storedReassuranceType === ReassuranceType.PROPORTIONNEL
+      && affaire.type === AffaireType.FACULTATIVE
+    ) {
+      const sharesToCheck = dto.reassureurs
+        ?? (dto.facultativeData?.tauxCession !== undefined
+          ? affaire.reassureurs.map((r) => ({ partPct: Number(r.partPct) }))
+          : undefined);
+      if (sharesToCheck) this.commissionCalc.validateShares(sharesToCheck, effectiveTauxCession);
     }
     if (dto.reassureurs) {
       this.assertNoDuplicateReassureurs(dto.reassureurs);
@@ -406,13 +559,13 @@ export class AffairesService {
         await tx.affaireReassureur.deleteMany({ where: { affaireId: id } });
       }
 
-      return tx.affaire.update({
+      const updatedAffaire = await tx.affaire.update({
         where: { id },
         data: {
           ...(dto.modePaiement && { modePaiement: dto.modePaiement }),
           ...(dto.currency && { currency: dto.currency }),
           ...(dto.roe !== undefined && { roe: dto.roe }),
-          ...(dto.chargeDossier !== undefined && { chargeDossier: dto.chargeDossier }),
+          ...(dto.chargeDossierId !== undefined && { chargeDossierId: dto.chargeDossierId }),
           ...(dto.nom !== undefined && { nom: dto.nom }),
           ...(dto.renouvellementDetails !== undefined && { renouvellementDetails: dto.renouvellementDetails }),
           ...(dto.reassureurs && {
@@ -434,11 +587,11 @@ export class AffairesService {
           ...(dto.facultativeData && {
             facultativeData: {
               update: {
-                ...(dto.facultativeData.reassuranceType !== undefined && { reassuranceType: dto.facultativeData.reassuranceType }),
                 ...(dto.facultativeData.assureId !== undefined && { assure: { connect: { id: dto.facultativeData.assureId } } }),
                 ...(dto.facultativeData.dateEffet && { dateEffet: new Date(dto.facultativeData.dateEffet) }),
                 ...(dto.facultativeData.dateEcheance && { dateEcheance: new Date(dto.facultativeData.dateEcheance) }),
                 ...(dto.facultativeData.modeRenouvellement !== undefined && { modeRenouvellement: dto.facultativeData.modeRenouvellement }),
+                ...(dto.facultativeData.payeurPrime !== undefined && { payeurPrime: dto.facultativeData.payeurPrime }),
                 ...(dto.facultativeData.paysAssure !== undefined && { paysAssure: dto.facultativeData.paysAssure }),
                 ...(dto.facultativeData.branche !== undefined && { branche: dto.facultativeData.branche }),
                 ...(dto.facultativeData.produit !== undefined && { produit: dto.facultativeData.produit }),
@@ -485,9 +638,11 @@ export class AffairesService {
             traiteData: {
               update: {
                 ...(dto.traiteData.referenceTraite !== undefined && { referenceTraite: dto.traiteData.referenceTraite }),
-                ...(dto.traiteData.reassuranceType !== undefined && { reassuranceType: dto.traiteData.reassuranceType }),
                 ...(dto.traiteData.formeCouverture !== undefined && { formeCouverture: dto.traiteData.formeCouverture }),
-                ...(dto.traiteData.dateEffet && { dateEffet: new Date(dto.traiteData.dateEffet) }),
+                ...(dto.traiteData.dateEffet && {
+                  dateEffet: new Date(dto.traiteData.dateEffet),
+                  anneeSouscription: new Date(dto.traiteData.dateEffet).getUTCFullYear(),
+                }),
                 ...(dto.traiteData.dateEcheance && { dateEcheance: new Date(dto.traiteData.dateEcheance) }),
                 ...(dto.traiteData.modeRenouvellement !== undefined && { modeRenouvellement: dto.traiteData.modeRenouvellement }),
                 ...(dto.traiteData.dateAvisResiliation !== undefined && {
@@ -503,18 +658,6 @@ export class AffairesService {
                 ...(dto.traiteData.commissionLiquidationArs !== undefined && { commissionLiquidationArs: dto.traiteData.commissionLiquidationArs }),
                 ...(dto.traiteData.seuilNotification !== undefined && { seuilNotification: dto.traiteData.seuilNotification }),
                 ...(dto.traiteData.periodicite && { periodicite: dto.traiteData.periodicite }),
-                ...(dto.traiteData.accountRubriques !== undefined && {
-                  accountRubriques: { deleteMany: {}, create: dto.traiteData.accountRubriques },
-                }),
-                ...(dto.traiteData.pmdInstalments !== undefined && {
-                  pmdInstalments: {
-                    deleteMany: {},
-                    create: dto.traiteData.pmdInstalments.map((p) => ({
-                      ...p,
-                      dateEcheance: new Date(p.dateEcheance),
-                    })),
-                  },
-                }),
               },
             },
           }),
@@ -526,18 +669,50 @@ export class AffairesService {
           traiteData: { include: { accountRubriques: true, pmdInstalments: true } },
         },
       });
+      if (dto.traiteData && affaire.traiteData) {
+        await persistTreatyCollections(
+          tx,
+          affaire.traiteData.id,
+          dto.traiteData,
+          this.commissionCalc,
+        );
+      }
+      if (
+        dto.facultativeData?.nonProportionalLines !== undefined
+        && affaire.facultativeData
+      ) {
+        await assertLegacyXolCommissionInputsResolved(
+          tx,
+          { facultativeId: affaire.facultativeData.id },
+          dto.facultativeData.nonProportionalLines,
+        );
+        await tx.nonProportionalLine.deleteMany({
+          where: { facultativeId: affaire.facultativeData.id },
+        });
+        await persistNonProportionalLayers(
+          tx,
+          { facultativeId: affaire.facultativeData.id },
+          dto.facultativeData.nonProportionalLines,
+          this.commissionCalc,
+        );
+      }
+      return updatedAffaire;
     });
 
     // Cascade commission recalculation if financial data changed (Facultative)
-    if (updated.type === AffaireType.FACULTATIVE && (
+    if (
+      updated.type === AffaireType.FACULTATIVE
+      && updated.facultativeData?.reassuranceType === ReassuranceType.PROPORTIONNEL
+      && (
       dto.facultativeData?.prime100Pct !== undefined ||
       dto.facultativeData?.tauxCession !== undefined ||
       dto.facultativeData?.tauxCommissionCedante !== undefined ||
       dto.reassureurs
-    )) {
+      )
+    ) {
       await this.recalculateCommissions(id);
     }
-    if (updated.type === AffaireType.TRAITE && (
+    if ((updated.type === AffaireType.TRAITE || updated.type === AffaireType.FAC_OB) && (
       dto.traiteData?.primePrevisionnelle !== undefined ||
       dto.traiteData?.tauxCommissionCedante !== undefined ||
       dto.reassureurs
@@ -549,7 +724,7 @@ export class AffairesService {
       data: { userId, action: 'AFFAIRE_UPDATED', entityType: 'Affaire', entityId: id },
     });
 
-    return updated;
+    return this.findOne(id);
   }
 
   async changeStatus(id: string, statut: AffaireStatut, userId: string) {
@@ -642,7 +817,12 @@ export class AffairesService {
       include: { facultativeData: true, reassureurs: true },
     });
 
-    if (affaire.type !== AffaireType.FACULTATIVE || !affaire.facultativeData) return;
+    if (
+      affaire.type !== AffaireType.FACULTATIVE
+      || !affaire.facultativeData
+      || affaire.facultativeData.reassuranceType !== ReassuranceType.PROPORTIONNEL
+      || affaire.reassureurs.length === 0
+    ) return;
 
     const fac = affaire.facultativeData;
 
@@ -692,7 +872,11 @@ export class AffairesService {
       include: { traiteData: true, reassureurs: true },
     });
 
-    if (affaire.type !== AffaireType.TRAITE || !affaire.traiteData) return;
+    if (
+      (affaire.type !== AffaireType.TRAITE && affaire.type !== AffaireType.FAC_OB)
+      || !affaire.traiteData
+      || affaire.traiteData.reassuranceType !== ReassuranceType.PROPORTIONNEL
+    ) return;
 
     const traite = affaire.traiteData;
     const primePrevisionnelle = Number(traite.primePrevisionnelle ?? 0);
@@ -743,28 +927,36 @@ export class AffairesService {
   private getDefaultChecklistItems(
     reassureurs: { id: string; raisonSociale: string }[],
   ) {
-    const items: { documentType: string; libelle: string; isMandatory: boolean; ordre: number }[] = [
-      { documentType: 'NOTE_DE_SYNTHESE', libelle: 'Note de Synthèse', isMandatory: true, ordre: 1 },
-      { documentType: 'SLIP_COTATION', libelle: 'Slip de cotation', isMandatory: true, ordre: 2 },
-      { documentType: 'ORDRE_ASSURANCE', libelle: "Ordre d'assurance (signé)", isMandatory: true, ordre: 3 },
-      { documentType: 'SLIP_COUVERTURE', libelle: 'Slip de couverture (signé + approuvé)', isMandatory: true, ordre: 4 },
-      { documentType: 'BORDEREAU_CESSION_CEDANTE', libelle: 'Bordereau de cession cédante', isMandatory: true, ordre: 5 },
-      { documentType: 'CONVENTION_CEDANTE', libelle: 'Convention cédante', isMandatory: true, ordre: 6 },
+    const items: {
+      documentType: DocumentTypeCode;
+      libelle: string;
+      isMandatory: boolean;
+      ordre: number;
+      reassureurId?: string;
+    }[] = [
+      { documentType: DocumentTypeCode.NOTE_SYNTHESE, libelle: 'Note de Synthèse', isMandatory: true, ordre: 1 },
+      { documentType: DocumentTypeCode.SLIP_COTATION, libelle: 'Slip de cotation', isMandatory: true, ordre: 2 },
+      { documentType: DocumentTypeCode.ORDRE_ASSURANCE, libelle: "Ordre d'assurance (signé)", isMandatory: true, ordre: 3 },
+      { documentType: DocumentTypeCode.SLIP_COUVERTURE, libelle: 'Slip de couverture (signé + approuvé)', isMandatory: true, ordre: 4 },
+      { documentType: DocumentTypeCode.BORDEREAU_CESSION_CEDANTE, libelle: 'Bordereau de cession cédante', isMandatory: true, ordre: 5 },
+      { documentType: DocumentTypeCode.CONVENTION_CEDANTE, libelle: 'Convention cédante', isMandatory: true, ordre: 6 },
     ];
 
     let ordre = items.length + 1;
     for (const r of reassureurs) {
       items.push({
-        documentType: `BORDEREAU_CESSION_REASSUREUR_${r.id}`,
+        documentType: DocumentTypeCode.BORDEREAU_CESSION_REASSUREUR,
         libelle: `Bordereau de cession — ${r.raisonSociale}`,
         isMandatory: true,
         ordre: ordre++,
+        reassureurId: r.id,
       });
       items.push({
-        documentType: `CONVENTION_REASSUREUR_${r.id}`,
+        documentType: DocumentTypeCode.CONVENTION_REASSUREUR,
         libelle: `Convention réassureur — ${r.raisonSociale}`,
         isMandatory: true,
         ordre: ordre++,
+        reassureurId: r.id,
       });
     }
     return items;

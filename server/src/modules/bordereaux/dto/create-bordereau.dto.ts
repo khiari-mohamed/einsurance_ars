@@ -19,6 +19,11 @@ export class BordereauInstallmentDto {
 
 export class BordereauLineDto {
   @Trim() @IsString() @MaxLength(500) libelle!: string;
+  @IsOptional() @IsUUID() sinistreId?: string;
+  @IsOptional() @IsUUID() sinistrePaymentId?: string;
+  @IsOptional() @IsUUID() sectionId?: string;
+  @IsOptional() @IsUUID() reassureurId?: string;
+  @IsOptional() @IsInt() @Min(1900) @Max(2200) anneeSouscription?: number;
   @IsOptional() @Trim() @IsString() @MaxLength(100) numeroSinistre?: string;
   @IsOptional() @Trim() @IsString() @MaxLength(255) assure?: string;
   @IsOptional() @Trim() @IsString() @MaxLength(100) branche?: string;

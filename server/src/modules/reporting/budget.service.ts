@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
@@ -6,18 +6,27 @@ export class BudgetService {
   constructor(private prisma: PrismaService) {}
 
   async setTarget(data: { annee: number; mois?: number; cedanteId?: string; reassureurCode?: string; targetCA: number }) {
-    return this.prisma.budgetTarget.upsert({
-      where: {
-        annee_mois_cedanteId_reassureurCode: {
-          annee: data.annee,
-          mois: data.mois ?? null as any,
-          cedanteId: data.cedanteId ?? null as any,
-          reassureurCode: data.reassureurCode ?? null as any,
-        },
-      },
-      update: { targetCA: data.targetCA },
-      create: data,
-    });
+    const reassureur = data.reassureurCode
+      ? await this.prisma.reassureur.findUnique({ where: { code: data.reassureurCode }, select: { id: true } })
+      : null;
+    if (data.reassureurCode && !reassureur) {
+      throw new BadRequestException(`Réassureur introuvable: ${data.reassureurCode}`);
+    }
+
+    const key = {
+      annee: data.annee,
+      mois: data.mois ?? null,
+      cedanteId: data.cedanteId ?? null,
+      reassureurId: reassureur?.id ?? null,
+    };
+    const existing = await this.prisma.budgetTarget.findFirst({ where: key });
+    if (existing) {
+      return this.prisma.budgetTarget.update({
+        where: { id: existing.id },
+        data: { targetCA: data.targetCA },
+      });
+    }
+    return this.prisma.budgetTarget.create({ data: { ...key, targetCA: data.targetCA } });
   }
 
   async refreshActuals(annee: number) {

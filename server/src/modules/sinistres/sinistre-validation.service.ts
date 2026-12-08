@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { SinistreStatut } from '@prisma/client';
+import { SinistreEventType, SinistreStatut } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../../shared/services/notification.service';
 
@@ -25,6 +25,7 @@ export class SinistreValidationService {
           sinistreId,
           actorId: userId,
           actorLabel: 'Direction Réassurance',
+          type: SinistreEventType.VALIDATION_DEMANDEE,
           action: 'Soumis pour validation Direction Générale',
           note,
         },
@@ -72,6 +73,7 @@ export class SinistreValidationService {
           sinistreId,
           actorId: userId,
           actorLabel: 'Direction Générale',
+          type: SinistreEventType.VALIDE,
           action: 'Validé par la Direction Générale',
           note,
         },
@@ -114,6 +116,7 @@ export class SinistreValidationService {
           sinistreId,
           actorId: userId,
           actorLabel: 'Direction Générale',
+          type: SinistreEventType.REJETE,
           action: `Rejeté: ${motif}`,
           note: motif,
         },

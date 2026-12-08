@@ -1,147 +1,136 @@
-import {
-  IsString, IsEnum, IsOptional, IsNumber, IsBoolean, IsArray,
-  ValidateNested, IsDateString, Min, Max, ArrayMinSize,
-} from 'class-validator';
-import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
 import {
-  AffaireType, ModePaiement, ReassuranceType, FormeCouverture,
-  ModeRenouvellement, Periodicite, CommissionMode,
-} from '@prisma/client';
+  IsArray, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, MaxLength, Min,
+  ValidateNested,
+} from 'class-validator';
+import { AffaireOrigine, AffaireType, ModePaiement, ReassuranceType } from '@prisma/client';
+import {
+  PCT_TOLERANCE, RATE, isBlankArray, isNil, sum, trimToNull, upper,
+} from './shared/dto-helpers';
+import { ShapeCheck, reinsurerListIssues } from './shared/validators';
+import { AffaireReassureurDto } from './shared/affaire-reassureur.dto';
+import { FacultativeDataDto } from '../facultative/dto/facultative-data.dto';
+import { TraiteDataDto } from '../traites/dto/traite-data.dto';
 
-const emptyToNull = ({ value }: { value: unknown }) => (value === '' ? null : value);
+// Re-exports so existing `import { … } from './create-affaire.dto'` keep compiling.
+export { AffaireReassureurDto } from './shared/affaire-reassureur.dto';
+export { GuaranteeLineDto } from './shared/guarantee-line.dto';
+export { FacultativeDataDto } from '../facultative/dto/facultative-data.dto';
+export {
+  TraiteDataDto,
+  TreatyAccountRubriqueDto,
+  PmdInstalmentDto,
+} from '../traites/dto/traite-data.dto';
 
-// ── Reinsurer participation line ──────────────────────────────────
-export class AffaireReassureurDto {
-  @ApiProperty() @IsString() reassureurId: string;
-  @ApiProperty({ description: 'Participation % — total = taux de cession en facultative, 100% en traité' })
-  @IsNumber() @Min(0.0001) @Max(100) partPct: number;
-  @ApiPropertyOptional({ description: 'Ancienne valeur par réassureur, ignorée au profit de la prime 100% globale' })
-  @IsOptional() @IsNumber() @Min(0) prime100Pct?: number;
-  @ApiPropertyOptional({ description: 'Taux de commission cédante propre à ce réassureur' })
-  @IsOptional() @IsNumber() @Min(0) @Max(100) tauxCommissionCedante?: number;
-  @ApiPropertyOptional() @IsOptional() @IsBoolean() isLeader?: boolean;
-  @ApiPropertyOptional({ enum: CommissionMode }) @IsOptional() @IsEnum(CommissionMode) commissionMode?: CommissionMode;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(100) tauxCommissionArs?: number;
-  // FIX (Affaires pass): had no lower bound at all — a negative forfait
-  // commission is not a meaningful value in any of the source material and
-  // would flow straight into primeNetteReassureur unchecked.
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) commissionForfait?: number;
+/**
+ * Rules that tie the header to its detail. They are anchored on `type` ON PURPOSE: UpdateAffaireDto omits
+ * `type`, so none of them can fire on a partial update where the other side is simply "not sent".
+ * (class-validator reports all of them on the property name `type`.)
+ */
+function affaireShapeIssues(o: any): string[] {
+  const issues: string[] = [];
+  const type: AffaireType | undefined = o.type;
+  const fac = o.facultativeData;
+  const tr = o.traiteData;
+
+  // 1. exactly one detail, matching the type (Prisma: facultativeData XOR traiteData; FAC_OB -> traiteData)
+  if (type === AffaireType.FACULTATIVE) {
+    if (isNil(fac)) issues.push('type FACULTATIVE: facultativeData obligatoire');
+    if (!isNil(tr)) issues.push('type FACULTATIVE: traiteData interdit');
+  } else if (type === AffaireType.TRAITE || type === AffaireType.FAC_OB) {
+    if (isNil(tr)) issues.push(`type ${type}: traiteData obligatoire (FAC/OB = traité, réunion 04/12/2026)`);
+    if (!isNil(fac)) issues.push(`type ${type}: facultativeData interdit`);
+  }
+
+  // 2. header reinsurers vs the detail
+  const detailType: ReassuranceType | undefined = fac?.reassuranceType ?? tr?.reassuranceType;
+  const reassureurs: any[] = Array.isArray(o.reassureurs) ? o.reassureurs : [];
+  if (detailType === ReassuranceType.NON_PROPORTIONNEL && reassureurs.length > 0)
+    issues.push(
+      'non proportionnel: réassureurs, parts et commissions se saisissent PAR COUCHE (nonProportionalLines[].placements); ' +
+        'le récapitulatif global est calculé par le service (réunion 04/12/2026)',
+    );
+  if (
+    type === AffaireType.FACULTATIVE &&
+    detailType === ReassuranceType.PROPORTIONNEL &&
+    reassureurs.length > 0 &&
+    typeof fac?.tauxCession === 'number' &&
+    sum(reassureurs.map((r) => r?.partPct)) > fac.tauxCession + PCT_TOLERANCE
+  )
+    issues.push('facultative: Σ des parts des réassureurs > taux de cession (égalité exigée au placement réalisé, par le service)');
+
+  // 3. renewal
+  if (!isNil(o.renouvelleDeId) && o.origine === AffaireOrigine.NOUVELLE)
+    issues.push('renouvelleDeId fourni mais origine = NOUVELLE');
+
+  // 4. ROE only makes sense for a foreign currency (the "required when non-TND and not EN_COTATION" rule is a DB/service rule)
+  const currency = (o.currency ?? 'TND') as string;
+  if (!isNil(o.roe) && currency === 'TND' && Number(o.roe) !== 1)
+    issues.push('roe inutile en TND (devise de référence)');
+
+  return issues;
 }
 
-// ── Shared nested DTOs ───────────────────────────────────────────
-export class GuaranteeLineDto {
-  @ApiProperty() @IsString() garantie: string;
-  @ApiProperty() @IsNumber() @Min(0) capitauxAssures100: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() ordre?: number;
-}
-
-export class TreatyAccountRubriqueDto {
-  @ApiProperty() @IsString() rubrique: string;
-  @ApiProperty() @IsString() compteReference: string;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() ordre?: number;
-}
-
-export class PmdInstalmentDto {
-  @ApiProperty() @IsNumber() @Min(1) numeroTranche: number;
-  @ApiProperty({ example: '2024-03-31' }) @IsDateString() dateEcheance: string;
-  @ApiProperty() @IsNumber() @Min(0) montant: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(100) tauxDeduction?: number;
-}
-
-// ── Facultative financial data (Tab B) ───────────────────────────
-export class FacultativeDataDto {
-  @ApiProperty({ enum: ReassuranceType }) @IsEnum(ReassuranceType) reassuranceType: ReassuranceType;
-  @ApiProperty() @IsString() assureId: string;
-  @ApiPropertyOptional({ nullable: true, description: 'Numéro de police cédante facultatif' })
-  @IsOptional() @Transform(emptyToNull) @IsString() numeroPoliceCedante?: string | null;
-  @ApiProperty({ example: '2024-01-01' })
-  @IsDateString({}, { message: "La date d'effet est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
-  dateEffet: string;
-  @ApiProperty({ example: '2025-01-01' })
-  @IsDateString({}, { message: "La date d'échéance est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
-  dateEcheance: string;
-  @ApiPropertyOptional({ enum: ModeRenouvellement }) @IsOptional() @IsEnum(ModeRenouvellement) modeRenouvellement?: ModeRenouvellement;
-  @ApiPropertyOptional() @IsOptional() @IsString() paysAssure?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() branche?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() produit?: string;
-  @ApiPropertyOptional({ description: 'Garantie/couverture unique de l’affaire' })
-  @IsOptional() @IsString() garantie?: string;
-
-  @ApiProperty({ description: 'Prime 100% globale de l’affaire, commune à tous les réassureurs' })
-  @IsNumber() @Min(0.0001) prime100Pct: number;
-  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Transform(emptyToNull) @IsNumber() @Min(0) @Max(999.9999) tauxPrime?: number | null;
-  @ApiProperty() @IsNumber() @Min(0) @Max(100) tauxCession: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(100) tauxCommissionCedante?: number;
-
-  @ApiPropertyOptional({ type: [GuaranteeLineDto] })
-  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => GuaranteeLineDto)
-  guaranteeLines?: GuaranteeLineDto[];
-}
-
-// ── Treaty financial data (Tab A + B) ────────────────────────────
-export class TraiteDataDto {
-  @ApiPropertyOptional() @IsOptional() @IsString() referenceTraite?: string;
-  @ApiProperty({ enum: ReassuranceType }) @IsEnum(ReassuranceType) reassuranceType: ReassuranceType;
-  @ApiPropertyOptional({ enum: FormeCouverture }) @IsOptional() @IsEnum(FormeCouverture) formeCouverture?: FormeCouverture;
-  @ApiProperty({ example: '2024-01-01' })
-  @IsDateString({}, { message: "La date d'effet est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
-  dateEffet: string;
-  @ApiProperty({ example: '2025-01-01' })
-  @IsDateString({}, { message: "La date d'échéance est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
-  dateEcheance: string;
-  @ApiPropertyOptional({ enum: ModeRenouvellement }) @IsOptional() @IsEnum(ModeRenouvellement) modeRenouvellement?: ModeRenouvellement;
-  @ApiPropertyOptional({ nullable: true })
-  @IsOptional()
-  @Transform(emptyToNull)
-  @IsDateString({}, { message: "La date d'avis de résiliation doit être une date valide (AAAA-MM-JJ)" })
-  dateAvisResiliation?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsString() zoneGeographique?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() branche?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() produit?: string;
-  @ApiPropertyOptional({ description: 'Garantie/couverture unique de l’affaire' })
-  @IsOptional() @IsString() garantie?: string;
-  @ApiProperty({ enum: Periodicite }) @IsEnum(Periodicite) periodicite: Periodicite;
-
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) primePrevisionnelle?: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) pmd?: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(100) tauxCommissionCedante?: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) commissionLiquidationArs?: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) seuilNotification?: number;
-
-  @ApiPropertyOptional({ type: [TreatyAccountRubriqueDto] })
-  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => TreatyAccountRubriqueDto)
-  accountRubriques?: TreatyAccountRubriqueDto[];
-
-  @ApiPropertyOptional({ type: [PmdInstalmentDto] })
-  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PmdInstalmentDto)
-  pmdInstalments?: PmdInstalmentDto[];
-}
-
-// ── Main Affaire DTO ──────────────────────────────────────────────
 export class CreateAffaireDto {
-  @ApiProperty({ enum: AffaireType }) @IsEnum(AffaireType) type: AffaireType;
-  @ApiProperty() @IsString() cedanteId: string;
-  @ApiPropertyOptional({ enum: ModePaiement }) @IsOptional() @IsEnum(ModePaiement) modePaiement?: ModePaiement;
-  @ApiPropertyOptional() @IsOptional() @IsString() currency?: string;
-  @ApiPropertyOptional({ description: 'Taux de change appliqué (ROE) — devise → TND' })
-  @IsOptional() @IsNumber() @Min(0.000001) roe?: number;
-  @ApiPropertyOptional({ description: 'Chargé de dossier affiché sur les tableaux de l’affaire' })
-  @IsOptional() @IsString() chargeDossier?: string;
+  @ApiProperty({ enum: AffaireType, description: 'FAC_OB = traité (même structure que TRAITE) — pas de module séparé. Immuable après création.' })
+  @IsEnum(AffaireType)
+  @ShapeCheck(affaireShapeIssues)
+  type: AffaireType;
+
+  @ApiPropertyOptional({ enum: AffaireOrigine, description: 'NOUVELLE (défaut) | RENOUVELLEMENT [CDC p.3]' })
+  @IsOptional() @IsEnum(AffaireOrigine)
+  origine?: AffaireOrigine;
+
+  @ApiPropertyOptional({ description: "Affaire renouvelée (renouvellement d'une affaire existante)" })
+  @IsOptional() @Transform(trimToNull) @IsUUID()
+  renouvelleDeId?: string | null;
+
+  @ApiProperty({ description: 'Cédante (le service vérifie son existence)' })
+  @IsString() @IsNotEmpty()
+  cedanteId: string;
+
+  @ApiPropertyOptional({ enum: ModePaiement, description: 'PAR_AFFAIRE (défaut) | PAR_SITUATION [CDC p.9]' })
+  @IsOptional() @IsEnum(ModePaiement)
+  modePaiement?: ModePaiement;
+
+  @ApiPropertyOptional({ description: 'Code devise ISO (TND par défaut) — le service vérifie Currency.code' })
+  @IsOptional() @Transform(upper) @Matches(/^[A-Z]{3}$/, { message: 'currency doit être un code ISO de 3 lettres (TND, USD, EUR…)' })
+  currency?: string;
+
+  @ApiPropertyOptional({ description: 'ROE — taux de réalisation (TND pour 1 unité de devise). Obligatoire hors TND dès que l’affaire quitte EN_COTATION (règle DB/service).' })
+  @IsOptional() @IsNumber(RATE) @Min(0.000001)
+  roe?: number;
+
+  @ApiPropertyOptional({
+    description:
+      "Chargé de dossier = UTILISATEUR choisi dans une LISTE (réunion 04/12/2026, lu « pourquoi pas une liste déroulante ? »; schéma: chargeDossierId -> User). Le service vérifie fonction = CHARGE_DOSSIER. Remplace l'ancien texte libre `chargeDossier`.",
+  })
+  @IsOptional() @Transform(trimToNull) @IsUUID()
+  chargeDossierId?: string | null;
+
   @ApiPropertyOptional({ description: 'Nom métier libre de l’affaire' })
-  @IsOptional() @IsString() nom?: string;
+  @IsOptional() @Transform(trimToNull) @IsString() @MaxLength(200)
+  nom?: string | null;
+
   @ApiPropertyOptional({ description: 'Détails libres du renouvellement ou de la négociation' })
-  @IsOptional() @IsString() renouvellementDetails?: string;
+  @IsOptional() @Transform(trimToNull) @IsString() @MaxLength(2000)
+  renouvellementDetails?: string | null;
 
-  @ApiProperty({ type: [AffaireReassureurDto] })
-  @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true }) @Type(() => AffaireReassureurDto)
-  reassureurs: AffaireReassureurDto[];
+  @ApiPropertyOptional({
+    type: [AffaireReassureurDto],
+    description:
+      "Peut être vide à la création (statut EN_COTATION: les réassureurs sont sollicités, pas encore placés [CDC p.4]). Au moins un réassureur est exigé par le service pour passer à PLACEMENT_REALISE. Interdit en non proportionnel (saisie par couche).",
+  })
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => AffaireReassureurDto)
+  @ShapeCheck((o) => reinsurerListIssues(o.reassureurs, 'réassureurs'))
+  reassureurs?: AffaireReassureurDto[];
 
-  @ApiPropertyOptional({ type: FacultativeDataDto })
+  @ApiPropertyOptional({ type: FacultativeDataDto, description: 'Obligatoire (et seul admis) si type = FACULTATIVE' })
   @IsOptional() @ValidateNested() @Type(() => FacultativeDataDto)
   facultativeData?: FacultativeDataDto;
 
-  @ApiPropertyOptional({ type: TraiteDataDto })
+  @ApiPropertyOptional({ type: TraiteDataDto, description: 'Obligatoire (et seul admis) si type = TRAITE ou FAC_OB' })
   @IsOptional() @ValidateNested() @Type(() => TraiteDataDto)
   traiteData?: TraiteDataDto;
 }

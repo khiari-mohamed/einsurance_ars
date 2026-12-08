@@ -302,7 +302,7 @@ async function main() {
   ];
 
   for (const curr of currencies) {
-    const currency = await prisma.currency.upsert({
+    await prisma.currency.upsert({
       where: { code: curr.code },
       update: {},
       create: { code: curr.code, label: curr.code, isActive: true },
@@ -317,7 +317,6 @@ async function main() {
       },
       update: {},
       create: {
-        currencyId: currency.id,
         currencyCode: curr.code,
         taux: curr.rate,
         dateEffet: today,
@@ -422,16 +421,24 @@ async function main() {
         numero: `SIN${String(i).padStart(4, '0')}`,
         affaireId: affaire.id,
         statut: statut as any,
-        numerPolice: `POL-${i}-2025`,
-        periodeCouverture: '2025',
+        numeroPolice: `POL-${i}-2025`,
+        periodeCouvertureDebut: new Date('2025-01-01'),
+        periodeCouvertureFin: new Date('2025-12-31'),
         dateDeclaration: new Date(Date.now() - joursOuvert * 24 * 60 * 60 * 1000),
         dateSurvenance: new Date(Date.now() - (joursOuvert + 5) * 24 * 60 * 60 * 1000),
         reglementExerciceN: montant * 0.6,
         cumulReglementAnterieurs: montant * 0.2,
         reserves: montant * 0.2,
         partReassureurs: montant * 0.7,
-        sap: montant * 0.3,
         appelAuComptant: i % 5 === 0,
+        saps: {
+          create: {
+            exercice: 2025,
+            dateArrete: new Date('2025-12-31'),
+            reserves: montant * 0.2,
+            sap: montant * 0.3,
+          },
+        },
       },
     });
   }
@@ -471,7 +478,7 @@ async function main() {
         reference: `DEC${String(i + 1).padStart(6, '0')}`,
         affaireId: affaire.id,
         partyType: 'REASSUREUR',
-        reassureurCode: reassureur.code,
+        reassureurId: reassureur.id,
         montant: 30000 + Math.random() * 100000,
         currency: 'TND',
         tauxReglement: 1.0,

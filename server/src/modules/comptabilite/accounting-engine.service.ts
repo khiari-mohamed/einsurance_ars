@@ -436,21 +436,21 @@ export class AccountingEngineService {
     const bankAccount = await this.prisma.planComptable.findFirst({
       where: { compte: { startsWith: dec.currency === 'TND' ? '5320' : dec.currency === 'USD' ? '5321' : '5322' } },
     });
-    const reassureurAccount = dec.reassureurCode
+    const reassureurAccount = dec.reassureurId
       ? await this.prisma.planComptable.findFirst({ where: { compte: { startsWith: '401' } } })
       : null;
 
     if (!bankAccount) {
       throw new BadRequestException(`Compte de banque manquant pour la devise ${dec.currency}`);
     }
-    if (dec.reassureurCode && !reassureurAccount) {
+    if (dec.reassureurId && !reassureurAccount) {
       throw new BadRequestException('Compte 401xxxxx (réassureurs) manquant dans le plan comptable');
     }
-    if (!dec.reassureurCode) {
+    if (!dec.reassureurId) {
       throw new BadRequestException('Génération automatique non supportée pour ce bénéficiaire — complétez manuellement.');
     }
 
-    const reassureur = await this.prisma.reassureur.findUnique({ where: { code: dec.reassureurCode } });
+    const reassureur = await this.prisma.reassureur.findUnique({ where: { id: dec.reassureurId } });
     const period = await this.fiscalPeriod.getOrCreateCurrent();
     const numero = await this.sequence.next('JOURNAL_ENTRY');
     const montant = Number(dec.montantTnd ?? dec.montant);

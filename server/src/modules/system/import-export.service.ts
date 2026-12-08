@@ -65,7 +65,10 @@ export class ImportExportService {
   async exportSinistres(): Promise<Buffer> {
     const rows = (
       await this.prisma.sinistre.findMany({
-        include: { affaire: { include: { cedante: true } } },
+        include: {
+          affaire: { include: { cedante: true } },
+          saps: { orderBy: { exercice: 'desc' }, take: 1 },
+        },
         orderBy: { createdAt: 'desc' },
       })
     ).map((s) => ({
@@ -77,7 +80,7 @@ export class ImportExportService {
       'Date Déclaration': s.dateDeclaration.toLocaleDateString('fr-TN'),
       Réserves: s.reserves?.toString() ?? '',
       'Part Réassureurs': s.partReassureurs?.toString() ?? '',
-      SAP: s.sap?.toString() ?? '',
+      SAP: s.saps[0]?.sap.toString() ?? '',
     }));
     return this.toExcel(rows, 'Sinistres');
   }

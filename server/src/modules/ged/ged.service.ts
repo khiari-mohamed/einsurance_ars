@@ -445,8 +445,13 @@ export class GedService {
       DECAISSEMENT: 'decaissement',
       ORDRE_PAIEMENT: 'ordrePaiement',
       BORDEREAU: 'bordereau',
+      SITUATION: 'situation',
+      SETTLEMENT: 'settlement',
+      BANK_MOVEMENT: 'bankMovement',
+      JOURNAL_ENTRY: 'journalEntry',
+      COMPANY: 'company',
     };
-    return map[type] ?? 'affaire';
+    return map[type];
   }
 
   private async updateChecklist(affaireId: string, documentType: string, documentId: string) {

@@ -51,7 +51,7 @@ export class ComptabiliteService {
 
     const updated = await this.prisma.journalEntry.update({
       where: { id },
-      data: { statut: JournalEntryStatut.VALIDE, validatedAt: new Date(), validatedBy: userId, pieceComptable: dto.pieceComptable, codeJournal: dto.codeJournal },
+      data: { statut: JournalEntryStatut.VALIDE, validatedAt: new Date(), validatedByUserId: userId, pieceComptable: dto.pieceComptable, codeJournal: dto.codeJournal },
     });
 
     await this.prisma.auditLog.create({

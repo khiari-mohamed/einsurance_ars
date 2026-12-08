@@ -63,6 +63,7 @@ export class SettlementService {
         tauxReglement,
         sourceType: 'settlement',
         sourceId: settlement.id,
+        sens: dto.sens,
         affaireId: dto.affaireId,
       });
     }

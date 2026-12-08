@@ -1,5 +1,5 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
-import { FxGainLossType, JournalEntryType } from '@prisma/client';
+import { FxGainLossType, FxSens, JournalEntryType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 // FIX (Finances pass): was '@/shared/services/sequence.service' — no other
 // file in this codebase uses the '@/' alias; everything else uses relative
@@ -15,6 +15,7 @@ export interface FxComputeInput {
   tauxReglement: number;
   sourceType: 'encaissement' | 'decaissement' | 'settlement';
   sourceId: string;
+  sens?: FxSens;
   affaireId?: string;
 }
 
@@ -67,6 +68,15 @@ export class FxGainLossService {
     const differenceRate = input.tauxReglement - input.tauxRealisation;
     const montantDiff = Math.round(input.montantDevise * Math.abs(differenceRate) * 1000) / 1000;
     const type: FxGainLossType = differenceRate > 0 ? FxGainLossType.GAIN : FxGainLossType.PERTE;
+    const sens = input.sens
+      ?? (input.sourceType === 'encaissement'
+        ? FxSens.CREANCE
+        : input.sourceType === 'decaissement'
+          ? FxSens.DETTE
+          : undefined);
+    if (!sens) {
+      throw new BadRequestException('Le sens CREANCE/DETTE est requis pour un règlement de change');
+    }
 
     this.logger.log(
       `FX ${type}: ${input.currency} ${input.montantDevise} — diff rate ${differenceRate.toFixed(6)} → TND diff ${montantDiff}`,
@@ -159,18 +169,23 @@ export class FxGainLossService {
         },
       });
 
+      const sourceRelation =
+        input.sourceType === 'encaissement'
+          ? { encaissement: { connect: { id: input.sourceId } } }
+          : input.sourceType === 'decaissement'
+            ? { decaissement: { connect: { id: input.sourceId } } }
+            : { settlement: { connect: { id: input.sourceId } } };
       const fxGainLoss = await tx.fxGainLoss.create({
         data: {
           type,
+          sens,
           tauxRealisation: input.tauxRealisation,
           tauxReglement: input.tauxReglement,
           montantDevise: input.montantDevise,
           differenceRate,
           montantDiff,
-          journalEntryId: journalEntry.id,
-          ...(input.sourceType === 'encaissement' && { encaissementId: input.sourceId }),
-          ...(input.sourceType === 'decaissement' && { decaissementId: input.sourceId }),
-          ...(input.sourceType === 'settlement' && { settlementId: input.sourceId }),
+          journalEntry: { connect: { id: journalEntry.id } },
+          ...sourceRelation,
         },
       });
 

@@ -7,20 +7,21 @@ Summary
 -------
 
 The repository-wide and earlier consolidated-migration findings below are
-retained as historical context. The "Revision 14 update" at the end records
-the current source, migration, and staging-database state.
+retained as historical context. The latest revision update at the end records
+the current source, migration, and configured-database state.
 
 - schema.prisma parses and passes Prisma validation.
-- The schema contains 79 models, 53 enums, and 1,493 model-field declarations.
-- The migrations directory contains 38 timestamped migration folders.
+- The schema contains 79 models, 53 enums, and 1,499 model-field declarations.
+- The migrations directory contains 40 timestamped migration folders.
 - Prisma validation confirms schema syntax and Prisma-level relations. It does
   not prove that custom PostgreSQL triggers/functions are installed or correct.
 - The contract migration folder remains named contract_v5; its SQL header
   identifies consolidated contract revision 14.
-- The three schema-v4 migrations and revision-14 contract have been applied to
-  the configured staging database. See the latest update for verification.
-- Backend TypeScript/schema alignment remains a separate release blocker; the
-  previously observed 109 TypeScript errors have not been addressed here.
+- The schema-v4 migrations, revision-14 contract, and XOL commission-input
+  migration are applied to the configured database. The latest Bordereaux
+  migration is also applied; see the latest update.
+- No application build was run after the latest application changes. The
+  focused workflow and DTO test suites passed (51 tests).
 
 Validation and scope
 --------------------
@@ -690,3 +691,48 @@ Still open:
 - Focused concurrency tests do not cover every payment, recovery, or parent
   reassignment interleaving. The staging migration is applied, but backend
   compatibility and broader runtime behavior remain deployment gates.
+
+Revision 15 update (2026-12-08)
+-------------------------------
+
+XOL commission-input migration:
+- Added and applied
+  `20261208130000_persist_xol_commission_inputs`, adding nullable
+  `commissionMode` and `commissionForfait` fields to
+  `NonProportionalPlacement`.
+- Existing placement rows remain NULL for these fields because their original
+  commission mode and forfait cannot be inferred safely from the stored
+  commission amount.
+- Prisma migrate status reports that all 39 local migrations are applied to
+  the configured database. The migration is additive and did not drop or
+  rewrite existing columns or placement data.
+- Prisma Client v6.19.3 was regenerated from the current schema.
+- No application build or tests were run after the latest service changes.
+
+Revision 15 covered only the XOL commission-input migration; the later
+Bordereaux decisions and schema changes are recorded in Revision 16 below.
+
+Revision 16 update (2026-12-08)
+-------------------------------
+
+Bordereaux schema changes prepared:
+- Added nullable `TraiteSection.primePrevisionnelle` as the explicit 100%
+  section premium used to calculate section-level treaty cessions.
+- Added `BordereauLine.sinistrePaymentId`, its foreign key to
+  `SinistrePayment`, a uniqueness constraint on payment/reinsurer, and a
+  constraint requiring a reinsurer for linked claim-payment lines.
+- The approved behavior is to release payment links on cancellation without
+  replacement and transfer them during replacement. Treaty cédante cession is
+  one aggregate PMD row with commission = PMD × stored ceding-commission rate;
+  FAC XOL cédante generation uses the approved parent aggregate fields.
+- Treaty section cession generation uses the explicit 100% section premium and
+  the section placement shares/rates. XOL placements require instalment
+  schedules before PLACEMENT_REALISE.
+- Added
+  `20261208140000_bordereau_claim_link_and_section_premium`. Prisma migrate
+  deploy applied it successfully; the configured database is up to date at 40
+  applied migrations. The migration adds nullable fields, a foreign key, and
+  constraints without rewriting existing records.
+- Prisma Client v6.19.3 was regenerated from the current schema.
+- Prisma validation passed. The focused workflow and DTO test suites passed
+  (2 suites, 51 tests). No application build was run.

@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { SinistreStatut } from '@prisma/client';
+import { SinistreEventType, SinistreStatut } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { SinistreValidationService } from './sinistre-validation.service';
@@ -47,10 +47,15 @@ export class SinistresService {
         include: {
           affaire: { include: { cedante: { select: { code: true, raisonSociale: true } } } },
           cashCall: true,
-          participations: true,
+          participations: { include: { reassureur: { select: { code: true } } } },
           payments: {
             orderBy: { datePaiement: 'asc' },
-            include: { participations: { orderBy: { reassureurCode: 'asc' } } },
+            include: {
+              participations: {
+                include: { reassureur: { select: { code: true } } },
+                orderBy: { reassureurId: 'asc' },
+              },
+            },
           },
           events: { orderBy: { date: 'desc' }, take: 1 },
         },
@@ -88,7 +93,7 @@ export class SinistresService {
     const sinistre = await tx.sinistre.findUnique({
       where: { id: sinistreId },
       include: {
-        participations: true,
+        participations: { include: { reassureur: { select: { code: true } } } },
         affaire: {
           include: {
             reassureurs: { include: { reassureur: { select: { code: true } } } },
@@ -148,7 +153,7 @@ export class SinistresService {
         }
       } else {
         for (const participation of sinistre.participations) {
-          allocations.set(participation.reassureurCode, {
+          allocations.set(participation.reassureurId, {
             partPct: Number(participation.partPct),
             montantPart: calculateProportionalClaimShare(
               Number(payment.montant100),
@@ -158,14 +163,11 @@ export class SinistresService {
         }
       }
       const paymentRows = Array.from(allocations.entries()).map(([reassureurId, allocation]) => {
-        const reassureurCode = sinistre.affaire.reassureurs.find((item: any) => item.reassureurId === reassureurId)?.reassureur?.code
-            ?? sinistre.participations.find((item: any) => item.reassureurCode === reassureurId)?.reassureurCode
-            ?? reassureurId;
         const montantPart = Math.round(allocation.montantPart * 1000) / 1000;
-        cumulativeShares.set(reassureurCode, (cumulativeShares.get(reassureurCode) ?? 0) + montantPart);
+        cumulativeShares.set(reassureurId, (cumulativeShares.get(reassureurId) ?? 0) + montantPart);
         return {
           paymentId: payment.id,
-          reassureurCode,
+          reassureurId,
           partPct: Number(payment.montant100) > 0
             ? Math.round((montantPart / Number(payment.montant100)) * 100 * 10000) / 10000
             : allocation.partPct,
@@ -182,7 +184,7 @@ export class SinistresService {
     for (const participation of sinistre.participations) {
       await tx.sinistreParticipation.update({
         where: { id: participation.id },
-        data: { montantPart: Math.round((cumulativeShares.get(participation.reassureurCode) ?? 0) * 1000) / 1000 },
+        data: { montantPart: Math.round((cumulativeShares.get(participation.reassureurId) ?? 0) * 1000) / 1000 },
       });
     }
   }
@@ -200,7 +202,7 @@ export class SinistresService {
       await this.recalculatePaymentTotals(tx, sinistreId);
       return payment;
     });
-    await this.prisma.sinistreEvent.create({ data: { sinistreId, actorId: userId, actorLabel: 'Direction Réassurance', action: 'Règlement ajouté', note: `${dto.montant100} en ${dto.exercice}` } });
+    await this.prisma.sinistreEvent.create({ data: { sinistreId, actorId: userId, actorLabel: 'Direction Réassurance', type: SinistreEventType.DEMANDE_REGLEMENT, action: 'Règlement ajouté', note: `${dto.montant100} en ${dto.exercice}` } });
     return result;
   }
 
@@ -240,7 +242,7 @@ export class SinistresService {
       await tx.sinistrePayment.delete({ where: { id: paymentId } });
       await this.recalculatePaymentTotals(tx, sinistreId);
     });
-    await this.prisma.sinistreEvent.create({ data: { sinistreId, actorId: userId, actorLabel: 'Direction Réassurance', action: 'Règlement supprimé' } });
+    await this.prisma.sinistreEvent.create({ data: { sinistreId, actorId: userId, actorLabel: 'Direction Réassurance', type: SinistreEventType.MISE_A_JOUR, action: 'Règlement supprimé' } });
     return { success: true };
   }
 
@@ -304,10 +306,16 @@ export class SinistresService {
         },
         events: { orderBy: { date: 'asc' } },
         cashCall: true,
-        participations: true,
+        participations: { include: { reassureur: { select: { code: true, raisonSociale: true } } } },
+        saps: true,
         payments: {
           orderBy: { datePaiement: 'asc' },
-          include: { participations: { orderBy: { reassureurCode: 'asc' } } },
+          include: {
+            participations: {
+              include: { reassureur: { select: { code: true } } },
+              orderBy: { reassureurId: 'asc' },
+            },
+          },
         },
         journalEntries: { orderBy: { createdAt: 'desc' }, take: 5 },
         documents: { include: { document: true } },
@@ -348,9 +356,14 @@ export class SinistresService {
         numero,
         affaireId: dto.affaireId,
         statut: SinistreStatut.DECLARE,
-        numerPolice: dto.numerPolice,
+        numeroPolice: dto.numerPolice,
         numeroSinistreCedante: dto.numeroSinistreCedante,
-        periodeCouverture: dto.periodeCouverture,
+        periodeCouvertureDebut: dto.periodeCouvertureDebut
+          ? new Date(dto.periodeCouvertureDebut)
+          : coverage?.dateEffet,
+        periodeCouvertureFin: dto.periodeCouvertureFin
+          ? new Date(dto.periodeCouvertureFin)
+          : coverage?.dateEcheance,
         dateSurvenance: new Date(dto.dateSurvenance),
         reglementExerciceN: 0,
         cumulReglementAnterieurs: 0,
@@ -368,7 +381,7 @@ export class SinistresService {
       await this.prisma.sinistreParticipation.createMany({
         data: affaire.reassureurs.map((reassureur) => ({
           sinistreId: sinistre.id,
-          reassureurCode: reassureur.reassureur.code,
+          reassureurId: reassureur.reassureurId,
           partPct: reassureur.partPct,
           montantPart: 0,
         })),
@@ -380,6 +393,7 @@ export class SinistresService {
         sinistreId: sinistre.id,
         actorId: userId,
         actorLabel: 'Direction Réassurance',
+        type: SinistreEventType.DECLARATION_RECUE,
         action: 'Déclaration reçue cédante',
         note: `Sinistre déclaré le ${new Date().toLocaleDateString('fr-TN')}`,
       },
@@ -418,8 +432,9 @@ export class SinistresService {
       where: { id },
       data: {
         ...(dto.reserves !== undefined && { reserves: dto.reserves }),
-        ...(dto.periodeCouverture !== undefined && { periodeCouverture: dto.periodeCouverture }),
-        ...(dto.numerPolice !== undefined && { numerPolice: dto.numerPolice }),
+        ...(dto.periodeCouvertureDebut !== undefined && { periodeCouvertureDebut: new Date(dto.periodeCouvertureDebut) }),
+        ...(dto.periodeCouvertureFin !== undefined && { periodeCouvertureFin: new Date(dto.periodeCouvertureFin) }),
+        ...(dto.numerPolice !== undefined && { numeroPolice: dto.numerPolice }),
         ...(dto.numeroSinistreCedante !== undefined && { numeroSinistreCedante: dto.numeroSinistreCedante }),
         ...(dto.recoveryMethod !== undefined && { recoveryMethod: dto.recoveryMethod }),
         ...(dto.description !== undefined && { description: dto.description }),
@@ -433,6 +448,7 @@ export class SinistresService {
         data: {
           sinistreId: id, actorId: userId,
           actorLabel: 'Direction Réassurance',
+          type: SinistreEventType.MISE_A_JOUR,
           action: 'Dossier mis à jour',
         },
       }),
@@ -449,19 +465,27 @@ export class SinistresService {
 
   async adjustSap(id: string, dto: AdjustSapDto, userId: string) {
     const s = await this.findOne(id);
-    const before = { sap: s.sap };
+    const exercice = new Date().getFullYear();
+    const existingSap = s.saps.find((sap) => sap.exercice === exercice);
+    const dateArrete = new Date(Date.UTC(exercice, 11, 31));
+    const reserves = Number(s.reserves ?? 0);
     await this.prisma.$transaction([
-      this.prisma.sinistre.update({ where: { id }, data: { sap: dto.sap } }),
+      this.prisma.sinistreSap.upsert({
+        where: { sinistreId_exercice: { sinistreId: id, exercice } },
+        update: { sap: dto.sap, reserves, dateArrete, declaredAt: new Date() },
+        create: { sinistreId: id, exercice, dateArrete, reserves, sap: dto.sap, declaredAt: new Date() },
+      }),
       this.prisma.sinistreEvent.create({
         data: {
           sinistreId: id, actorId: userId,
           actorLabel: 'SERVICE_IRDS',
+          type: SinistreEventType.SAP_DECLARE,
           action: `SAP ajusté: ${dto.sap} TND`,
           note: dto.note,
         },
       }),
       this.prisma.sinistreAudit.create({
-        data: { sinistreId: id, action: 'SAP_ADJUSTED', before, after: { sap: dto.sap }, userId },
+        data: { sinistreId: id, action: 'SAP_ADJUSTED', before: { sap: existingSap?.sap ?? null }, after: { sap: dto.sap, exercice }, userId },
       }),
     ]);
     return this.findOne(id);

@@ -74,8 +74,23 @@ describe('CommissionCalculatorService client fixtures', () => {
     expect(results.map((result) => result.commissionCedante)).toEqual([30, 52.5]);
   });
 
-  it('splits the XOL fixture into dated instalments and applies the line order shares', () => {
-    const dates = ['2024-01-01', '2024-07-01'];
+  it('rejects fixed brokerage above the facultative reinsurer gross premium', () => {
+    expect(() => calculator.calculate({
+      prime100Pct: 100,
+      reassureurs: [{
+        reassureurId: 'reinsurer-1',
+        partPct: 10,
+        commissionMode: CommissionMode.FORFAITAIRE,
+        commissionForfait: 10.001,
+      }],
+    })).toThrow('Les commissions dépassent la prime brute');
+  });
+
+  it('splits the XOL fixture into equally weighted dated instalments when no rates are supplied', () => {
+    const dates = [
+      { dateEcheance: '2024-01-01' },
+      { dateEcheance: '2024-07-01' },
+    ];
     const cargo = calculator.calculateNonProportionalPlacement(112000 * 3 / 100, {
       partPct: 100,
       tauxCommissionCedante: 5,
@@ -98,5 +113,65 @@ describe('CommissionCalculatorService client fixtures', () => {
       epi: 10000,
       tauxPrime: 5,
     })).toThrow('Un PMD positif est obligatoire pour chaque couche XOL');
+  });
+
+  it('uses EPI × premium rate or the agreed annual amount, never PMD as an annual-premium fallback', () => {
+    expect(calculator.nonProportionalPremiumBase({
+      pmd: 125,
+      epi: 2500,
+      tauxPrime: 10,
+      primeAnnuelle: null,
+    })).toBe(250);
+    expect(calculator.nonProportionalPremiumBase({
+      pmd: 125,
+      epi: null,
+      tauxPrime: null,
+      primeAnnuelle: 190,
+    })).toBe(190);
+    expect(() => calculator.nonProportionalPremiumBase({
+      pmd: 125,
+      epi: null,
+      tauxPrime: null,
+      primeAnnuelle: null,
+    })).toThrow('le PMD ne remplace pas la prime annuelle');
+  });
+
+  it('uses manual brokerage and applies supplied installment rates and numbers', () => {
+    const result = calculator.calculateNonProportionalPlacement(
+      1000,
+      {
+        partPct: 50,
+        tauxCommissionCedante: 10,
+        commissionMode: CommissionMode.FORFAITAIRE,
+        commissionForfait: 20,
+      },
+      [
+        { dateEcheance: '2026-03-01', numeroTranche: 2, tauxTranche: 60 },
+        { dateEcheance: '2026-06-01', numeroTranche: 7, tauxTranche: 40 },
+      ],
+    );
+
+    expect(result).toMatchObject({
+      primePourOrdre: 500,
+      commissionCedante: 50,
+      commissionArs: 20,
+      primeNette: 430,
+      installments: [
+        { numeroTranche: 2, primeBrute: 300, commissionCedante: 30, commissionArs: 12, primeNette: 258 },
+        { numeroTranche: 7, primeBrute: 200, commissionCedante: 20, commissionArs: 8, primeNette: 172 },
+      ],
+    });
+  });
+
+  it('treats null installment rates as absent and allocates equally', () => {
+    const result = calculator.calculateNonProportionalPlacement(
+      100,
+      { partPct: 100 },
+      [
+        { dateEcheance: '2026-03-01', tauxTranche: null },
+        { dateEcheance: '2026-06-01', tauxTranche: null },
+      ],
+    );
+    expect(result.installments.map((item) => item.primeBrute)).toEqual([50, 50]);
   });
 });

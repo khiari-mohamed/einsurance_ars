@@ -28,6 +28,13 @@ import { UpdateTraiteDto } from './dto/update-traite.dto';
 import { PersistLiquidationDto } from './dto/persist-liquidation.dto';
 import { NonProportionalLineDto } from './dto/non-proportional-line.dto';
 import { CommissionCalculatorService } from '../commission-calculator.service';
+import {
+  assertLegacyXolCommissionInputsResolved,
+  createTreatyDetail,
+  persistNonProportionalLayers,
+  persistTreatyCollections,
+  syncTreatyAccountRubriques,
+} from './treaty-detail.persistence';
 @Injectable()
 export class TraitesService {
   private readonly logger = new Logger(TraitesService.name);
@@ -55,7 +62,7 @@ export class TraitesService {
     const where: any = {
       affaire: {
         isActive: true,
-        type: AffaireType.TRAITE,
+        type: { in: [AffaireType.TRAITE, AffaireType.FAC_OB] },
         ...(cedanteId && { cedanteId }),
         ...(statut && { statut }),
       },
@@ -117,67 +124,34 @@ export class TraitesService {
   }
 
   async create(dto: CreateTraiteDto) {
-    const affaire = await this.prisma.affaire.findUnique({ where: { id: dto.affaireId } });
+    const affaire = await this.prisma.affaire.findUnique({
+      where: { id: dto.affaireId },
+      include: { reassureurs: { select: { reassureurId: true } } },
+    });
 
     if (!affaire || !affaire.isActive) throw new NotFoundException('Affaire introuvable');
-    if (affaire.type !== AffaireType.TRAITE) throw new BadRequestException("L'affaire doit être de type TRAITE");
+    if (affaire.type !== AffaireType.TRAITE && affaire.type !== AffaireType.FAC_OB) {
+      throw new BadRequestException("L'affaire doit être de type TRAITE ou FAC_OB");
+    }
+    if (dto.reassuranceType === 'NON_PROPORTIONNEL' && affaire.reassureurs.length > 0) {
+      throw new BadRequestException('Les réassureurs non proportionnels doivent être définis par couche');
+    }
 
     const existing = await this.prisma.traiteAffaire.findUnique({ where: { affaireId: dto.affaireId } });
     if (existing) throw new ConflictException('Des données de traité existent déjà pour cette affaire');
 
     this.assertDateOrder(dto.dateEffet, dto.dateEcheance);
 
-    const dateEffet = new Date(dto.dateEffet);
-
-    let pmdInstalmentsData: Array<{ numeroTranche: number; dateEcheance: Date; montant: number; tauxDeduction?: number }> = [];
-
-    if (dto.pmdInstalments?.length) {
-      pmdInstalmentsData = dto.pmdInstalments.map((p) => ({
-        numeroTranche: p.numeroTranche,
-        dateEcheance: new Date(p.dateEcheance),
-        montant: p.montant,
-        tauxDeduction: p.tauxDeduction,
-      }));
-    } else if (dto.pmd && dto.pmd > 0) {
-      const generated = this.calculator.generatePmdInstalments(dto.pmd, dto.periodicite, dateEffet);
-      pmdInstalmentsData = generated.map((g) => ({
-        numeroTranche: g.numeroTranche,
-        dateEcheance: g.dateEcheance,
-        montant: g.montantBrut,
-        tauxDeduction: g.tauxDeduction,
-      }));
-    }
-
-    const traite = await this.prisma.traiteAffaire.create({
-      data: {
-        affaireId: dto.affaireId,
-        referenceTraite: dto.referenceTraite,
-        reassuranceType: dto.reassuranceType,
-        formeCouverture: dto.formeCouverture,
-        dateEffet,
-        dateEcheance: new Date(dto.dateEcheance),
-        modeRenouvellement: dto.modeRenouvellement,
-        dateAvisResiliation: dto.dateAvisResiliation ? new Date(dto.dateAvisResiliation) : undefined,
-        zoneGeographique: dto.zoneGeographique,
-        branche: dto.branche,
-        produit: dto.produit,
-        garantie: dto.garantie,
-        periodicite: dto.periodicite,
-        primePrevisionnelle: dto.primePrevisionnelle,
-        pmd: dto.pmd,
-        tauxCommissionCedante: dto.tauxCommissionCedante,
-        commissionLiquidationArs: dto.commissionLiquidationArs,
-        seuilNotification: dto.seuilNotification,
-        accountRubriques: dto.accountRubriques
-          ? { create: dto.accountRubriques.map((r, i) => ({ rubrique: r.rubrique, compteReference: r.compteReference, ordre: r.ordre ?? i + 1 })) }
-          : undefined,
-        pmdInstalments: pmdInstalmentsData.length ? { create: pmdInstalmentsData } : undefined,
-      },
-      include: {
-        accountRubriques: { orderBy: { ordre: 'asc' } },
-        pmdInstalments: { orderBy: { numeroTranche: 'asc' } },
-      },
-    });
+    const traite = await this.prisma.$transaction((tx) =>
+      createTreatyDetail(
+        tx,
+        dto.affaireId,
+        affaire.type,
+        dto,
+        this.calculator,
+        this.commissionCalculator,
+      ),
+    );
 
     this.logger.log(`TraiteAffaire created for affaire ${dto.affaireId}`);
     return traite;
@@ -186,10 +160,24 @@ export class TraitesService {
   async update(affaireId: string, dto: UpdateTraiteDto) {
     const traite = await this.findOne(affaireId);
 
+    if (
+      traite.reassuranceType === 'PROPORTIONNEL'
+      && dto.nonProportionalLines?.length
+    ) {
+      throw new BadRequestException('Un traité proportionnel ne peut pas recevoir de couches XOL');
+    }
+    if (
+      traite.reassuranceType === 'NON_PROPORTIONNEL'
+      && dto.sections?.length
+    ) {
+      throw new BadRequestException('Un traité non proportionnel ne peut pas recevoir de sections');
+    }
+
     if (traite.affaire.statut === AffaireStatut.PLACEMENT_REALISE) {
       const restrictedFields: (keyof UpdateTraiteDto)[] = [
         'formeCouverture', 'dateEffet', 'dateEcheance', 'pmd',
         'primePrevisionnelle', 'tauxCommissionCedante', 'commissionLiquidationArs',
+        'sections', 'nonProportionalLines', 'accountRubriques', 'pmdInstalments',
       ];
       const hasRestricted = restrictedFields.some((f) => (dto as Record<string, unknown>)[f] !== undefined);
       if (hasRestricted) {
@@ -201,12 +189,16 @@ export class TraitesService {
       this.assertDateOrder(dto.dateEffet ?? traite.dateEffet.toISOString(), dto.dateEcheance ?? traite.dateEcheance.toISOString());
     }
 
-    const updatedTraite = await this.prisma.traiteAffaire.update({
-      where: { affaireId },
-      data: {
+    const updatedTraite = await this.prisma.$transaction(async (tx) => {
+      await tx.traiteAffaire.update({
+        where: { affaireId },
+        data: {
         ...(dto.referenceTraite !== undefined && { referenceTraite: dto.referenceTraite }),
         ...(dto.formeCouverture !== undefined && { formeCouverture: dto.formeCouverture }),
-        ...(dto.dateEffet !== undefined && { dateEffet: new Date(dto.dateEffet) }),
+        ...(dto.dateEffet !== undefined && {
+          dateEffet: new Date(dto.dateEffet),
+          anneeSouscription: new Date(dto.dateEffet).getUTCFullYear(),
+        }),
         ...(dto.dateEcheance !== undefined && { dateEcheance: new Date(dto.dateEcheance) }),
         ...(dto.modeRenouvellement !== undefined && { modeRenouvellement: dto.modeRenouvellement }),
         ...(dto.dateAvisResiliation !== undefined && { dateAvisResiliation: dto.dateAvisResiliation ? new Date(dto.dateAvisResiliation) : null }),
@@ -220,11 +212,21 @@ export class TraitesService {
         ...(dto.tauxCommissionCedante !== undefined && { tauxCommissionCedante: dto.tauxCommissionCedante }),
         ...(dto.commissionLiquidationArs !== undefined && { commissionLiquidationArs: dto.commissionLiquidationArs }),
         ...(dto.seuilNotification !== undefined && { seuilNotification: dto.seuilNotification }),
-      },
-      include: {
-        accountRubriques: { orderBy: { ordre: 'asc' } },
-        pmdInstalments: { orderBy: { numeroTranche: 'asc' } },
-      },
+        },
+      });
+      await persistTreatyCollections(tx, traite.id, dto, this.commissionCalculator);
+      return tx.traiteAffaire.findUniqueOrThrow({
+        where: { affaireId },
+        include: {
+          accountRubriques: { orderBy: { ordre: 'asc' } },
+          pmdInstalments: { orderBy: { numeroTranche: 'asc' } },
+          sections: { orderBy: { ordre: 'asc' }, include: { placements: true, rubrique: true } },
+          nonProportionalLines: {
+            orderBy: { ordre: 'asc' },
+            include: { placements: { include: { installments: { orderBy: { numeroTranche: 'asc' } } } } },
+          },
+        },
+      });
     });
 
     if (dto.primePrevisionnelle !== undefined || dto.tauxCommissionCedante !== undefined) {
@@ -250,15 +252,9 @@ export class TraitesService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      await tx.treatyAccountRubrique.deleteMany({ where: { traiteId: traite.id } });
-
-      return tx.traiteAffaire.update({
+      await syncTreatyAccountRubriques(tx, traite.id, rubriques);
+      return tx.traiteAffaire.findUniqueOrThrow({
         where: { affaireId },
-        data: {
-          accountRubriques: {
-            create: rubriques.map((r, i) => ({ rubrique: r.rubrique, compteReference: r.compteReference, ordre: r.ordre ?? i + 1 })),
-          },
-        },
         include: { accountRubriques: { orderBy: { ordre: 'asc' } } },
       });
     });
@@ -285,74 +281,23 @@ export class TraitesService {
     if (traite.affaire.statut === AffaireStatut.PLACEMENT_REALISE) {
       throw new BadRequestException('Les lignes non proportionnelles ne peuvent plus être modifiées après placement');
     }
-    const allowedReinsurers = new Set(traite.affaire.reassureurs.map((r) => r.reassureurId));
-    const calculated = lines.map((line, index) => {
-      if (line.portee <= 0 || line.epi < 0 || line.pmd <= 0) {
-        throw new BadRequestException(`Valeurs invalides pour la ligne ${index + 1}`);
-      }
-      const placements = line.placements ?? [];
-      if (placements.reduce((sum, placement) => sum + placement.partPct, 0) > 100.001) {
-        throw new BadRequestException(`La somme des parts d'ordre dépasse 100% à la ligne ${index + 1}`);
-      }
-      if (placements.some((placement) => !allowedReinsurers.has(placement.reassureurId))) {
-        throw new BadRequestException(`Un réassureur de la ligne ${index + 1} n'appartient pas à cette affaire`);
-      }
-      const result = this.commissionCalculator.calculateNonProportionalLine(line);
-      const primeBase = this.commissionCalculator.nonProportionalPremiumBase(line);
-      const calculatedPlacements = placements.map((placement) => ({
-        ...placement,
-        ...this.commissionCalculator.calculateNonProportionalPlacement(primeBase, placement, (line.installments ?? []).map((item) => item.dateEcheance)),
-      }));
-      return {
-        line: {
-          priorite: line.priorite,
-          pmd: line.pmd,
-          portee: line.portee,
-          epi: line.epi,
-          tauxPrime: line.tauxPrime,
-          tauxCommissionCedante: line.tauxCommissionCedante ?? 0,
-          tauxCommissionArs: line.tauxCommissionArs ?? 0,
-          primeAnnuelle: result.primeAnnuelle,
-          commissionCedante: calculatedPlacements.length ? calculatedPlacements.reduce((sum, p) => sum + p.commissionCedante, 0) : result.commissionCedante,
-          commissionArs: calculatedPlacements.length ? calculatedPlacements.reduce((sum, p) => sum + p.commissionArs, 0) : result.commissionArs,
-          primeNette: calculatedPlacements.length ? calculatedPlacements.reduce((sum, p) => sum + p.primeNette, 0) : result.primeNette,
-          ordre: line.ordre ?? index + 1,
-        },
-        placements: calculatedPlacements,
-      };
-    });
+    if (traite.reassuranceType !== 'NON_PROPORTIONNEL' && lines.length) {
+      throw new BadRequestException('Un traité proportionnel ne peut pas recevoir de couches XOL');
+    }
+
     return this.prisma.$transaction(async (tx) => {
+      await assertLegacyXolCommissionInputsResolved(
+        tx,
+        { traiteId: traite.id },
+        lines,
+      );
       await tx.nonProportionalLine.deleteMany({ where: { traiteId: traite.id } });
-      for (const item of calculated) {
-        await tx.nonProportionalLine.create({
-          data: {
-            traiteId: traite.id,
-            ...item.line,
-            placements: {
-              create: item.placements.map((placement) => ({
-                reassureurId: placement.reassureurId,
-                partPct: placement.partPct,
-                tauxCommissionCedante: placement.tauxCommissionCedante ?? 0,
-                tauxCommissionArs: placement.tauxCommissionArs ?? 0,
-                primePourOrdre: placement.primePourOrdre,
-                commissionCedante: placement.commissionCedante,
-                commissionArs: placement.commissionArs,
-                primeNette: placement.primeNette,
-                installments: {
-                  create: placement.installments.map((installment) => ({
-                    numeroTranche: installment.numeroTranche,
-                    dateEcheance: installment.dateEcheance,
-                    primeBrute: installment.primeBrute,
-                    commissionCedante: installment.commissionCedante,
-                    commissionArs: installment.commissionArs,
-                    primeNette: installment.primeNette,
-                  })),
-                },
-              })),
-            },
-          },
-        });
-      }
+      await persistNonProportionalLayers(
+        tx,
+        { traiteId: traite.id },
+        lines,
+        this.commissionCalculator,
+      );
       return tx.nonProportionalLine.findMany({
         where: { traiteId: traite.id },
         include: { placements: { include: { reassureur: true, installments: { orderBy: { numeroTranche: 'asc' } } } } },
@@ -362,8 +307,14 @@ export class TraitesService {
   }
 
   async replacePmdInstalments(affaireId: string, instalments: PmdInstalmentDto[]) {
-    const traite = await this.prisma.traiteAffaire.findUnique({ where: { affaireId }, select: { id: true } });
+    const traite = await this.prisma.traiteAffaire.findUnique({
+      where: { affaireId },
+      select: { id: true, affaire: { select: { statut: true } } },
+    });
     if (!traite) throw new NotFoundException('Traité introuvable');
+    if (traite.affaire.statut === AffaireStatut.PLACEMENT_REALISE) {
+      throw new BadRequestException('Le calendrier PMD ne peut plus être modifié après placement');
+    }
     const total = instalments.reduce((sum, item) => sum + item.montant, 0);
     const pmd = await this.prisma.traiteAffaire.findUnique({ where: { affaireId }, select: { pmd: true } });
     if (pmd?.pmd && Math.abs(total - Number(pmd.pmd)) > 0.001) {
@@ -397,6 +348,9 @@ export class TraitesService {
 
   async regeneratePmdInstalments(affaireId: string) {
     const traite = await this.findOne(affaireId);
+    if (traite.affaire.statut === AffaireStatut.PLACEMENT_REALISE) {
+      throw new BadRequestException('Le calendrier PMD ne peut plus être modifié après placement');
+    }
     if (!traite.pmd || Number(traite.pmd) <= 0) {
       throw new BadRequestException('PMD non renseigné — impossible de générer le calendrier');
     }
@@ -489,7 +443,7 @@ export class TraitesService {
         periodeDebut: new Date(dto.periodeDebut),
         periodeFin: new Date(dto.periodeFin),
         primesCedees: dto.primesCedees,
-        participationsBenefRecues: dto.participationsBenefReçues,
+        participationsBenefRecues: dto.participationsBenefRecues,
         interetsSurDepots: dto.interetsSurDepots,
         sinistresPayes: dto.sinistresPayes,
         reservesConstituees: dto.reservesConstituees,
@@ -582,12 +536,15 @@ export class TraitesService {
       orderBy: { dateEcheance: 'asc' },
     });
 
-    const notYetFlagged = dueForRenewal.filter((t) => !t.renewalReminderSent);
+    const currentYear = now.getFullYear();
+    const notYetFlagged = dueForRenewal.filter(
+      (t) => t.dernierRappelRenouvellementAnnee !== currentYear,
+    );
     if (notYetFlagged.length > 0) {
       await this.prisma.$transaction([
         this.prisma.traiteAffaire.updateMany({
           where: { id: { in: notYetFlagged.map((t) => t.id) } },
-          data: { renewalReminderSent: true },
+          data: { dernierRappelRenouvellementAnnee: currentYear },
         }),
         ...notYetFlagged.map((t) =>
           this.prisma.workflowTask.create({

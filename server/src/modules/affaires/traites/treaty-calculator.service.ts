@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { CommissionMode, Periodicite } from '@prisma/client';
 
 // ── Input / Output types ─────────────────────────────────────────
@@ -32,7 +32,7 @@ export interface TreatyDistributionResult {
 export interface LiquidationInput {
   // DEBIT side (Cedante sends)
   primesCedees: number;
-  participationsBenefReçues: number;
+  participationsBenefRecues: number;
   interetsSurDepots: number;
   // CREDIT side (ARS sends / reinsurer receives)
   sinistresPayes: number;
@@ -116,6 +116,9 @@ export class TreatyCalculatorService {
       } else {
         commissionArs = this.round3(primeBrute * (r.tauxCommissionArs / 100));
       }
+      if (commissionArs > primeBrute) {
+        throw new BadRequestException('Le courtage dépasse la prime attribuée au réassureur');
+      }
 
       const primeNetteReassureur = this.round3(primeBrute - commissionArs);
 
@@ -175,7 +178,7 @@ export class TreatyCalculatorService {
       {
         libelle: 'Participations bénéficiaires reçues',
         debit: 0,
-        credit: input.participationsBenefReçues,
+        credit: input.participationsBenefRecues,
       },
       {
         libelle: 'Intérêts sur dépôts',

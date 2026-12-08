@@ -32,8 +32,9 @@ export interface NonProportionalLineInput {
   priorite: number;
   pmd: number;
   portee: number;
-  epi: number;
-  tauxPrime: number;
+  epi?: number | null;
+  tauxPrime?: number | null;
+  primeAnnuelle?: number | null;
   tauxCommissionCedante?: number;
   tauxCommissionArs?: number;
 }
@@ -49,6 +50,14 @@ export interface NonProportionalPlacementInput {
   partPct: number;
   tauxCommissionCedante?: number;
   tauxCommissionArs?: number;
+  commissionMode?: CommissionMode;
+  commissionForfait?: number | null;
+}
+
+export interface NonProportionalInstallmentInput {
+  dateEcheance: string | Date;
+  numeroTranche?: number;
+  tauxTranche?: number | null;
 }
 
 @Injectable()
@@ -71,6 +80,9 @@ export class CommissionCalculatorService {
         r.commissionMode === CommissionMode.FORFAITAIRE
           ? r.commissionForfait ?? 0
           : prime * ((r.tauxCommissionArs ?? 0) / 100);
+      if (commissionCedante + commissionArs > prime) {
+        throw new BadRequestException('Les commissions dépassent la prime brute');
+      }
 
       return {
         reassureurId: r.reassureurId,
@@ -109,49 +121,114 @@ export class CommissionCalculatorService {
     };
   }
 
-  nonProportionalPremiumBase(input: Pick<NonProportionalLineInput, 'pmd' | 'epi' | 'tauxPrime'>): number {
+  nonProportionalPremiumBase(
+    input: Pick<NonProportionalLineInput, 'pmd' | 'epi' | 'tauxPrime' | 'primeAnnuelle'>,
+  ): number {
     if (input.pmd <= 0) {
       throw new BadRequestException('Un PMD positif est obligatoire pour chaque couche XOL');
     }
-    return input.pmd;
+    const hasEpi = input.epi !== undefined && input.epi !== null;
+    const hasRate = input.tauxPrime !== undefined && input.tauxPrime !== null;
+    if (hasEpi !== hasRate) {
+      throw new BadRequestException('EPI et taux de prime doivent être fournis ensemble');
+    }
+    if (hasEpi && hasRate) {
+      const calculatedPremium = Number(input.epi) * Number(input.tauxPrime) / 100;
+      if (
+        'primeAnnuelle' in input
+        && input.primeAnnuelle !== undefined
+        && input.primeAnnuelle !== null
+        && Math.abs(input.primeAnnuelle - calculatedPremium) > 0.001
+      ) {
+        throw new BadRequestException('La prime annuelle doit correspondre à EPI × taux de prime');
+      }
+      return this.round3(calculatedPremium);
+    }
+    if (
+      'primeAnnuelle' in input
+      && input.primeAnnuelle !== undefined
+      && input.primeAnnuelle !== null
+    ) {
+      return this.round3(input.primeAnnuelle);
+    }
+    throw new BadRequestException(
+      'Fournissez EPI et taux de prime, ou une prime annuelle convenue; le PMD ne remplace pas la prime annuelle',
+    );
   }
 
   calculateNonProportionalPlacement(
     prime100: number,
     placement: NonProportionalPlacementInput,
-    installmentDates: string[] = [],
+    installments: NonProportionalInstallmentInput[] = [],
   ) {
     const gross = prime100 * (placement.partPct / 100);
     const cedanteRate = placement.tauxCommissionCedante ?? 0;
     const arsRate = placement.tauxCommissionArs ?? 0;
     const commissionCedante = gross * (cedanteRate / 100);
-    const commissionArs = gross * (arsRate / 100);
+    const mode = placement.commissionMode ?? CommissionMode.CALCULABLE;
+    if (mode === CommissionMode.FORFAITAIRE && placement.commissionForfait == null) {
+      throw new BadRequestException('commissionForfait est obligatoire en mode FORFAITAIRE');
+    }
+    if (mode === CommissionMode.FORFAITAIRE && arsRate !== 0) {
+      throw new BadRequestException('tauxCommissionArs ne peut pas être utilisé en mode FORFAITAIRE');
+    }
+    if (mode === CommissionMode.CALCULABLE && placement.commissionForfait != null) {
+      throw new BadRequestException('commissionForfait est interdit en mode CALCULABLE');
+    }
+    const commissionArs = mode === CommissionMode.FORFAITAIRE
+      ? placement.commissionForfait!
+      : gross * (arsRate / 100);
+    if (commissionCedante + commissionArs > gross) {
+      throw new BadRequestException('Les commissions dépassent la prime brute de la couche');
+    }
     const totals = {
       primePourOrdre: this.round3(gross),
       commissionCedante: this.round3(commissionCedante),
       commissionArs: this.round3(commissionArs),
       primeNette: this.round3(gross - commissionCedante - commissionArs),
     };
-    const sortedDates = installmentDates.map((date) => new Date(date));
-    if (sortedDates.some((date) => Number.isNaN(date.getTime()))) {
+    const dates = installments.map((item) =>
+      new Date(item.dateEcheance instanceof Date ? item.dateEcheance.getTime() : item.dateEcheance),
+    );
+    if (dates.some((date) => Number.isNaN(date.getTime()))) {
       throw new BadRequestException('Date de tranche XOL invalide');
     }
-    if (sortedDates.some((date, index) => index > 0 && date <= sortedDates[index - 1])) {
+    if (dates.some((date, index) => index > 0 && date <= dates[index - 1])) {
       throw new BadRequestException('Les dates de tranche XOL doivent être strictement croissantes');
     }
-    const splitTotal = (total: number, amountPerTranche: number) =>
-      sortedDates.map((_, index) => index === sortedDates.length - 1
-        ? this.round3(total - sortedDates.slice(0, -1).reduce((sum) => sum + this.round3(amountPerTranche), 0))
-        : this.round3(amountPerTranche));
-    const tranchePrimes = splitTotal(totals.primePourOrdre, gross / (sortedDates.length || 1));
-    const trancheCedantes = splitTotal(totals.commissionCedante, commissionCedante / (sortedDates.length || 1));
-    const trancheArsAmounts = splitTotal(totals.commissionArs, commissionArs / (sortedDates.length || 1));
-    const installments = sortedDates.map((dateEcheance, index) => {
+    const trancheRates = installments.map((item) => item.tauxTranche);
+    const hasTrancheRates = trancheRates.some((rate) => rate !== undefined && rate !== null);
+    if (hasTrancheRates && trancheRates.some((rate) => rate === undefined || rate === null)) {
+      throw new BadRequestException('tauxTranche doit être renseigné pour toutes les tranches ou aucune');
+    }
+    if (hasTrancheRates && Math.abs(trancheRates.reduce((sum, rate) => sum + (rate ?? 0), 0) - 100) > 0.001) {
+      throw new BadRequestException('La somme des taux de tranche doit être égale à 100 %');
+    }
+    const weights = installments.length === 0
+      ? []
+      : hasTrancheRates
+        ? trancheRates.map((rate) => (rate ?? 0) / 100)
+        : installments.map(() => 1 / installments.length);
+    const allocate = (total: number) => {
+      let allocated = 0;
+      return weights.map((weight, index) => {
+        const amount = index === weights.length - 1
+          ? this.round3(total - allocated)
+          : this.round3(total * weight);
+        allocated = this.round3(allocated + amount);
+        return amount;
+      });
+    };
+    const tranchePrimes = allocate(totals.primePourOrdre);
+    const trancheCedantes = allocate(totals.commissionCedante);
+    const trancheArsAmounts = allocate(totals.commissionArs);
+    const calculatedInstallments = installments.map((item, index) => {
+      const dateEcheance = dates[index];
       const tranchePrime = tranchePrimes[index];
       const trancheCedante = trancheCedantes[index];
       const trancheArs = trancheArsAmounts[index];
       return {
-        numeroTranche: index + 1,
+        numeroTranche: item.numeroTranche ?? index + 1,
         dateEcheance,
         primeBrute: tranchePrime,
         commissionCedante: trancheCedante,
@@ -159,7 +236,7 @@ export class CommissionCalculatorService {
         primeNette: this.round3(tranchePrime - trancheCedante - trancheArs),
       };
     });
-    return { ...totals, installments };
+    return { ...totals, installments: calculatedInstallments };
   }
 
   private round3(n: number): number {

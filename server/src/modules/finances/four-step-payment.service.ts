@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
+import { FluxFacStep } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { ExchangeRateResolverService } from './exchange-rate-resolver.service';
@@ -56,7 +57,7 @@ export class FourStepPaymentService {
     );
 
     const existingStep = await this.prisma.encaissement.findFirst({
-      where: { affaireId, stepNumber: { in: [1, 3] } },
+      where: { affaireId, flowStep: { in: [FluxFacStep.ENC_ASSURE, FluxFacStep.ENC_CEDANTE_NET] } },
     });
     if (existingStep) {
       throw new BadRequestException(
@@ -92,7 +93,7 @@ export class FourStepPaymentService {
         currency: affaire.currency,
         tauxRealisation: taux,
         montantTnd: affaire.currency !== 'TND' ? Math.round(step1Amount * taux * 1000) / 1000 : step1Amount,
-        stepNumber: 1,
+        flowStep: FluxFacStep.ENC_ASSURE,
         description: `Étape 1/4 — Prime nette cédée (hors commission ARS) — Affaire ${affaire.numero}`,
       },
     });
@@ -149,12 +150,12 @@ export class FourStepPaymentService {
           reference: step2Ref,
           affaireId,
           partyType: 'REASSUREUR',
-          reassureurCode: r.reassureur.code,
+          reassureurId: r.reassureurId,
           montant: montantArrondi,
           currency: affaire.currency,
           tauxReglement: taux,
           montantTnd: affaire.currency !== 'TND' ? Math.round(montantArrondi * taux * 1000) / 1000 : montantArrondi,
-          stepNumber: 2,
+          flowStep: FluxFacStep.DEC_CEDANTE_100,
           ordrePaiementId,
           description: `Étape 2/4 — Prime nette réassureur ${r.reassureur.code} (${r.partPct}%) — Affaire ${affaire.numero}`,
         },
@@ -176,7 +177,7 @@ export class FourStepPaymentService {
           currency: affaire.currency,
           tauxRealisation: taux,
           montantTnd: affaire.currency !== 'TND' ? Math.round(step3Amount * taux * 1000) / 1000 : step3Amount,
-          stepNumber: 3,
+          flowStep: FluxFacStep.ENC_CEDANTE_NET,
           description: `Étape 3/4 — Commission ARS — Affaire ${affaire.numero}`,
         },
       });

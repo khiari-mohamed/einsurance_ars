@@ -16,7 +16,7 @@ export class SinistreAnalyticsService {
       ...(cedanteId && { affaire: { cedanteId } }),
     };
 
-    const [total, parStatut, reserves] = await Promise.all([
+    const [total, parStatut, reserves, sap] = await Promise.all([
       this.prisma.sinistre.count({ where }),
       this.prisma.sinistre.groupBy({
         by: ['statut'],
@@ -25,7 +25,14 @@ export class SinistreAnalyticsService {
       }),
       this.prisma.sinistre.aggregate({
         where,
-        _sum: { reserves: true, partReassureurs: true, sap: true },
+        _sum: { reserves: true, partReassureurs: true },
+      }),
+      this.prisma.sinistreSap.aggregate({
+        where: {
+          exercice: targetYear,
+          ...(cedanteId && { sinistre: { affaire: { cedanteId } } }),
+        },
+        _sum: { sap: true },
       }),
     ]);
 
@@ -34,7 +41,7 @@ export class SinistreAnalyticsService {
       parStatut: parStatut.reduce((acc, s) => ({ ...acc, [s.statut]: s._count.id }), {}),
       reservesTotales: Number(reserves._sum.reserves ?? 0),
       partReassureursTotale: Number(reserves._sum.partReassureurs ?? 0),
-      sapTotal: Number(reserves._sum.sap ?? 0),
+      sapTotal: Number(sap._sum.sap ?? 0),
       year: targetYear,
     };
   }

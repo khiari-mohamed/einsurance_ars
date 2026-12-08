@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { DecaissementStatut } from '@prisma/client';
+import { DecaissementStatut, FluxFacStep } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { FxGainLossService } from './fx-gain-loss.service';
@@ -70,7 +70,7 @@ export class FinancesService {
         currency,
         tauxRealisation,
         montantTnd,
-        stepNumber: dto.stepNumber,
+        flowStep: this.toFlowStep(dto.stepNumber),
         dateEncaissement,
         description: dto.description,
       },
@@ -154,19 +154,25 @@ export class FinancesService {
     const montantTnd = currency !== 'TND'
       ? Math.round(dto.montant * tauxReglement * 1000) / 1000
       : dto.montant;
+    const reassureur = dto.reassureurCode
+      ? await this.prisma.reassureur.findUnique({ where: { code: dto.reassureurCode }, select: { id: true } })
+      : null;
+    if (dto.reassureurCode && !reassureur) {
+      throw new BadRequestException(`Réassureur introuvable: ${dto.reassureurCode}`);
+    }
 
     const dec = await this.prisma.decaissement.create({
       data: {
         reference,
         affaireId: dto.affaireId,
         partyType: dto.partyType,
-        reassureurCode: dto.reassureurCode,
+        reassureurId: reassureur?.id,
         coCourtId: dto.coCourtId,
         montant: dto.montant,
         currency,
         tauxReglement,
         montantTnd,
-        stepNumber: dto.stepNumber,
+        flowStep: this.toFlowStep(dto.stepNumber),
         description: dto.description,
       },
     });
@@ -322,7 +328,7 @@ export class FinancesService {
     }
     const dec = await this.prisma.decaissement.findUnique({ where: { id: decaissementId } });
     if (!dec) throw new NotFoundException('Décaissement introuvable');
-    if (dec.reassureurCode !== commission.reassureur.code) {
+    if (dec.reassureurId !== commission.reassureurId) {
       throw new BadRequestException('Ce décaissement ne correspond pas au réassureur de cette commission');
     }
 
@@ -452,5 +458,20 @@ export class FinancesService {
 
   private round3(n: number): number {
     return Math.round(n * 1000) / 1000;
+  }
+
+  private toFlowStep(stepNumber?: number): FluxFacStep | undefined {
+    if (stepNumber === undefined) return undefined;
+    const steps: Record<number, FluxFacStep> = {
+      1: FluxFacStep.ENC_ASSURE,
+      2: FluxFacStep.DEC_CEDANTE_100,
+      3: FluxFacStep.ENC_CEDANTE_NET,
+      4: FluxFacStep.DEC_REASSUREURS,
+    };
+    const flowStep = steps[stepNumber];
+    if (!flowStep) {
+      throw new BadRequestException('stepNumber doit être compris entre 1 et 4');
+    }
+    return flowStep;
   }
 }

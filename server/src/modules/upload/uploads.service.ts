@@ -20,6 +20,11 @@ const ENTITY_LINK_FIELD: Record<DocumentEntityType, string> = {
   DECAISSEMENT: 'decaissementId',
   ORDRE_PAIEMENT: 'ordrePaiementId',
   BORDEREAU: 'bordereauId',
+  SITUATION: 'situationId',
+  SETTLEMENT: 'settlementId',
+  BANK_MOVEMENT: 'bankMovementId',
+  JOURNAL_ENTRY: 'journalEntryId',
+  COMPANY: 'companyId',
 };
 
 const ENTITY_SUBFOLDER: Record<DocumentEntityType, string> = {
@@ -33,6 +38,11 @@ const ENTITY_SUBFOLDER: Record<DocumentEntityType, string> = {
   DECAISSEMENT: 'decaissements',
   ORDRE_PAIEMENT: 'ordres-paiement',
   BORDEREAU: 'bordereaux',
+  SITUATION: 'situations',
+  SETTLEMENT: 'settlements',
+  BANK_MOVEMENT: 'bank-movements',
+  JOURNAL_ENTRY: 'journal-entries',
+  COMPANY: 'company',
 };
 
 @Injectable()

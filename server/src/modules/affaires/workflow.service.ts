@@ -1,6 +1,6 @@
-import { Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AffaireStatut, AffaireType } from '@prisma/client';
+import { AffaireStatut, AffaireType, ReassuranceType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../../shared/services/notification.service';
 
@@ -23,7 +23,41 @@ export class AffaireWorkflowService {
   async transition(affaireId: string, targetStatus: AffaireStatut, userId: string): Promise<void> {
     const affaire = await this.prisma.affaire.findUniqueOrThrow({
       where: { id: affaireId },
-      include: { reassureurs: true, facultativeData: true, traiteData: true, cedante: true },
+      include: {
+        reassureurs: { include: { reassureur: { select: { isActive: true } } } },
+        facultativeData: {
+          include: {
+            nonProportionalLines: {
+              include: {
+                placements: {
+                  include: {
+                    reassureur: { select: { isActive: true } },
+                    installments: { select: { id: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        traiteData: {
+          include: {
+            sections: {
+              include: { placements: { include: { reassureur: { select: { isActive: true } } } } },
+            },
+            nonProportionalLines: {
+              include: {
+                placements: {
+                  include: {
+                    reassureur: { select: { isActive: true } },
+                    installments: { select: { id: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        cedante: true,
+      },
     });
 
     if (!affaire.isActive) {
@@ -44,20 +78,25 @@ export class AffaireWorkflowService {
       await this.validateForPlacement(affaire);
     }
 
-    await this.prisma.affaire.update({
-      where: { id: affaireId },
-      data: { statut: targetStatus },
-    });
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.affaire.updateMany({
+        where: { id: affaireId, statut: affaire.statut, isActive: true },
+        data: { statut: targetStatus },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException('Le statut de cette affaire a changé. Rechargez-la puis réessayez.');
+      }
 
-    await this.prisma.auditLog.create({
-      data: {
-        userId,
-        action: `STATUT_CHANGED: ${affaire.statut} → ${targetStatus}`,
-        entityType: 'Affaire',
-        entityId: affaireId,
-        before: { statut: affaire.statut },
-        after: { statut: targetStatus },
-      },
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: `STATUT_CHANGED: ${affaire.statut} → ${targetStatus}`,
+          entityType: 'Affaire',
+          entityId: affaireId,
+          before: { statut: affaire.statut },
+          after: { statut: targetStatus },
+        },
+      });
     });
 
     if (targetStatus === AffaireStatut.PLACEMENT_REALISE) {
@@ -72,19 +111,83 @@ export class AffaireWorkflowService {
   }
 
   private validateForPrevision(affaire: any): void {
-    if (!affaire.reassureurs || affaire.reassureurs.length === 0) {
+    if (affaire.type === AffaireType.FACULTATIVE) {
+      if (!affaire.facultativeData) {
+        throw new BadRequestException('Données facultatives manquantes');
+      }
+      if (affaire.facultativeData.reassuranceType === ReassuranceType.PROPORTIONNEL) {
+        this.validateActiveHeaderReinsurers(affaire);
+        const totalParts = affaire.reassureurs.reduce(
+          (sum: number, reinsurer: any) => sum + Number(reinsurer.partPct),
+          0,
+        );
+        const expectedTotal = Number(affaire.facultativeData.tauxCession);
+        if (Math.abs(totalParts - expectedTotal) > 0.001) {
+          throw new BadRequestException(
+            `Total des participations doit être ${expectedTotal.toFixed(4)}% (actuel: ${totalParts.toFixed(4)}%)`,
+          );
+        }
+        return;
+      }
+      if (affaire.reassureurs.length > 0) {
+        throw new BadRequestException('Les réassureurs non proportionnels doivent être définis par couche');
+      }
+      this.validateXolLayers(affaire.facultativeData.nonProportionalLines);
+      return;
+    }
+
+    if (affaire.type === AffaireType.TRAITE || affaire.type === AffaireType.FAC_OB) {
+      if (!affaire.traiteData) {
+        throw new BadRequestException('Données du traité manquantes');
+      }
+      if (affaire.traiteData.reassuranceType === ReassuranceType.PROPORTIONNEL) {
+        const sectionPlacements = affaire.traiteData.sections.flatMap(
+          (section: any) => section.placements,
+        );
+        const placements = [...affaire.reassureurs, ...sectionPlacements];
+        if (!placements.length) {
+          throw new BadRequestException('Au moins un réassureur doit être renseigné dans le traité ou ses sections');
+        }
+        if (placements.some((placement: any) => !placement.reassureur?.isActive)) {
+          throw new BadRequestException('Un réassureur du traité ou de ses sections est inactif');
+        }
+        return;
+      }
+      if (affaire.reassureurs.length > 0) {
+        throw new BadRequestException('Les réassureurs non proportionnels doivent être définis par couche');
+      }
+      this.validateXolLayers(affaire.traiteData.nonProportionalLines);
+    }
+  }
+
+  private validateActiveHeaderReinsurers(affaire: any): void {
+    if (!affaire.reassureurs.length) {
       throw new BadRequestException('Au moins un réassureur doit être renseigné avant passage en prévision');
     }
-    const totalParts = affaire.reassureurs.reduce((sum: number, r: any) => sum + Number(r.partPct), 0);
-    const expectedTotal =
-      affaire.type === AffaireType.FACULTATIVE
-        ? Number(affaire.facultativeData?.tauxCession ?? 100)
-        : 100;
-    if (Math.abs(totalParts - expectedTotal) > 0.001) {
-      throw new BadRequestException(
-        `Total des participations doit être ${expectedTotal.toFixed(4)}% (actuel: ${totalParts.toFixed(4)}%)`,
-      );
+    if (affaire.reassureurs.some((reinsurer: any) => !reinsurer.reassureur?.isActive)) {
+      throw new BadRequestException('Un réassureur est inactif');
     }
+  }
+
+  private validateXolLayers(layers: any[]): void {
+    if (!layers.length) {
+      throw new BadRequestException('Au moins une couche XOL doit être définie');
+    }
+    layers.forEach((layer, index) => {
+      if (!layer.placements.length) {
+        throw new BadRequestException(`La couche XOL ${index + 1} doit avoir au moins un réassureur affecté`);
+      }
+      if (layer.placements.some((placement: any) => !placement.reassureur?.isActive)) {
+        throw new BadRequestException(`Un réassureur de la couche XOL ${index + 1} est inactif`);
+      }
+      const totalParts = layer.placements.reduce(
+        (sum: number, placement: any) => sum + Number(placement.partPct),
+        0,
+      );
+      if (totalParts > 100.001) {
+        throw new BadRequestException(`La somme des participations de la couche XOL ${index + 1} dépasse 100%`);
+      }
+    });
   }
 
   private async validateForPlacement(affaire: any): Promise<void> {
@@ -95,8 +198,18 @@ export class AffaireWorkflowService {
       if (!affaire.facultativeData.dateEffet || !affaire.facultativeData.dateEcheance) {
         throw new BadRequestException('Dates d\'effet et d\'échéance obligatoires pour le placement');
       }
+      if (affaire.facultativeData.reassuranceType === ReassuranceType.NON_PROPORTIONNEL) {
+        this.validateXolInstallments(affaire.facultativeData.nonProportionalLines);
+      }
     } else {
       if (!affaire.traiteData) throw new BadRequestException('Données du traité manquantes');
+      if (affaire.traiteData.reassuranceType === ReassuranceType.NON_PROPORTIONNEL) {
+        this.validateXolInstallments(affaire.traiteData.nonProportionalLines);
+      } else if (affaire.traiteData.sections.some(
+        (section: any) => section.placements.length > 0 && section.primePrevisionnelle == null,
+      )) {
+        throw new BadRequestException('La prime prévisionnelle à 100% doit être renseignée pour chaque section placée');
+      }
     }
     const checklist = await this.prisma.documentChecklist.findUnique({ where: { affaireId: affaire.id } });
     if (checklist && checklist.completionPct < 100) {
@@ -114,5 +227,17 @@ export class AffaireWorkflowService {
         );
       }
     }
+  }
+
+  private validateXolInstallments(layers: any[]): void {
+    layers.forEach((layer, layerIndex) => {
+      layer.placements.forEach((placement: any) => {
+        if (!placement.installments?.length) {
+          throw new BadRequestException(
+            `La couche XOL ${layerIndex + 1} doit avoir un calendrier de tranches pour chaque réassureur avant placement`,
+          );
+        }
+      });
+    });
   }
 }

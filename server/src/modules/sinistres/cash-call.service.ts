@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
-import { CashCallStatut } from '@prisma/client';
+import { CashCallStatut, SinistreEventType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../../shared/services/notification.service';
 import { EmailService } from '../../shared/services/email.service';
@@ -41,6 +41,7 @@ export class CashCallService {
           sinistreId,
           actorId: userId,
           actorLabel: 'Direction Réassurance',
+          type: SinistreEventType.APPEL_COMPTANT_DECLENCHE,
           action: `Cash call déclenché: ${dto.montantDemande} TND`,
           note: dto.notes,
         },
@@ -80,8 +81,8 @@ export class CashCallService {
     // on a cash call marked "paid" — no caller anywhere ever passed an
     // amount through this path.
     const transitions: Record<CashCallStatut, CashCallStatut[]> = {
-      DECLENCHE: [CashCallStatut.REINSUREUR_CONTACTE],
-      REINSUREUR_CONTACTE: [CashCallStatut.EN_ATTENTE_PAIEMENT],
+      DECLENCHE: [CashCallStatut.REASSUREUR_CONTACTE],
+      REASSUREUR_CONTACTE: [CashCallStatut.EN_ATTENTE_PAIEMENT],
       EN_ATTENTE_PAIEMENT: [],
       PAIEMENT_RECU: [CashCallStatut.LETTRE],
       LETTRE: [],
@@ -104,6 +105,7 @@ export class CashCallService {
           sinistreId,
           actorId: userId,
           actorLabel: 'SERVICE_IRDS',
+          type: SinistreEventType.MISE_A_JOUR,
           action: `Cash call: ${newStatut}`,
           note,
         },
@@ -137,6 +139,7 @@ export class CashCallService {
         data: {
           sinistreId, actorId: userId,
           actorLabel: 'SERVICE_IRDS',
+          type: SinistreEventType.RECUPERATION_ENCAISSEE,
           action: `Paiement cash call reçu: ${montantRecu} TND`,
         },
       }),

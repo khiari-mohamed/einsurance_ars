@@ -84,13 +84,19 @@ export class LettrageService {
 
     const reference = await this.sequence.next('LETTRAGE');
     const residuel = Math.round((Number(enc.montant) - totalMatched) * 1000) / 1000;
+    const reassureur = reassureurCode
+      ? await this.prisma.reassureur.findUnique({ where: { code: reassureurCode }, select: { id: true } })
+      : null;
+    if (reassureurCode && !reassureur) {
+      throw new BadRequestException(`Réassureur introuvable: ${reassureurCode}`);
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const l = await tx.lettrage.create({
         data: {
           reference,
           cedanteId,
-          reassureurCode,
+          reassureurId: reassureur?.id,
           montantEncaisse: enc.montant,
           montantLettre: totalMatched,
           residuel,

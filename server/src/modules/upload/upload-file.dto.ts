@@ -1,5 +1,5 @@
 import { IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
-import { DocumentEntityType } from '@prisma/client';
+import { DocumentEntityType, DocumentTypeCode } from '@prisma/client';
 
 // Drives which FK column gets populated on DocumentLink.
 // Matches DocumentEntityType exactly so there's no translation layer.
@@ -10,10 +10,9 @@ export class UploadFileDto {
   @IsUUID()
   entityId: string;
 
-  // Free-form business label, e.g. 'SLIP_COTATION' | 'CONVENTION' | 'SWIFT' | 'POLICE'
   @IsOptional()
-  @IsString()
-  documentType?: string;
+  @IsEnum(DocumentTypeCode)
+  documentType?: DocumentTypeCode;
 
   @IsOptional()
   @IsString()

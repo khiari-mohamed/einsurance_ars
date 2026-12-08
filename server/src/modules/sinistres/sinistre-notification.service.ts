@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
-import { SinistreStatut } from '@prisma/client';
+import { SinistreEventType, SinistreStatut } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EmailService } from '../../shared/services/email.service';
 import { NotificationService } from '../../shared/services/notification.service';
@@ -52,7 +52,7 @@ export class SinistreNotificationService {
     );
     const participations = sinistre.affaire.reassureurs.map((r) => ({
       sinistreId,
-      reassureurCode: r.reassureur.code,
+      reassureurId: r.reassureurId,
       partPct: Number(r.partPct),
       montantPart: sinistre.partReassureurs
         ? Math.round(Number(sinistre.partReassureurs) * (Number(r.partPct) / (totalParts || 100)) * 1000) / 1000
@@ -74,6 +74,7 @@ export class SinistreNotificationService {
           sinistreId,
           actorId: userId,
           actorLabel: 'Direction Réassurance',
+          type: SinistreEventType.DECLARE_REASSUREUR,
           action: 'Déclaré aux réassureurs',
           note,
         },
@@ -97,7 +98,7 @@ export class SinistreNotificationService {
       // Mark as notified
       if (emails.length > 0) {
         await this.prisma.sinistreParticipation.updateMany({
-          where: { sinistreId, reassureurCode: r.reassureur.code },
+          where: { sinistreId, reassureurId: r.reassureurId },
           data: { isNotified: true, notifiedAt: new Date() },
         });
       }
@@ -131,6 +132,7 @@ export class SinistreNotificationService {
         data: {
           sinistreId, actorId: userId,
           actorLabel: 'SERVICE_IRDS',
+          type: SinistreEventType.MISE_A_JOUR,
           action: 'Mis en récupération',
           note,
         },
@@ -159,6 +161,7 @@ export class SinistreNotificationService {
         data: {
           sinistreId, actorId: userId,
           actorLabel: 'Direction Réassurance',
+          type: SinistreEventType.CLOS,
           action: 'Dossier clos',
           note,
         },

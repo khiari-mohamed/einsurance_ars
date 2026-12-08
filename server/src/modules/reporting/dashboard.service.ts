@@ -561,6 +561,7 @@ export class DashboardService {
     // Pending approvals
     const pendingDecaissements = await this.prisma.decaissement.findMany({
       where: { dateDecaissement: { gte: startDate, lte: endDate }, ordrePaiementId: null },
+      include: { reassureur: { select: { code: true } } },
       take: 20,
     });
 
@@ -575,7 +576,7 @@ export class DashboardService {
         items: pendingDecaissements.map((d) => ({
           id: d.id,
           type: 'decaissement',
-          beneficiaire: d.reassureurCode ?? 'Inconnu',
+          beneficiaire: d.reassureur?.code ?? 'Inconnu',
           montant: Number(d.montantTnd ?? 0),
           date: d.dateDecaissement.toISOString(),
         })),

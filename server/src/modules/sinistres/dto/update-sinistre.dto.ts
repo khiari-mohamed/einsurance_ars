@@ -7,6 +7,9 @@ export class UpdateSinistreDto {
   @IsOptional() @IsNumber() @Min(0) cumulReglementAnterieurs?: number;
   @IsOptional() @IsNumber() @Min(0) reserves?: number;
   @IsOptional() @IsNumber() @Min(0) partReassureurs?: number;
+  @IsOptional() @IsDateString() periodeCouvertureDebut?: string;
+  @IsOptional() @IsDateString() periodeCouvertureFin?: string;
+  /** @deprecated Coverage dates are stored as explicit date fields. */
   @IsOptional() @IsString() periodeCouverture?: string;
   @IsOptional() @IsString() numerPolice?: string;
   @IsOptional() @IsString() numeroSinistreCedante?: string;

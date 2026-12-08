@@ -1,10 +1,10 @@
 import { IsString, IsOptional, IsEnum } from 'class-validator';
-import { DocumentEntityType } from '@prisma/client';
+import { DocumentEntityType, DocumentTypeCode } from '@prisma/client';
 
 // Unchanged in shape — already correctly matched by GedService.resolveEntityRef().
 // Left as-is; only re-confirming it lines up with the entity resolution logic below.
 export class UploadDocumentDto {
-  @IsOptional() @IsString() documentType?: string;
+  @IsOptional() @IsEnum(DocumentTypeCode) documentType?: DocumentTypeCode;
   @IsOptional() @IsEnum(DocumentEntityType) entityType?: DocumentEntityType;
   @IsOptional() @IsString() assureId?: string;
   @IsOptional() @IsString() cedanteId?: string;

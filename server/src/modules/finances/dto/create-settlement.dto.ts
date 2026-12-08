@@ -1,5 +1,5 @@
 import { IsString, IsOptional, IsNumber, IsEnum, IsDateString, Min } from 'class-validator';
-import { SettlementMode } from '@prisma/client';
+import { FxSens, SettlementMode } from '@prisma/client';
 
 export class CreateSettlementDto {
   @IsEnum(SettlementMode) mode: SettlementMode;
@@ -10,4 +10,5 @@ export class CreateSettlementDto {
   @IsOptional() @IsNumber() tauxRealisation?: number;
   @IsOptional() @IsNumber() tauxReglement?: number;
   @IsOptional() @IsDateString() dateSettlement?: string;
+  @IsOptional() @IsEnum(FxSens) sens?: FxSens;
 }

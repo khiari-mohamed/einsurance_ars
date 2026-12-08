@@ -71,7 +71,7 @@ export class TraitesController {
 
   @Get('renewals-alert')
   @RequirePermissions(Permission.AFFAIRES_READ)
-  @ApiOperation({ summary: 'Traités arrivant à échéance prochainement (marque renewalReminderSent + tâche de renouvellement)' })
+  @ApiOperation({ summary: 'Traités arrivant à échéance prochainement (marque l’année de rappel + tâche de renouvellement)' })
   @ApiQuery({ name: 'daysAhead', required: false })
   getRenewalsAlert(@Query('daysAhead') daysAhead?: number) {
     return this.service.getRenewalsAlert(daysAhead ? Number(daysAhead) : 60);

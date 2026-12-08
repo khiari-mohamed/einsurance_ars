@@ -317,7 +317,7 @@ export class WorkflowEngineService {
    * on the schema with the comment "re-param reminder at Jan 1" — was never
    * read or written anywhere in the codebase. Dead field. Daily check that
    * opens a RENOUVELLEMENT_TRAITE task 45 days ahead of a placed treaty's
-   * dateEcheance, using the flag as a one-shot guard so it doesn't refire.
+   * dateEcheance, using the recorded reminder year as a one-shot guard per year.
    *
    * Deliberately does NOT touch dates, terms, or create a new Affaire —
    * this is a reminder only. What "renewal" means operationally (extend
@@ -329,12 +329,16 @@ export class WorkflowEngineService {
   @Cron('0 7 * * *')
   async checkTreatyRenewals() {
     const now = new Date();
+    const currentYear = now.getFullYear();
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() + 45);
 
     const traites = await this.prisma.traiteAffaire.findMany({
       where: {
-        renewalReminderSent: false,
+        OR: [
+          { dernierRappelRenouvellementAnnee: null },
+          { dernierRappelRenouvellementAnnee: { not: currentYear } },
+        ],
         dateEcheance: { gte: now, lte: cutoff },
         modeRenouvellement: { not: ModeRenouvellement.RESILIATION },
         affaire: { isActive: true, statut: AffaireStatut.PLACEMENT_REALISE },
@@ -355,7 +359,7 @@ export class WorkflowEngineService {
 
       await this.prisma.traiteAffaire.update({
         where: { id: traite.id },
-        data: { renewalReminderSent: true },
+        data: { dernierRappelRenouvellementAnnee: currentYear },
       });
 
       this.notification.notifyRole(
