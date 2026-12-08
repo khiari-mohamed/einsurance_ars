@@ -105,7 +105,8 @@
     "adminExchangeRates": "汇率",
     "adminBackups": "备份",
     "adminImportExport": "导入/导出",
-    "adminSystem": "系统"
+    "adminSystem": "系统",
+    "profile": "设置"
   },
   "common": {
     "logout": "退出",
@@ -322,7 +323,9 @@
     "topBusiness": "主要案例",
     "majorClaims": "主要索赔",
     "deadlines": "截止日期",
-    "alerts": "警报"
+    "alerts": "警报",
+    "greeting": "您好，{{name}}！",
+    "greetingSubtitle": "一目了然地查看您的业务、理赔和收款。"
   },
   "bordereaux": {
     "title": "衬裙",
@@ -405,5 +408,30 @@
     "contracts": "合约",
     "facultatives": "选修的",
     "treaties": "条约"
+  },
+  "profile": {
+    "subtitle": "您的个人资料、应用外观和区域",
+    "profileTitle": "个人资料",
+    "profileSubtitle": "您的名字将显示在仪表板上",
+    "firstName": "名",
+    "lastName": "姓",
+    "email": "电子邮箱",
+    "role": "角色",
+    "roleLocked": "您的角色由管理员管理",
+    "save": "保存更改",
+    "saving": "正在保存…",
+    "cancel": "取消",
+    "saved": "个人资料已更新",
+    "saveFailed": "无法保存个人资料",
+    "invalidEmail": "邮箱地址无效",
+    "appearanceSubtitle": "保存在此浏览器中",
+    "themeHint": "浅色、深色或跟随系统",
+    "colorHint": "界面强调色",
+    "layoutHint": "侧边栏或水平菜单",
+    "regionTitle": "区域",
+    "regionSubtitle": "界面语言和阅读方向",
+    "languageHint": "界面语言",
+    "directionHint": "阅读方向（阿拉伯语为从右到左）",
+    "menuProfile": "设置"
   }
 }

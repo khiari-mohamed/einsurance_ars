@@ -292,22 +292,33 @@ export default function SidebarNav({ isOpen, onClose, onOpenAppearance }: Sideba
                 >
                   <LogOut size={17} />
                 </button>
-                <div
-                  className="mt-1 flex h-10 w-10 select-none items-center justify-center rounded-full text-[12px] font-bold"
+                <Link
+                  to="/profile"
+                  onClick={() => window.innerWidth < 1024 && onClose()}
+                  className={`mt-1 flex h-10 w-10 select-none items-center justify-center rounded-full text-[12px] font-bold transition-transform hover:scale-105 active:scale-95 ${
+                    location.pathname === '/profile' ? 'ring-2 ring-rail ring-offset-2 ring-offset-sidebar' : ''
+                  }`}
                   title={displayName()}
+                  aria-label={displayName()}
                   style={{ backgroundColor: 'var(--ars-primary)', color: 'hsl(var(--primary-foreground))' }}
                 >
                   {initials()}
-                </div>
+                </Link>
               </>
             ) : (
               <div className="flex items-center gap-3 rounded-full bg-secondary px-2 py-2">
-                <div
-                  className="flex h-10 w-10 flex-shrink-0 select-none items-center justify-center rounded-full text-[12px] font-bold"
+                <Link
+                  to="/profile"
+                  onClick={() => window.innerWidth < 1024 && onClose()}
+                  className={`flex h-10 w-10 flex-shrink-0 select-none items-center justify-center rounded-full text-[12px] font-bold transition-transform hover:scale-105 active:scale-95 ${
+                    location.pathname === '/profile' ? 'ring-2 ring-rail ring-offset-2 ring-offset-secondary' : ''
+                  }`}
+                  title={displayName()}
+                  aria-label={displayName()}
                   style={{ backgroundColor: 'var(--ars-primary)', color: 'hsl(var(--primary-foreground))' }}
                 >
                   {initials()}
-                </div>
+                </Link>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[12.5px] font-semibold leading-tight text-sidebar-foreground">
                     {displayName()}

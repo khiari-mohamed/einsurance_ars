@@ -105,7 +105,8 @@
     "adminExchangeRates": "سعر الصرف",
     "adminBackups": "النسخ الاحتياطية",
     "adminImportExport": "استيراد/تصدير",
-    "adminSystem": "نظام"
+    "adminSystem": "نظام",
+    "profile": "الإعدادات"
   },
   "common": {
     "logout": "تسجيل الخروج",
@@ -322,7 +323,9 @@
     "topBusiness": "الحالات الرئيسية",
     "majorClaims": "المطالبات الكبرى",
     "deadlines": "المواعيد النهائية",
-    "alerts": "التنبيهات"
+    "alerts": "التنبيهات",
+    "greeting": "مرحباً، {{name}}!",
+    "greetingSubtitle": "تابع أعمالك ومطالبات التعويض والتحصيلات في لمحة واحدة."
   },
   "bordereaux": {
     "title": "زلات",
@@ -405,5 +408,30 @@
     "contracts": "العقود",
     "facultatives": "خياري",
     "treaties": "المعاهدات"
+  },
+  "profile": {
+    "subtitle": "ملفك الشخصي ومظهر التطبيق ومنطقتك",
+    "profileTitle": "الملف الشخصي",
+    "profileSubtitle": "يظهر اسمك الأول في لوحة التحكم",
+    "firstName": "الاسم الأول",
+    "lastName": "اسم العائلة",
+    "email": "البريد الإلكتروني",
+    "role": "الدور",
+    "roleLocked": "يتم تحديد دورك من قبل المسؤول",
+    "save": "حفظ التغييرات",
+    "saving": "جارٍ الحفظ…",
+    "cancel": "إلغاء",
+    "saved": "تم تحديث الملف الشخصي",
+    "saveFailed": "تعذر حفظ الملف الشخصي",
+    "invalidEmail": "عنوان بريد إلكتروني غير صالح",
+    "appearanceSubtitle": "محفوظ في هذا المتصفح",
+    "themeHint": "فاتح أو داكن أو حسب نظامك",
+    "colorHint": "لون التمييز في الواجهة",
+    "layoutHint": "شريط جانبي أو قائمة أفقية",
+    "regionTitle": "المنطقة",
+    "regionSubtitle": "لغة الواجهة واتجاه القراءة",
+    "languageHint": "لغة الواجهة",
+    "directionHint": "اتجاه القراءة (العربية تعمل من اليمين إلى اليسار)",
+    "menuProfile": "الإعدادات"
   }
 }

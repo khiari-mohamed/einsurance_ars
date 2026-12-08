@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
-import { PanelLeft, LogOut, Search, Settings2 } from 'lucide-react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+import { PanelLeft, LogOut, Search, Settings2, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import SidebarNav from './navigation/SidebarNav';
 import HorizontalNav from './navigation/HorizontalNav';
@@ -68,15 +68,20 @@ export default function DashboardLayout() {
   const pageTitle = t(getPageTitleKey(location.pathname));
   const userDisplayName = user ? `${user.prenom} ${user.nom}`.trim() : '';
   const isDashboardHome = location.pathname === '/';
+  const isProfilePage = location.pathname === '/profile';
 
   const headerTitle = isDashboardHome
     ? t('dashboard.greeting', { defaultValue: 'Bonjour, {{name}} !', name: user?.prenom ?? '' })
-    : pageTitle;
+    : isProfilePage
+      ? t('pageTitles.profile', { defaultValue: 'Paramètres' })
+      : pageTitle;
   const headerSubtitle = isDashboardHome
     ? t('dashboard.greetingSubtitle', {
         defaultValue: 'Suivez vos affaires, sinistres et encaissements en un coup d’œil.',
       })
-    : `${t('sidebar.appName')} · ${t('sidebar.appSubtitle')}`;
+    : isProfilePage
+      ? t('profile.subtitle', { defaultValue: 'Votre profil, l’apparence de l’application et votre région' })
+      : `${t('sidebar.appName')} · ${t('sidebar.appSubtitle')}`;
 
   const handleLogout = () => {
     logout();
@@ -108,7 +113,7 @@ export default function DashboardLayout() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        <header className="anim-fade flex-shrink-0 flex items-center gap-4 px-4 pt-4 pb-3 lg:px-8 lg:pt-6 lg:pb-4 transition-colors">
+        <header className="anim-fade relative z-40 flex-shrink-0 flex items-center gap-4 px-4 pt-4 pb-3 lg:px-8 lg:pt-6 lg:pb-4 transition-colors">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -136,7 +141,7 @@ export default function DashboardLayout() {
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
                 placeholder={t('common.search', 'Rechercher...')}
-                className="min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-muted-foreground"
+                className="bare-input min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-muted-foreground"
               />
               <button
                 type="button"
@@ -178,6 +183,14 @@ export default function DashboardLayout() {
                         {user?.role}
                       </span>
                     </div>
+                    <Link
+                      to="/profile"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex w-full items-center gap-2 px-5 py-3 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary"
+                    >
+                      <UserRound size={16} />
+                      {t('profile.menuProfile', { defaultValue: 'Paramètres' })}
+                    </Link>
                     <button
                       onClick={handleLogout}
                       className="flex w-full items-center gap-2 px-5 py-3 text-[13px] font-medium text-destructive transition-colors hover:bg-destructive/10"

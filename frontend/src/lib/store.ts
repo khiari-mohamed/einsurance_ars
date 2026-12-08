@@ -121,6 +121,8 @@ interface AuthState {
   setAuth: (token: string, refreshToken: string, user: AuthUser) => void;
   updateAccessToken: (token: string) => void;
   logout: () => void;
+  /** Merge edited profile fields into the persisted signed-in user. */
+  updateUser: (patch: Partial<Pick<AuthUser, 'prenom' | 'nom' | 'email'>>) => void;
 
   // Selectors
   isAuthenticated: () => boolean;
@@ -149,6 +151,7 @@ export const useAuthStore = create<AuthState>()(
       updateAccessToken: (token) => set({ token }),
 
       logout: () => set({ token: null, refreshToken: null, user: null }),
+      updateUser: (patch) => set((state) => (state.user ? { user: { ...state.user, ...patch } } : {})),
 
       isAuthenticated: () => !!get().token && !!get().user,
 

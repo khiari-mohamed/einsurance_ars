@@ -89,6 +89,7 @@ import ImportExport from './features/system/ImportExport';
 
 // ── Guide ─────────────────────────────────────────────────────────────────────────
 import DemoGuide from './features/guide/DemoGuide';
+import ProfilePage from './features/profile/ProfilePage';
 
 // ── Route guard ───────────────────────────────────────────────────────────────────
 
@@ -134,6 +135,7 @@ export default function App() {
 
               {/* Dashboard */}
               <Route index element={<Dashboard />} />
+              <Route path="profile" element={<ProfilePage />} />
 
               {/* ── Référentiel ────────────────────────────────────────────── */}
               <Route

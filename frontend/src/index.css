@@ -577,3 +577,11 @@ html.theme-transition, html.theme-transition *, html.theme-transition *::before,
   }
   .route-progress { display: none !important; }
 }
+
+/* Inputs that live inside a pill container (header search): no own box */
+input.bare-input, .light input.bare-input, .dark input.bare-input {
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}

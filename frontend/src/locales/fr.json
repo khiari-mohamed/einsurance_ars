@@ -105,10 +105,11 @@
     "adminExchangeRates": "Taux de Change",
     "adminBackups": "Sauvegardes",
     "adminImportExport": "Import/Export",
-    "adminSystem": "Système"
+    "adminSystem": "Système",
+    "profile": "Paramètres"
   },
   "common": {
-    "logout": "Logout",
+    "logout": "Déconnexion",
     "cancel": "Annuler",
     "confirm": "Confirmer",
     "save": "Enregistrer",
@@ -322,7 +323,9 @@
     "topBusiness": "Principales affaires",
     "majorClaims": "Sinistres majeurs",
     "deadlines": "Échéances",
-    "alerts": "Alertes"
+    "alerts": "Alertes",
+    "greeting": "Bonjour, {{name}} !",
+    "greetingSubtitle": "Suivez vos affaires, sinistres et encaissements en un coup d’œil."
   },
   "bordereaux": {
     "title": "Bordereaux",
@@ -405,5 +408,30 @@
     "contracts": "Contrats",
     "facultatives": "Facultatives",
     "treaties": "Traités"
+  },
+  "profile": {
+    "subtitle": "Votre profil, l’apparence de l’application et votre région",
+    "profileTitle": "Profil",
+    "profileSubtitle": "Votre prénom s’affiche dans le tableau de bord",
+    "firstName": "Prénom",
+    "lastName": "Nom",
+    "email": "Email",
+    "role": "Rôle",
+    "roleLocked": "Votre rôle est géré par un administrateur",
+    "save": "Enregistrer les modifications",
+    "saving": "Enregistrement…",
+    "cancel": "Annuler",
+    "saved": "Profil mis à jour",
+    "saveFailed": "Impossible d’enregistrer le profil",
+    "invalidEmail": "Adresse email invalide",
+    "appearanceSubtitle": "Enregistré dans ce navigateur",
+    "themeHint": "Clair, sombre ou selon votre système",
+    "colorHint": "Couleur d’accent de l’interface",
+    "layoutHint": "Barre latérale ou menu horizontal",
+    "regionTitle": "Région",
+    "regionSubtitle": "Langue et sens de lecture de l’interface",
+    "languageHint": "Langue de l’interface",
+    "directionHint": "Sens de lecture (l’arabe passe en RTL)",
+    "menuProfile": "Paramètres"
   }
 }

@@ -105,7 +105,8 @@
     "adminExchangeRates": "Exchange rate",
     "adminBackups": "Backups",
     "adminImportExport": "Import/Export",
-    "adminSystem": "System"
+    "adminSystem": "System",
+    "profile": "Settings"
   },
   "common": {
     "logout": "Logout",
@@ -322,7 +323,9 @@
     "topBusiness": "Main cases",
     "majorClaims": "Major claims",
     "deadlines": "Deadlines",
-    "alerts": "Alerts"
+    "alerts": "Alerts",
+    "greeting": "Hello, {{name}}!",
+    "greetingSubtitle": "Follow your business, claims and collections at a glance."
   },
   "bordereaux": {
     "title": "Slips",
@@ -405,5 +408,30 @@
     "contracts": "Contracts",
     "facultatives": "Optional",
     "treaties": "Treaties"
+  },
+  "profile": {
+    "subtitle": "Your profile, the look of the app and your region",
+    "profileTitle": "Profile",
+    "profileSubtitle": "Your first name greets you on the dashboard",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "email": "Email",
+    "role": "Role",
+    "roleLocked": "Your role is managed by an administrator",
+    "save": "Save changes",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "saved": "Profile updated",
+    "saveFailed": "Could not save the profile",
+    "invalidEmail": "Invalid email address",
+    "appearanceSubtitle": "Saved in this browser",
+    "themeHint": "Light, dark or follow your system",
+    "colorHint": "Accent color of the interface",
+    "layoutHint": "Sidebar or horizontal menu",
+    "regionTitle": "Region",
+    "regionSubtitle": "Interface language and reading direction",
+    "languageHint": "Interface language",
+    "directionHint": "Reading direction (Arabic switches to RTL)",
+    "menuProfile": "Settings"
   }
 }
