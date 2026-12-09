@@ -1,4 +1,4 @@
-import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { GenerateExportDto } from './dto/generate-export.dto';
@@ -92,8 +92,24 @@ export class IntegrationExportService {
 
     const content = format === 'SAGE' ? this.formatSage(exportLines) : this.formatCsvGeneric(exportLines);
     const reference = await this.sequence.next('JOURNAL_ENTRY');
+    const exportedAt = new Date();
 
     const batch = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.journalEntry.updateMany({
+        where: {
+          id: { in: entries.map((entry) => entry.id) },
+          statut: 'VALIDE',
+          exportedAt: null,
+          exportBatchId: null,
+        },
+        data: { exportedAt },
+      });
+      if (claimed.count !== entries.length) {
+        throw new ConflictException(
+          'Certaines écritures ont déjà été exportées par une autre opération. Relancez l’export.',
+        );
+      }
+
       const created = await tx.exportBatch.create({
         data: {
           reference,
@@ -107,10 +123,20 @@ export class IntegrationExportService {
         },
       });
 
-      await tx.journalEntry.updateMany({
-        where: { id: { in: entries.map((e) => e.id) } },
-        data: { exportBatchId: created.id, exportedAt: new Date() },
+      const linked = await tx.journalEntry.updateMany({
+        where: {
+          id: { in: entries.map((entry) => entry.id) },
+          statut: 'VALIDE',
+          exportedAt,
+          exportBatchId: null,
+        },
+        data: { exportBatchId: created.id },
       });
+      if (linked.count !== entries.length) {
+        throw new ConflictException(
+          'Impossible de rattacher toutes les écritures au lot d’export. L’opération a été annulée.',
+        );
+      }
 
       return created;
     });

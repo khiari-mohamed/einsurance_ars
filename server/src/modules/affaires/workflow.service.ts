@@ -144,7 +144,12 @@ export class AffaireWorkflowService {
         const sectionPlacements = affaire.traiteData.sections.flatMap(
           (section: any) => section.placements,
         );
-        const placements = [...affaire.reassureurs, ...sectionPlacements];
+        if (affaire.reassureurs.length > 0 && sectionPlacements.length > 0) {
+          throw new BadRequestException(
+            'Un traité proportionnel ne peut pas mélanger les placements en en-tête et les placements par section',
+          );
+        }
+        const placements = sectionPlacements.length > 0 ? sectionPlacements : affaire.reassureurs;
         if (!placements.length) {
           throw new BadRequestException('Au moins un réassureur doit être renseigné dans le traité ou ses sections');
         }
@@ -155,6 +160,9 @@ export class AffaireWorkflowService {
       }
       if (affaire.reassureurs.length > 0) {
         throw new BadRequestException('Les réassureurs non proportionnels doivent être définis par couche');
+      }
+      if (affaire.traiteData.sections.some((section: any) => section.placements.length > 0)) {
+        throw new BadRequestException('Les placements XOL ne peuvent pas être définis dans les sections proportionnelles');
       }
       this.validateXolLayers(affaire.traiteData.nonProportionalLines);
     }

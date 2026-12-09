@@ -116,8 +116,20 @@ describe('CreateAffaireDto — type <-> detail', () => {
     expect(await errorsOf(CreateAffaireDto, ok)).toEqual([]);
   });
   it('does NOT impose a 100 % total on a treaty (CDC p.10 sample = 17 %)', async () => {
-    const t = propTreaty({ reassureurs: [{ reassureurId: 'a', partPct: 8 }, { reassureurId: 'b', partPct: 9 }] });
+    const t = propTreaty({
+      reassureurs: [{ reassureurId: 'a', partPct: 8 }, { reassureurId: 'b', partPct: 9 }],
+      traiteData: { ...propTreaty().traiteData, sections: [] },
+    });
     expect(await errorsOf(CreateAffaireDto, t)).toEqual([]);
+  });
+  it('rejects mixed header and section placements on a proportional treaty', async () => {
+    const t = propTreaty({
+      reassureurs: [{ reassureurId: 'a', partPct: 8 }],
+    });
+    expect(has(
+      await errorsOf(CreateAffaireDto, t),
+      'traité proportionnel: choisir les placements en en-tête ou par section',
+    )).toBe(true);
   });
   it('rejects duplicate reinsurers and two leaders', async () => {
     const e = await errorsOf(CreateAffaireDto, facCdc({

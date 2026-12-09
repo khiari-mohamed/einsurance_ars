@@ -59,6 +59,13 @@ function affaireShapeIssues(o: any): string[] {
     sum(reassureurs.map((r) => r?.partPct)) > fac.tauxCession + PCT_TOLERANCE
   )
     issues.push('facultative: Σ des parts des réassureurs > taux de cession (égalité exigée au placement réalisé, par le service)');
+  if (
+    (type === AffaireType.TRAITE || type === AffaireType.FAC_OB) &&
+    detailType === ReassuranceType.PROPORTIONNEL &&
+    reassureurs.length > 0 &&
+    (tr?.sections ?? []).some((section: any) => section?.placements?.length > 0)
+  )
+    issues.push('traité proportionnel: choisir les placements en en-tête ou par section, pas les deux');
 
   // 3. renewal
   if (!isNil(o.renouvelleDeId) && o.origine === AffaireOrigine.NOUVELLE)

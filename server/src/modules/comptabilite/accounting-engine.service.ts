@@ -1,11 +1,11 @@
 import { Injectable, Logger, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { JournalEntryStatut, JournalEntryType, Prisma } from '@prisma/client';
+import { JournalEntryStatut, JournalEntryType, Prisma, ReassuranceType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FiscalPeriodService } from './fiscal-period.service';
 import { AuxiliaryAccountService } from './auxiliary-account.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { TreatyCalculatorService } from '../affaires/traites/treaty-calculator.service';
-import { millimesToString, sumMillimes, toMillimes } from '../../utils/money.util';
+import { millimesToString, percentOf, sumMillimes, toMillimes } from '../../utils/money.util';
 
 /**
  * AccountingEngine — auto-generates BROUILLON journal entries from business events.
@@ -29,20 +29,71 @@ export class AccountingEngineService {
     const affaire = await this.prisma.affaire.findUniqueOrThrow({
       where: { id: affaireId },
       include: {
-        facultativeData: true,
+        facultativeData: {
+          include: {
+            nonProportionalLines: {
+              include: { placements: { include: { reassureur: true } } },
+            },
+          },
+        },
         cedante: true,
         reassureurs: { include: { reassureur: true } },
       },
     });
 
     if (!affaire.facultativeData) throw new BadRequestException('Données facultatives manquantes');
-
-    // Scoped by affaireId — correct here: a Facultative affaire has
-    // exactly ONE premium passation event ever (a one-off deal, not
-    // recurring), so per-affaire idempotency is the right granularity.
-    await this.assertNotAlreadyGenerated(JournalEntryType.PASSATION_CA_FACULTATIVE, affaireId, affaire.numero);
-
     const fac = affaire.facultativeData;
+    const isXol = fac.reassuranceType === ReassuranceType.NON_PROPORTIONNEL;
+    const placements = isXol
+      ? fac.nonProportionalLines.flatMap((layer) => layer.placements.map((placement) => ({
+          reassureurId: placement.reassureurId,
+          reassureur: placement.reassureur,
+          primeBrute: placement.primePourOrdre,
+          commissionCedante: placement.commissionCedante,
+          commissionArs: placement.commissionArs,
+          primeNette: placement.primeNette,
+        })))
+      : affaire.reassureurs.map((placement) => ({
+          reassureurId: placement.reassureurId,
+          reassureur: placement.reassureur,
+          primeBrute: placement.primeBrute,
+          commissionCedante: placement.commissionCedante,
+          commissionArs: placement.commissionArs,
+          primeNette: placement.primeNetteReassureur,
+        }));
+    if (placements.length === 0) {
+      throw new BadRequestException('Aucun placement réassureur à comptabiliser');
+    }
+
+    const grossPremium = sumMillimes(placements.map((placement) => toMillimes(placement.primeBrute)));
+    const commissionCedante = sumMillimes(placements.map((placement) => toMillimes(placement.commissionCedante)));
+    const totalArsComm = sumMillimes(placements.map((placement) => toMillimes(placement.commissionArs)));
+    const totalReinsurerNet = sumMillimes(placements.map((placement) => toMillimes(placement.primeNette)));
+    for (const placement of placements) {
+      const gross = toMillimes(placement.primeBrute);
+      const cedanteCommission = toMillimes(placement.commissionCedante);
+      const arsCommission = toMillimes(placement.commissionArs);
+      const net = toMillimes(placement.primeNette);
+      if (gross !== cedanteCommission + arsCommission + net) {
+        throw new BadRequestException(
+          `Le placement de ${placement.reassureur.code} n'est pas équilibré; la passation est bloquée`,
+        );
+      }
+    }
+    if (
+      isXol &&
+      (grossPremium !== toMillimes(fac.primeCedee) || commissionCedante !== toMillimes(fac.commissionCedante))
+    ) {
+      throw new BadRequestException(
+        'Les agrégats FAC XOL ne correspondent pas aux placements par couche; la passation est bloquée',
+      );
+    }
+    const totalDebit = grossPremium - commissionCedante;
+    const totalCredit = totalArsComm + totalReinsurerNet;
+    if (totalDebit <= 0n || totalDebit !== totalCredit) {
+      throw new BadRequestException('La passation facultative serait déséquilibrée; la génération est bloquée');
+    }
+
     const period = await this.fiscalPeriod.getOrCreateCurrent();
     const numero = await this.sequence.next('JOURNAL_ENTRY');
 
@@ -52,15 +103,10 @@ export class AccountingEngineService {
       this.prisma.planComptable.findFirst({ where: { compte: { startsWith: '401' } } }),
     ]);
 
-    const totalArsComm = sumMillimes(affaire.reassureurs.map((r) => toMillimes(r.commissionArs)));
-    const primesCedeeReassureurs = sumMillimes(affaire.reassureurs.map((r) => toMillimes(r.primeBrute)));
-    const totalPrimeCedee = primesCedeeReassureurs !== 0n ? primesCedeeReassureurs : toMillimes(fac.primeCedee);
-    const commissionCedante = sumMillimes(affaire.reassureurs.map((r) => toMillimes(r.commissionCedante)));
-
     const missing: string[] = [];
     if (!cedanteAccount) missing.push('411xxxxx (cédantes)');
     if (totalArsComm > 0n && !arsCommAccount) missing.push('705xxxxx (commission courtage ARS)');
-    if (affaire.reassureurs.length > 0 && !reassureurAccount) missing.push('401xxxxx (réassureurs)');
+    if (totalReinsurerNet > 0n && !reassureurAccount) missing.push('401xxxxx (réassureurs)');
     if (missing.length > 0) {
       throw new BadRequestException(
         `Comptes manquants dans le plan comptable, impossible de générer l'écriture: ${missing.join(', ')}`,
@@ -76,7 +122,7 @@ export class AccountingEngineService {
       planComptableId: cedanteAccount!.id,
       auxiliaryId: auxCedante?.id,
       cedanteId: affaire.cedanteId,
-      debit: millimesToString(totalPrimeCedee - commissionCedante),
+      debit: millimesToString(totalDebit),
       credit: null,
       libelle: `Prime cédée — ${affaire.numero}`,
       ordre: lineOrder++,
@@ -92,33 +138,54 @@ export class AccountingEngineService {
       });
     }
 
-    for (const r of affaire.reassureurs) {
-      const primeNette = toMillimes(r.primeNetteReassureur);
-      if (primeNette <= 0n) continue;
-      const auxRea = await this.auxiliary.createForReassureur(r.reassureurId, r.reassureur.compteComptable, r.reassureur.raisonSociale);
+    const netByReinsurer = new Map<string, { reassureur: typeof placements[number]['reassureur']; net: bigint }>();
+    for (const placement of placements) {
+      const current = netByReinsurer.get(placement.reassureurId) ?? {
+        reassureur: placement.reassureur,
+        net: 0n,
+      };
+      current.net += toMillimes(placement.primeNette);
+      netByReinsurer.set(placement.reassureurId, current);
+    }
+    for (const [reassureurId, item] of netByReinsurer) {
+      if (item.net <= 0n) continue;
+      const auxRea = await this.auxiliary.createForReassureur(
+        reassureurId,
+        item.reassureur.compteComptable,
+        item.reassureur.raisonSociale,
+      );
       lines.push({
         planComptableId: reassureurAccount!.id,
         auxiliaryId: auxRea?.id,
-        reassureurId: r.reassureurId,
+        reassureurId,
         debit: null,
-        credit: millimesToString(primeNette),
-        libelle: `Prime nette réassureur ${r.reassureur.code} — ${affaire.numero}`,
+        credit: millimesToString(item.net),
+        libelle: `Prime nette réassureur ${item.reassureur.code} — ${affaire.numero}`,
         ordre: lineOrder++,
       });
     }
 
-    const entry = await this.prisma.journalEntry.create({
-      data: {
-        numero,
-        statut: 'BROUILLON',
-        type: JournalEntryType.PASSATION_CA_FACULTATIVE,
+    const entry = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Affaire" WHERE "id" = ${affaireId} FOR UPDATE`;
+      await this.assertNotAlreadyGenerated(
+        JournalEntryType.PASSATION_CA_FACULTATIVE,
         affaireId,
-        bordereauId,
-        fiscalPeriodId: period.id,
-        currency: affaire.currency,
-        description: `Passation CA facultative — ${affaire.numero}`,
-        lines: { create: lines },
-      },
+        affaire.numero,
+        tx,
+      );
+      return tx.journalEntry.create({
+        data: {
+          numero,
+          statut: 'BROUILLON',
+          type: JournalEntryType.PASSATION_CA_FACULTATIVE,
+          affaireId,
+          bordereauId,
+          fiscalPeriodId: period.id,
+          currency: affaire.currency,
+          description: `Passation CA facultative — ${affaire.numero}`,
+          lines: { create: lines },
+        },
+      });
     });
 
     this.logger.log(`Journal entry created: ${entry.numero} for affaire ${affaire.numero}`);
@@ -255,7 +322,13 @@ export class AccountingEngineService {
       where: { id: situationId },
       include: {
         cedante: true,
-        traite: { include: { affaire: { include: { reassureurs: { include: { reassureur: true } } } } } },
+        traite: {
+          include: {
+            affaire: { include: { reassureurs: { include: { reassureur: true } } } },
+            sections: { include: { placements: { include: { reassureur: true } } } },
+            nonProportionalLines: { include: { placements: { include: { reassureur: true } } } },
+          },
+        },
       },
     });
     if (!situation) throw new NotFoundException('Situation introuvable');
@@ -263,29 +336,123 @@ export class AccountingEngineService {
       throw new BadRequestException('Cette situation n\'est pas liée à un traité — utilisez la génération facultative pour les affaires facultatives');
     }
 
-    const traiteAffaire = situation.traite.affaire;
-    const existing = await this.prisma.journalEntry.findFirst({
-      where: { type: JournalEntryType.PASSATION_CA_TRAITE, affaireId: traiteAffaire.id, description: { contains: situation.reference } },
-    });
-    if (existing) {
-      throw new ConflictException(`Une écriture existe déjà pour la situation ${situation.reference} (${existing.numero})`);
-    }
-
-    const totalDebit = Number(situation.totalDebit ?? 0);
-    if (totalDebit <= 0) {
+    if (toMillimes(situation.totalDebit ?? 0) <= 0n) {
       throw new BadRequestException('Le débit total (primes) de cette situation est nul — rien à comptabiliser');
     }
 
-    const distribution = this.treatyCalculator.calculateTreatyDistribution({
-      primeNetteCedante: totalDebit,
-      reassureurs: traiteAffaire.reassureurs.map((r) => ({
-        reassureurId: r.reassureurId,
-        partPct: Number(r.partPct),
-        commissionMode: r.commissionMode,
-        tauxCommissionArs: Number(r.tauxCommissionArs ?? 0),
-        commissionForfait: r.commissionForfait ? Number(r.commissionForfait) : undefined,
-      })),
-    });
+    const traite = situation.traite;
+    const affaire = traite.affaire;
+    const headerPlacements = affaire.reassureurs;
+    const sectionPlacements = traite.sections.flatMap((section) =>
+      section.placements.map((placement) => ({ ...placement, section })),
+    );
+    if (headerPlacements.length > 0 && sectionPlacements.length > 0) {
+      throw new BadRequestException(
+        'Un traité proportionnel ne peut pas mélanger les placements en en-tête et les placements par section',
+      );
+    }
+
+    const financialPlacements: Array<{
+      reassureurId: string;
+      reassureur: typeof affaire.reassureurs[number]['reassureur'];
+      primeBrute: bigint;
+      commissionCedante: bigint;
+      commissionArs: bigint;
+      primeNette: bigint;
+      libelle: string;
+    }> = [];
+    if (traite.reassuranceType === ReassuranceType.NON_PROPORTIONNEL) {
+      if (headerPlacements.length > 0) {
+        throw new BadRequestException('Les placements XOL doivent être définis par couche, pas en en-tête');
+      }
+      for (const layer of traite.nonProportionalLines) {
+        for (const placement of layer.placements) {
+          financialPlacements.push({
+            reassureurId: placement.reassureurId,
+            reassureur: placement.reassureur,
+            primeBrute: toMillimes(placement.primePourOrdre),
+            commissionCedante: toMillimes(placement.commissionCedante),
+            commissionArs: toMillimes(placement.commissionArs),
+            primeNette: toMillimes(placement.primeNette),
+            libelle: `Couche XOL ${layer.ordre}`,
+          });
+        }
+      }
+    } else if (sectionPlacements.length > 0) {
+      for (const placement of sectionPlacements) {
+        if (placement.section.primePrevisionnelle == null) {
+          throw new BadRequestException(
+            `La prime prévisionnelle à 100% manque pour la section « ${placement.section.libelle} »`,
+          );
+        }
+        const gross = percentOf(
+          toMillimes(placement.section.primePrevisionnelle),
+          placement.partPct,
+        );
+        const cedingRate = placement.tauxCommissionCedante ?? traite.tauxCommissionCedante;
+        if (cedingRate == null) {
+          throw new BadRequestException(
+            `Le taux de commission cédante manque pour la section « ${placement.section.libelle} »`,
+          );
+        }
+        const cedingCommission = percentOf(gross, cedingRate);
+        const arsCommission = percentOf(gross, placement.tauxCommissionArs);
+        financialPlacements.push({
+          reassureurId: placement.reassureurId,
+          reassureur: placement.reassureur,
+          primeBrute: gross,
+          commissionCedante: cedingCommission,
+          commissionArs: arsCommission,
+          primeNette: gross - cedingCommission - arsCommission,
+          libelle: placement.section.libelle,
+        });
+      }
+    } else {
+      const distribution = this.treatyCalculator.calculateTreatyDistribution({
+        primeNetteCedante: Number(situation.totalDebit),
+        reassureurs: headerPlacements.map((placement) => ({
+          reassureurId: placement.reassureurId,
+          partPct: Number(placement.partPct),
+          commissionMode: placement.commissionMode,
+          tauxCommissionArs: Number(placement.tauxCommissionArs ?? 0),
+          commissionForfait: placement.commissionForfait ? Number(placement.commissionForfait) : undefined,
+        })),
+      });
+      for (const item of distribution) {
+        const placement = headerPlacements.find((candidate) => candidate.reassureurId === item.reassureurId)!;
+        financialPlacements.push({
+          reassureurId: item.reassureurId,
+          reassureur: placement.reassureur,
+          primeBrute: toMillimes(item.primeBrute),
+          commissionCedante: 0n,
+          commissionArs: toMillimes(item.commissionArs),
+          primeNette: toMillimes(item.primeNetteReassureur),
+          libelle: 'Placement en en-tête',
+        });
+      }
+    }
+    if (financialPlacements.length === 0) {
+      throw new BadRequestException('Aucun placement réassureur à comptabiliser pour ce traité');
+    }
+
+    const totalPrime = sumMillimes(financialPlacements.map((placement) => placement.primeBrute));
+    const totalCommissionCedante = sumMillimes(financialPlacements.map((placement) => placement.commissionCedante));
+    const totalArsComm = sumMillimes(financialPlacements.map((placement) => placement.commissionArs));
+    const totalReinsurerNet = sumMillimes(financialPlacements.map((placement) => placement.primeNette));
+    for (const placement of financialPlacements) {
+      if (
+        placement.primeBrute !== placement.commissionCedante + placement.commissionArs + placement.primeNette
+      ) {
+        throw new BadRequestException(
+          `Le placement ${placement.reassureur.code} (${placement.libelle}) n'est pas équilibré`,
+        );
+      }
+    }
+    const totalDebit = totalPrime - totalCommissionCedante;
+    const totalCredit = totalArsComm + totalReinsurerNet;
+    if (totalDebit <= 0n || totalDebit !== totalCredit) {
+      throw new BadRequestException('La passation du traité serait déséquilibrée; la génération est bloquée');
+    }
 
     const [cedanteAccount, arsCommAccount, reassureurAccount] = await Promise.all([
       this.prisma.planComptable.findFirst({ where: { compte: { startsWith: '411' } } }),
@@ -293,26 +460,28 @@ export class AccountingEngineService {
       this.prisma.planComptable.findFirst({ where: { compte: { startsWith: '401' } } }),
     ]);
 
-    const totalArsComm = distribution.reduce((s, d) => s + d.commissionArs, 0);
-
     const missing: string[] = [];
     if (!cedanteAccount) missing.push('411xxxxx (cédantes)');
-    if (totalArsComm > 0 && !arsCommAccount) missing.push('705xxxxx (commission courtage ARS)');
-    if (distribution.length > 0 && !reassureurAccount) missing.push('401xxxxx (réassureurs)');
+    if (totalArsComm > 0n && !arsCommAccount) missing.push('705xxxxx (commission courtage ARS)');
+    if (totalReinsurerNet > 0n && !reassureurAccount) missing.push('401xxxxx (réassureurs)');
     if (missing.length > 0) {
       throw new BadRequestException(`Comptes manquants dans le plan comptable: ${missing.join(', ')}`);
     }
 
     const period = await this.fiscalPeriod.getOrCreateCurrent();
     const numero = await this.sequence.next('JOURNAL_ENTRY');
-    const auxCedante = await this.auxiliary.createForCedante(situation.cedanteId, situation.cedante.compteComptable, situation.cedante.raisonSociale);
+    const auxCedante = await this.auxiliary.createForCedante(
+      situation.cedanteId,
+      situation.cedante.compteComptable,
+      situation.cedante.raisonSociale,
+    );
 
     const lines: any[] = [
       {
         planComptableId: cedanteAccount!.id,
         auxiliaryId: auxCedante?.id,
         cedanteId: situation.cedanteId,
-        debit: totalDebit,
+        debit: millimesToString(totalDebit),
         credit: null,
         libelle: `Passation CA traité — ${situation.reference}`,
         ordre: 1,
@@ -324,38 +493,63 @@ export class AccountingEngineService {
       lines.push({
         planComptableId: arsCommAccount!.id,
         debit: null,
-        credit: Math.round(totalArsComm * 1000) / 1000,
+        credit: millimesToString(totalArsComm),
         libelle: `Commission courtage ARS — ${situation.reference}`,
         ordre: lineOrder++,
       });
     }
 
-    for (const d of distribution) {
-      if (d.primeNetteReassureur <= 0) continue;
-      const r = traiteAffaire.reassureurs.find((x) => x.reassureurId === d.reassureurId)!;
-      const auxRea = await this.auxiliary.createForReassureur(d.reassureurId, r.reassureur.compteComptable, r.reassureur.raisonSociale);
+    const netByReinsurer = new Map<string, { reassureur: typeof financialPlacements[number]['reassureur']; net: bigint }>();
+    for (const placement of financialPlacements) {
+      const current = netByReinsurer.get(placement.reassureurId) ?? {
+        reassureur: placement.reassureur,
+        net: 0n,
+      };
+      current.net += placement.primeNette;
+      netByReinsurer.set(placement.reassureurId, current);
+    }
+    for (const [reassureurId, item] of netByReinsurer) {
+      if (item.net <= 0n) continue;
+      const auxRea = await this.auxiliary.createForReassureur(
+        reassureurId,
+        item.reassureur.compteComptable,
+        item.reassureur.raisonSociale,
+      );
       lines.push({
         planComptableId: reassureurAccount!.id,
         auxiliaryId: auxRea?.id,
-        reassureurId: d.reassureurId,
+        reassureurId,
         debit: null,
-        credit: d.primeNetteReassureur,
-        libelle: `Prime nette réassureur ${r.reassureur.code} — ${situation.reference}`,
+        credit: millimesToString(item.net),
+        libelle: `Prime nette réassureur ${item.reassureur.code} — ${situation.reference}`,
         ordre: lineOrder++,
       });
     }
 
-    const entry = await this.prisma.journalEntry.create({
-      data: {
-        numero,
-        statut: 'BROUILLON',
-        type: JournalEntryType.PASSATION_CA_TRAITE,
-        affaireId: traiteAffaire.id,
-        fiscalPeriodId: period.id,
-        currency: situation.currency,
-        description: `Passation CA traité — ${situation.reference}`,
-        lines: { create: lines },
-      },
+    const entry = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Situation" WHERE "id" = ${situationId} FOR UPDATE`;
+      const existing = await tx.journalEntry.findFirst({
+        where: { type: JournalEntryType.PASSATION_CA_TRAITE, situationId },
+        select: { numero: true },
+      });
+      if (existing) {
+        throw new ConflictException(
+          `Une écriture existe déjà pour la situation ${situation.reference} (${existing.numero})`,
+        );
+      }
+      return tx.journalEntry.create({
+        data: {
+          numero,
+          statut: 'BROUILLON',
+          type: JournalEntryType.PASSATION_CA_TRAITE,
+          affaireId: affaire.id,
+          situationId,
+          fiscalPeriodId: period.id,
+          currency: situation.currency,
+          description: `Passation CA traité — ${situation.reference}`,
+          lines: { create: lines },
+        },
+      });
     });
 
     this.logger.log(`Journal entry created: ${entry.numero} for situation ${situation.reference}`);
@@ -699,8 +893,13 @@ export class AccountingEngineService {
   }
 
   // ── Shared helpers ───────────────────────────────────────────────
-  private async assertNotAlreadyGenerated(type: JournalEntryType, affaireId: string, refLabel: string) {
-    const existing = await this.prisma.journalEntry.findFirst({ where: { type, affaireId } });
+  private async assertNotAlreadyGenerated(
+    type: JournalEntryType,
+    affaireId: string,
+    refLabel: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const existing = await db.journalEntry.findFirst({ where: { type, affaireId } });
     if (existing) {
       throw new ConflictException(`Une écriture ${type} existe déjà pour ${refLabel} (${existing.numero})`);
     }

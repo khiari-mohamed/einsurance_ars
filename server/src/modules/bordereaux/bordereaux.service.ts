@@ -518,6 +518,11 @@ export class BordereauxService {
           'Un paiement de sinistre est déjà inclus pour ce réassureur dans un autre bordereau actif.',
         );
       }
+      if (target.includes('Bordereau_active_cession') || (target.includes('affaireId') && target.includes('type'))) {
+        throw new ConflictException(
+          'Un bordereau de cession actif existe déjà pour cette affaire et ce réassureur.',
+        );
+      }
     }
   }
 
@@ -1029,6 +1034,15 @@ export class BordereauxService {
     if (affaire.statut !== 'PLACEMENT_REALISE') {
       throw new BadRequestException("L'affaire doit être placée pour générer un bordereau");
     }
+    if (
+      affaire.traiteData?.reassuranceType === ReassuranceType.PROPORTIONNEL &&
+      affaire.reassureurs.length > 0 &&
+      affaire.traiteData.sections.some((section: any) => section.placements.length > 0)
+    ) {
+      throw new BadRequestException(
+        'Un traité proportionnel ne peut pas mélanger les placements en en-tête et les placements par section',
+      );
+    }
 
     if (dto.type === BordereauType.SINISTRE_FACULTATIVE) {
       return this.generateClaims(dto, userId, { affaireId: affaire.id });
@@ -1114,30 +1128,28 @@ export class BordereauxService {
       }
     }
 
-    // One cession per (affaire, type, reinsurer): generating twice would duplicate the document AND
-    // the accounting entries posted below.
-    for (const input of inputs) {
-      const dup = await this.prisma.bordereau.findFirst({
-        where: {
-          affaireId: affaire.id,
-          type: input.type,
-          reassureur: input.reassureurCode
-            ? { is: { code: input.reassureurCode } }
-            : { is: null },
-          statut: { not: BordereauStatut.ANNULE },
-        },
-        select: { numero: true },
-      });
-      if (dup) {
-        throw new ConflictException(
-          `Un bordereau ${input.type} existe déjà pour cette affaire (${dup.numero}). Annulez-le (annule et remplace) avant d'en générer un nouveau.`,
-        );
-      }
-    }
-
-    // All-or-nothing, so a failure on the 3rd reinsurer doesn't leave two orphans behind.
+    // Lock the affair and recheck in the transaction; partial unique indexes provide the final guard.
     const results = await this.prisma.$transaction(
       async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Affaire" WHERE "id" = ${affaire.id} FOR UPDATE`;
+        for (const input of inputs) {
+          const dup = await tx.bordereau.findFirst({
+            where: {
+              affaireId: affaire.id,
+              type: input.type,
+              reassureur: input.reassureurCode
+                ? { is: { code: input.reassureurCode } }
+                : { is: null },
+              statut: { not: BordereauStatut.ANNULE },
+            },
+            select: { numero: true },
+          });
+          if (dup) {
+            throw new ConflictException(
+              `Un bordereau ${input.type} existe déjà pour cette affaire (${dup.numero}). Annulez-le (annule et remplace) avant d'en générer un nouveau.`,
+            );
+          }
+        }
         const created = [];
         for (const input of inputs) created.push(await this.createInternal(input, userId, tx));
         return created;

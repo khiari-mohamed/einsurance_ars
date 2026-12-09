@@ -78,6 +78,27 @@ describe('AffaireWorkflowService', () => {
     expect(prisma.affaire.updateMany).toHaveBeenCalled();
   });
 
+  it('rejects mixed header and section placements on a proportional treaty', async () => {
+    const { service, prisma } = createService({
+      id: 'affaire-mixed',
+      isActive: true,
+      statut: AffaireStatut.EN_COTATION,
+      type: AffaireType.TRAITE,
+      reassureurs: [{ partPct: 17, reassureur: { isActive: true } }],
+      traiteData: {
+        reassuranceType: ReassuranceType.PROPORTIONNEL,
+        sections: [{ placements: [{ partPct: 25, reassureur: { isActive: true } }] }],
+        nonProportionalLines: [],
+      },
+      facultativeData: null,
+    });
+
+    await expect(
+      service.transition('affaire-mixed', AffaireStatut.PREVISION, 'user-1'),
+    ).rejects.toThrow('ne peut pas mélanger');
+    expect(prisma.affaire.updateMany).not.toHaveBeenCalled();
+  });
+
   it('rejects XOL when any layer has no active reinsurer placement', async () => {
     const { service, prisma } = createService({
       id: 'affaire-3',

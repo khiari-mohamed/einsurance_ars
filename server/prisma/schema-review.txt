@@ -12,7 +12,7 @@ the current source, migration, and configured-database state.
 
 - schema.prisma parses and passes Prisma validation.
 - The schema contains 79 models, 53 enums, and 1,499 model-field declarations.
-- The migrations directory contains 40 timestamped migration folders.
+- The migrations directory contains 41 timestamped migration folders.
 - Prisma validation confirms schema syntax and Prisma-level relations. It does
   not prove that custom PostgreSQL triggers/functions are installed or correct.
 - The contract migration folder remains named contract_v5; its SQL header
@@ -730,9 +730,19 @@ Bordereaux schema changes prepared:
   schedules before PLACEMENT_REALISE.
 - Added
   `20261208140000_bordereau_claim_link_and_section_premium`. Prisma migrate
-  deploy applied it successfully; the configured database is up to date at 40
+  deploy applied it successfully; the configured database is up to date at 41
   applied migrations. The migration adds nullable fields, a foreign key, and
   constraints without rewriting existing records.
+- Added `20261208150000_accounting_cession_concurrency`. It applies database
+  partial unique indexes that prevent duplicate active cession documents and
+  duplicate unlinked facultative/treaty passation entries. Existing duplicate
+  counts were checked as zero before deployment.
+- Accounting is now aligned with placement structures: FAC and treaty XOL use
+  layer placements, treaty proportional placements use section placements
+  when present and reject mixed header/section placement data, and each
+  journal balance is checked before creation.
+- Integration export now atomically claims only unexported validated entries
+  and verifies both claim and batch-link counts before completion.
 - Prisma Client v6.19.3 was regenerated from the current schema.
 - Prisma validation passed. The focused workflow and DTO test suites passed
   (2 suites, 51 tests). No application build was run.

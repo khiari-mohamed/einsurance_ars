@@ -2281,6 +2281,8 @@ model FiscalPeriod {
 //     (correct with an EXTOURNE entry via reversalOfId). Only the export markers may change after validation.
 //   * concurrent line edits vs validation are serialised by row locks (sql/04)
 // FAC_OB affaires use PASSATION_CA_TRAITE (client decision).
+// [DB-RULE] PASSATION_CA_TRAITE is unique per situation; PASSATION_CA_FACULTATIVE
+// without a bordereau is unique per affaire (partial indexes in migrations).
 model JournalEntry {
   id     String             @id @default(uuid())
   numero String             @unique
@@ -2427,6 +2429,8 @@ model IntegrationExport {
 // ============================================================
 
 // "Annule et remplace": supersedesId chain [GED-SCAN sample]. A claim must use the shares of the version in force.
+// [DB-RULE] only one active CESSION_CEDANTE per affaire and one active
+// CESSION_REASSUREUR per affaire/reassureur (partial indexes in migrations).
 model Bordereau {
   id               String            @id @default(uuid())
   numero           String            @unique
