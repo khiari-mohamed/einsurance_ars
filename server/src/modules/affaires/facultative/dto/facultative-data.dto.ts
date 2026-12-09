@@ -1,12 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  IsArray, IsDateString, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min,
+  IsArray, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min,
   ValidateNested,
 } from 'class-validator';
 import { ModeRenouvellement, PayeurPrime, ReassuranceType } from '@prisma/client';
 import { MONEY, MONEY_MAX, PCT, emptyToNull, isBlankArray, isNil, trim, trimToNull } from '../../dto/shared/dto-helpers';
-import { IsNotBefore, ShapeCheck } from '../../dto/shared/validators';
+import { IsCalendarDate, IsNotBefore, ShapeCheck } from '../../dto/shared/validators';
 import { GuaranteeLineDto } from '../../dto/shared/guarantee-line.dto';
 import { NonProportionalLineDto } from '../../dto/shared/non-proportional-line.dto';
 
@@ -58,11 +58,11 @@ export class FacultativeDataDto {
   numeroPoliceCedante?: string | null;
 
   @ApiProperty({ example: '2026-01-01' })
-  @IsDateString({}, { message: "La date d'effet est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
+  @IsCalendarDate({ message: "La date d'effet est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
   dateEffet: string;
 
   @ApiProperty({ example: '2026-12-31' })
-  @IsDateString({}, { message: "La date d'échéance est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
+  @IsCalendarDate({ message: "La date d'échéance est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
   @IsNotBefore('dateEffet')
   dateEcheance: string;
 

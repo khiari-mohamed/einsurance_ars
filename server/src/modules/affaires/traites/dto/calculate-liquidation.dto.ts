@@ -1,11 +1,11 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNumber, Max, Min } from 'class-validator';
-import { MONEY, MONEY_MAX } from '../../dto/shared/dto-helpers';
-import { LiquidationInput } from '../treaty-calculator.service';
+import { ApiProperty } from "@nestjs/swagger";
+import { IsNumber, IsOptional, Max, Min } from "class-validator";
+import { MONEY, MONEY_MAX } from "../../dto/shared/dto-helpers";
+import { LiquidationInput } from "../treaty-calculator.service";
 
 /**
- * All amounts are entered as POSITIVE numbers; debit/credit direction is computed by the service
- * (CDC p.15/20 statement of accounts). Meeting 04/12/2026: balance = balance du compte − commission ARS.
+ * REC and participation-benefit debit/credit directions are provisional pending ARS confirmation.
+ * All amounts are entered as positive numbers; the service determines their statement side.
  *
  * RENAMED: `participationsBenefReçues` (with « ç ») -> `participationsBenefRecues`, the exact Prisma
  * spelling (TraiteLiquidation.participationsBenefRecues). The `LiquidationInput` interface in
@@ -13,13 +13,64 @@ import { LiquidationInput } from '../treaty-calculator.service';
  */
 export class CalculateLiquidationDto implements LiquidationInput {
   @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) primesCedees: number;
-  @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) participationsBenefRecues: number;
-  @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) interetsSurDepots: number;
-  @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) sinistresPayes: number;
-  @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) reservesConstituees: number;
-  @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) reservesLibereesAnterieur: number;
-  @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) commissionCedante: number;
-  @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) commissionLiquidationArs: number;
+  @ApiProperty({
+    description:
+      "Direction débit/crédit provisoire, en attente de confirmation par ARS",
+  })
+  @IsNumber(MONEY)
+  @Min(0)
+  @Max(MONEY_MAX)
+  participationsBenefRecues: number;
+  @ApiProperty()
+  @IsNumber(MONEY)
+  @Min(0)
+  @Max(MONEY_MAX)
+  interetsSurDepots: number;
+  @ApiProperty()
+  @IsNumber(MONEY)
+  @Min(0)
+  @Max(MONEY_MAX)
+  sinistresPayes: number;
+  @ApiProperty({
+    required: false,
+    description:
+      "REC constituées; côté débit provisoire, en attente de confirmation par ARS",
+  })
+  @IsOptional()
+  @IsNumber(MONEY)
+  @Min(0)
+  @Max(MONEY_MAX)
+  recConstitues?: number;
+  @ApiProperty({
+    required: false,
+    description:
+      "REC libérées; côté crédit provisoire, en attente de confirmation par ARS",
+  })
+  @IsOptional()
+  @IsNumber(MONEY)
+  @Min(0)
+  @Max(MONEY_MAX)
+  recLiberes?: number;
+  @ApiProperty()
+  @IsNumber(MONEY)
+  @Min(0)
+  @Max(MONEY_MAX)
+  reservesConstituees: number;
+  @ApiProperty()
+  @IsNumber(MONEY)
+  @Min(0)
+  @Max(MONEY_MAX)
+  reservesLibereesAnterieur: number;
+  @ApiProperty()
+  @IsNumber(MONEY)
+  @Min(0)
+  @Max(MONEY_MAX)
+  commissionCedante: number;
+  @ApiProperty()
+  @IsNumber(MONEY)
+  @Min(0)
+  @Max(MONEY_MAX)
+  commissionLiquidationArs: number;
   @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) courtage: number;
   @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) taxes: number;
   @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) pmdDeductible: number;

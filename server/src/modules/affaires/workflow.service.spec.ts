@@ -6,17 +6,20 @@ import { ConfigService } from '@nestjs/config';
 
 function createService(affaire: Record<string, unknown>) {
   const prisma: {
-    affaire: { findUniqueOrThrow: jest.Mock; updateMany: jest.Mock };
+    affaire: { findUnique: jest.Mock; findUniqueOrThrow: jest.Mock; updateMany: jest.Mock };
     auditLog: { create: jest.Mock };
     documentChecklist: { findUnique: jest.Mock };
+    $queryRaw: jest.Mock;
     $transaction: jest.Mock;
   } = {
     affaire: {
+      findUnique: jest.fn().mockResolvedValue({ statut: affaire.statut, isActive: true }),
       findUniqueOrThrow: jest.fn().mockResolvedValue(affaire),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     auditLog: { create: jest.fn() },
     documentChecklist: { findUnique: jest.fn() },
+    $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation(
@@ -52,6 +55,9 @@ describe('AffaireWorkflowService', () => {
 
     await service.transition('affaire-1', AffaireStatut.PREVISION, 'user-1');
 
+    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.affaire.findUniqueOrThrow.mock.invocationCallOrder[0],
+    );
     expect(prisma.affaire.updateMany).toHaveBeenCalledWith({
       where: { id: 'affaire-1', statut: AffaireStatut.EN_COTATION, isActive: true },
       data: { statut: AffaireStatut.PREVISION },

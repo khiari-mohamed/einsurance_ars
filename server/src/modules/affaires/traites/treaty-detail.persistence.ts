@@ -8,7 +8,7 @@ import {
   TreatyAccountRubriqueDto,
 } from '../traites/dto/traite-data.dto';
 import { NonProportionalLineDto } from '../dto/shared/non-proportional-line.dto';
-import { TreatyCalculatorService } from '../traites/treaty-calculator.service';
+import { parseCalendarDate } from '../../../utils/calendar-date.util';
 
 type TransactionClient = Prisma.TransactionClient;
 // The schema enforces exactly one parent for each XOL line.
@@ -19,7 +19,6 @@ export async function createTreatyDetail(
   affaireId: string,
   affaireType: AffaireType,
   input: TraiteDataDto,
-  treatyCalculator: TreatyCalculatorService,
   commissionCalculator: CommissionCalculatorService,
 ) {
   if (
@@ -35,7 +34,7 @@ export async function createTreatyDetail(
     throw new BadRequestException('Un traité non proportionnel ne peut pas recevoir de sections');
   }
 
-  const dateEffet = new Date(input.dateEffet);
+  const dateEffet = parseCalendarDate(input.dateEffet);
   const traite = await tx.traiteAffaire.create({
     data: {
       affaireId,
@@ -45,7 +44,7 @@ export async function createTreatyDetail(
       reassuranceType: input.reassuranceType,
       formeCouverture: input.formeCouverture,
       dateEffet,
-      dateEcheance: new Date(input.dateEcheance),
+      dateEcheance: parseCalendarDate(input.dateEcheance),
       modeRenouvellement: input.modeRenouvellement,
       dateAvisResiliation: input.dateAvisResiliation ? new Date(input.dateAvisResiliation) : undefined,
       zoneGeographique: input.zoneGeographique,
@@ -81,18 +80,7 @@ export async function createTreatyDetail(
         montant: item.montant,
         tauxDeduction: item.tauxDeduction,
       }))
-    : input.pmd && input.pmd > 0
-      ? treatyCalculator.generatePmdInstalments(
-          input.pmd,
-          input.periodicite ?? Periodicite.TRIMESTRIELLE,
-          dateEffet,
-        ).map((item) => ({
-          numeroTranche: item.numeroTranche,
-          dateEcheance: item.dateEcheance,
-          montant: item.montantBrut,
-          tauxDeduction: item.tauxDeduction,
-        }))
-      : [];
+    : [];
   if (pmdInstalments.length) {
     await tx.pmdInstalment.createMany({
       data: pmdInstalments.map((item) => ({ ...item, traiteId: traite.id })),

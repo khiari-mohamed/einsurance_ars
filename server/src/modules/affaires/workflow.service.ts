@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { AffaireStatut, AffaireType, ReassuranceType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../../shared/services/notification.service';
+import { lockAffaireForMutation } from './affaire-mutation-lock';
 
 const TRANSITIONS: Record<AffaireStatut, AffaireStatut[]> = {
   EN_COTATION: [AffaireStatut.PREVISION],
@@ -21,66 +22,62 @@ export class AffaireWorkflowService {
   ) {}
 
   async transition(affaireId: string, targetStatus: AffaireStatut, userId: string): Promise<void> {
-    const affaire = await this.prisma.affaire.findUniqueOrThrow({
-      where: { id: affaireId },
-      include: {
-        reassureurs: { include: { reassureur: { select: { isActive: true } } } },
-        facultativeData: {
-          include: {
-            nonProportionalLines: {
-              include: {
-                placements: {
-                  include: {
-                    reassureur: { select: { isActive: true } },
-                    installments: { select: { id: true } },
+    const affaire = await this.prisma.$transaction(async (tx) => {
+      await lockAffaireForMutation(tx, affaireId);
+      const currentAffaire = await tx.affaire.findUniqueOrThrow({
+        where: { id: affaireId },
+        include: {
+          reassureurs: { include: { reassureur: { select: { isActive: true } } } },
+          facultativeData: {
+            include: {
+              nonProportionalLines: {
+                include: {
+                  placements: {
+                    include: {
+                      reassureur: { select: { isActive: true } },
+                      installments: { select: { id: true } },
+                    },
                   },
                 },
               },
             },
           },
-        },
-        traiteData: {
-          include: {
-            sections: {
-              include: { placements: { include: { reassureur: { select: { isActive: true } } } } },
-            },
-            nonProportionalLines: {
-              include: {
-                placements: {
-                  include: {
-                    reassureur: { select: { isActive: true } },
-                    installments: { select: { id: true } },
+          traiteData: {
+            include: {
+              sections: {
+                include: { placements: { include: { reassureur: { select: { isActive: true } } } } },
+              },
+              nonProportionalLines: {
+                include: {
+                  placements: {
+                    include: {
+                      reassureur: { select: { isActive: true } },
+                      installments: { select: { id: true } },
+                    },
                   },
                 },
               },
             },
           },
+          cedante: true,
         },
-        cedante: true,
-      },
-    });
+      });
 
-    if (!affaire.isActive) {
-      throw new NotFoundException('Affaire introuvable');
-    }
+      if (!currentAffaire.isActive) throw new NotFoundException('Affaire introuvable');
+      const allowed = TRANSITIONS[currentAffaire.statut];
+      if (!allowed.includes(targetStatus)) {
+        throw new BadRequestException(
+          `Transition impossible: ${currentAffaire.statut} → ${targetStatus}. Transitions autorisées: ${allowed.join(', ') || 'aucune'}`,
+        );
+      }
 
-    const allowed = TRANSITIONS[affaire.statut];
-    if (!allowed.includes(targetStatus)) {
-      throw new BadRequestException(
-        `Transition impossible: ${affaire.statut} → ${targetStatus}. Transitions autorisées: ${allowed.join(', ') || 'aucune'}`,
-      );
-    }
+      if (targetStatus === AffaireStatut.PREVISION) this.validateForPrevision(currentAffaire);
+      if (targetStatus === AffaireStatut.PLACEMENT_REALISE) {
+        await this.validateForPlacement(currentAffaire);
+      }
 
-    if (targetStatus === AffaireStatut.PREVISION) {
-      this.validateForPrevision(affaire);
-    }
-    if (targetStatus === AffaireStatut.PLACEMENT_REALISE) {
-      await this.validateForPlacement(affaire);
-    }
-
-    await this.prisma.$transaction(async (tx) => {
       const updated = await tx.affaire.updateMany({
-        where: { id: affaireId, statut: affaire.statut, isActive: true },
+        where: { id: affaireId, statut: currentAffaire.statut, isActive: true },
         data: { statut: targetStatus },
       });
       if (updated.count !== 1) {
@@ -90,13 +87,14 @@ export class AffaireWorkflowService {
       await tx.auditLog.create({
         data: {
           userId,
-          action: `STATUT_CHANGED: ${affaire.statut} → ${targetStatus}`,
+          action: `STATUT_CHANGED: ${currentAffaire.statut} → ${targetStatus}`,
           entityType: 'Affaire',
           entityId: affaireId,
-          before: { statut: affaire.statut },
+          before: { statut: currentAffaire.statut },
           after: { statut: targetStatus },
         },
       });
+      return currentAffaire;
     });
 
     if (targetStatus === AffaireStatut.PLACEMENT_REALISE) {

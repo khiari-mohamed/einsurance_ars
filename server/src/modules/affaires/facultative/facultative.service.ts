@@ -5,7 +5,7 @@ import {
   ConflictException,
   Logger,
 } from '@nestjs/common';
-import { AffaireType, AffaireStatut, ModeRenouvellement } from '@prisma/client';
+import { AffaireType, AffaireStatut, ModeRenouvellement, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CommissionCalculatorService } from '../../affaires/commission-calculator.service';
 import { PdfService } from '../../../shared/services/pdf.service';
@@ -20,6 +20,11 @@ import {
   assertLegacyXolCommissionInputsResolved,
   persistNonProportionalLayers,
 } from '../traites/treaty-detail.persistence';
+import { assertAffaireNotPlaced, lockAffaireForMutation } from '../affaire-mutation-lock';
+import {
+  calendarDateInTimeZone,
+  parseCalendarDate,
+} from '../../../utils/calendar-date.util';
 
 @Injectable()
 export class FacultativeService {
@@ -247,8 +252,8 @@ export class FacultativeService {
         reassuranceType: dto.reassuranceType,
         payeurPrime: dto.payeurPrime,
         assureId: dto.assureId,
-        dateEffet: new Date(dto.dateEffet),
-        dateEcheance: new Date(dto.dateEcheance),
+        dateEffet: parseCalendarDate(dto.dateEffet),
+        dateEcheance: parseCalendarDate(dto.dateEcheance),
         modeRenouvellement: dto.modeRenouvellement,
         paysAssure: dto.paysAssure,
         branche: dto.branche,
@@ -307,71 +312,69 @@ export class FacultativeService {
   // ── Update ───────────────────────────────────────────────────────
 
   async update(affaireId: string, dto: UpdateFacultativeDto) {
-    const fac = await this.findOne(affaireId);
+    return this.prisma.$transaction(async (tx) => {
+      assertAffaireNotPlaced(await lockAffaireForMutation(tx, affaireId));
+      const fac = await tx.facultativeAffaire.findUniqueOrThrow({
+        where: { affaireId },
+        include: { affaire: { include: { reassureurs: true } } },
+      });
 
-    if (fac.affaire.statut === AffaireStatut.PLACEMENT_REALISE) {
-      throw new BadRequestException(
-        'Une affaire placée ne peut plus être modifiée',
-      );
-    }
-
-    // FIX (Affaires Pass 2): assureId reassignment was never checked.
-    if (dto.assureId !== undefined && dto.assureId !== fac.assureId) {
-      const assure = await this.prisma.assure.findUnique({ where: { id: dto.assureId } });
-      if (!assure || !assure.isActive) {
-        throw new BadRequestException('Assuré introuvable ou inactif');
+      if (dto.assureId !== undefined && dto.assureId !== fac.assureId) {
+        const assure = await tx.assure.findUnique({ where: { id: dto.assureId } });
+        if (!assure || !assure.isActive) {
+          throw new BadRequestException('Assuré introuvable ou inactif');
+        }
       }
-    }
 
-    // FIX (Affaires Pass 2): dateEffet/dateEcheance order was never
-    // re-validated on update — moving only one of the two dates could
-    // silently invert the period. Mirrors AffairesService's own guard.
-    if (dto.dateEffet !== undefined || dto.dateEcheance !== undefined) {
-      this.assertDateOrder(
-        dto.dateEffet ?? fac.dateEffet.toISOString(),
-        dto.dateEcheance ?? fac.dateEcheance.toISOString(),
-      );
-    }
-
-    if (dto.tauxCession !== undefined && fac.affaire.reassureurs.length > 0) {
-      if (fac.reassuranceType !== 'PROPORTIONNEL') {
-        throw new BadRequestException('Les parts globales sont interdites pour une affaire non proportionnelle');
+      if (dto.dateEffet !== undefined || dto.dateEcheance !== undefined) {
+        this.assertDateOrder(
+          dto.dateEffet ?? fac.dateEffet.toISOString(),
+          dto.dateEcheance ?? fac.dateEcheance.toISOString(),
+        );
       }
-      this.commissionCalc.validateShares(
-        fac.affaire.reassureurs.map((r) => ({ partPct: Number(r.partPct) })),
-        dto.tauxCession,
-      );
-    }
-    if (dto.nonProportionalLines?.length && fac.reassuranceType !== 'NON_PROPORTIONNEL') {
-      throw new BadRequestException('Une affaire facultative proportionnelle ne peut pas recevoir de couches XOL');
-    }
 
-    const prime100 =
-      dto.prime100Pct !== undefined ? dto.prime100Pct : Number(fac.prime100Pct);
-    const tauxCession =
-      dto.tauxCession !== undefined
-        ? dto.tauxCession
-        : Number(fac.tauxCession);
-    const tauxCommCed =
-      dto.tauxCommissionCedante !== undefined
-        ? dto.tauxCommissionCedante
-        : Number(fac.tauxCommissionCedante ?? 0);
+      if (dto.tauxCession !== undefined && fac.affaire.reassureurs.length > 0) {
+        if (fac.reassuranceType !== 'PROPORTIONNEL') {
+          throw new BadRequestException('Les parts globales sont interdites pour une affaire non proportionnelle');
+        }
+        this.commissionCalc.validateShares(
+          fac.affaire.reassureurs.map((r) => ({ partPct: Number(r.partPct) })),
+          dto.tauxCession,
+        );
+      }
+      if (dto.nonProportionalLines?.length && fac.reassuranceType !== 'NON_PROPORTIONNEL') {
+        throw new BadRequestException('Une affaire facultative proportionnelle ne peut pas recevoir de couches XOL');
+      }
 
-    const primeCedee = this.round3(prime100 * (tauxCession / 100));
-    const commissionCedante = tauxCommCed
-      ? this.round3(prime100 * (tauxCession / 100) * (tauxCommCed / 100))
-      : null;
+      const prime100 =
+        dto.prime100Pct !== undefined ? dto.prime100Pct : Number(fac.prime100Pct);
+      const tauxCession =
+        dto.tauxCession !== undefined
+          ? dto.tauxCession
+          : Number(fac.tauxCession);
+      const tauxCommCed =
+        dto.tauxCommissionCedante !== undefined
+          ? dto.tauxCommissionCedante
+          : Number(fac.tauxCommissionCedante ?? 0);
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+      const primeCedee = this.round3(prime100 * (tauxCession / 100));
+      const commissionCedante = tauxCommCed
+        ? this.round3(prime100 * (tauxCession / 100) * (tauxCommCed / 100))
+        : null;
+      const needsRecalc =
+        dto.prime100Pct !== undefined ||
+        dto.tauxCession !== undefined ||
+        dto.tauxCommissionCedante !== undefined;
+
       await tx.facultativeAffaire.update({
         where: { affaireId },
         data: {
         ...(dto.assureId !== undefined && { assureId: dto.assureId }),
         ...(dto.dateEffet !== undefined && {
-          dateEffet: new Date(dto.dateEffet),
+          dateEffet: parseCalendarDate(dto.dateEffet),
         }),
         ...(dto.dateEcheance !== undefined && {
-          dateEcheance: new Date(dto.dateEcheance),
+          dateEcheance: parseCalendarDate(dto.dateEcheance),
         }),
         ...(dto.modeRenouvellement !== undefined && {
           modeRenouvellement: dto.modeRenouvellement,
@@ -425,6 +428,9 @@ export class FacultativeService {
           this.commissionCalc,
         );
       }
+      if (needsRecalc && fac.reassuranceType === 'PROPORTIONNEL') {
+        await this.recalculateCommissions(affaireId, tx);
+      }
       return tx.facultativeAffaire.findUniqueOrThrow({
         where: { affaireId },
         include: {
@@ -438,21 +444,6 @@ export class FacultativeService {
         },
       });
     });
-
-    // FIX (Affaires Pass 2): previously recalculated commissions on every
-    // update call unconditionally — even edits touching only e.g. `branche`
-    // or `paysAssure` triggered a full commission recompute + N reinsurer
-    // writes. Now gated the same way AffairesService.update() gates it:
-    // only when a field that actually affects the commission math changed.
-    const needsRecalc =
-      dto.prime100Pct !== undefined ||
-      dto.tauxCession !== undefined ||
-      dto.tauxCommissionCedante !== undefined;
-    if (needsRecalc && fac.reassuranceType === 'PROPORTIONNEL') {
-      await this.recalculateCommissions(affaireId);
-    }
-
-    return updated;
   }
 
   // ── Guarantee lines ──────────────────────────────────────────────
@@ -468,6 +459,7 @@ export class FacultativeService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      assertAffaireNotPlaced(await lockAffaireForMutation(tx, affaireId));
       await tx.guaranteeLine.deleteMany({
         where: { facultativeId: fac.id },
       });
@@ -498,18 +490,20 @@ export class FacultativeService {
       throw new BadRequestException('Les garanties ne peuvent plus être modifiées après placement');
     }
 
-    const lastLine = await this.prisma.guaranteeLine.findFirst({
-      where: { facultativeId: fac.id },
-      orderBy: { ordre: 'desc' },
-    });
-
-    return this.prisma.guaranteeLine.create({
-      data: {
-        facultativeId: fac.id,
-        garantie: line.garantie,
-        capitauxAssures100: line.capitauxAssures100,
-        ordre: line.ordre ?? (lastLine ? lastLine.ordre + 1 : 1),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      assertAffaireNotPlaced(await lockAffaireForMutation(tx, affaireId));
+      const lastLine = await tx.guaranteeLine.findFirst({
+        where: { facultativeId: fac.id },
+        orderBy: { ordre: 'desc' },
+      });
+      return tx.guaranteeLine.create({
+        data: {
+          facultativeId: fac.id,
+          garantie: line.garantie,
+          capitauxAssures100: line.capitauxAssures100,
+          ordre: line.ordre ?? (lastLine ? lastLine.ordre + 1 : 1),
+        },
+      });
     });
   }
 
@@ -523,12 +517,14 @@ export class FacultativeService {
       throw new BadRequestException('Les garanties ne peuvent plus être modifiées après placement');
     }
 
-    const line = await this.prisma.guaranteeLine.findFirst({
-      where: { id: lineId, facultativeId: fac.id },
+    await this.prisma.$transaction(async (tx) => {
+      assertAffaireNotPlaced(await lockAffaireForMutation(tx, affaireId));
+      const line = await tx.guaranteeLine.findFirst({
+        where: { id: lineId, facultativeId: fac.id },
+      });
+      if (!line) throw new NotFoundException('Ligne de garantie introuvable');
+      await tx.guaranteeLine.delete({ where: { id: lineId } });
     });
-    if (!line) throw new NotFoundException('Ligne de garantie introuvable');
-
-    await this.prisma.guaranteeLine.delete({ where: { id: lineId } });
     return { message: 'Ligne supprimée avec succès' };
   }
 
@@ -563,6 +559,7 @@ export class FacultativeService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      assertAffaireNotPlaced(await lockAffaireForMutation(tx, affaireId));
       await assertLegacyXolCommissionInputsResolved(
         tx,
         { facultativeId: fac.id },
@@ -585,8 +582,18 @@ export class FacultativeService {
 
   // ── Commission recalculation ─────────────────────────────────────
 
-  async recalculateCommissions(affaireId: string) {
-    const affaire = await this.prisma.affaire.findUniqueOrThrow({
+  async recalculateCommissions(
+    affaireId: string,
+    db?: Prisma.TransactionClient,
+  ) {
+    if (!db) {
+      await this.prisma.$transaction(async (tx) => {
+        assertAffaireNotPlaced(await lockAffaireForMutation(tx, affaireId));
+        await this.recalculateCommissions(affaireId, tx);
+      });
+      return;
+    }
+    const affaire = await db.affaire.findUniqueOrThrow({
       where: { id: affaireId },
       include: { facultativeData: true, reassureurs: true },
     });
@@ -624,7 +631,7 @@ export class FacultativeService {
 
     await Promise.all(
       results.map((res) =>
-        this.prisma.affaireReassureur.updateMany({
+        db.affaireReassureur.updateMany({
           where: { affaireId, reassureurId: res.reassureurId },
           data: {
             primeBrute: res.primeBrute,
@@ -637,7 +644,7 @@ export class FacultativeService {
       ),
     );
 
-    await this.prisma.facultativeAffaire.update({
+    await db.facultativeAffaire.update({
       where: { affaireId },
       data: {
         primeCedee: this.round3(results.reduce((sum, result) => sum + result.primeBrute, 0)),
@@ -656,12 +663,13 @@ export class FacultativeService {
 
   async getRenewalsAlert(daysAhead = 30) {
     const now = new Date();
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() + daysAhead);
+    const today = calendarDateInTimeZone(now, 'Africa/Tunis');
+    const cutoff = new Date(today);
+    cutoff.setUTCDate(cutoff.getUTCDate() + daysAhead);
 
     return this.prisma.facultativeAffaire.findMany({
       where: {
-        dateEcheance: { gte: now, lte: cutoff },
+        dateEcheance: { gte: today, lte: cutoff },
         OR: [
           { modeRenouvellement: { not: ModeRenouvellement.RESILIATION } },
           { modeRenouvellement: null },

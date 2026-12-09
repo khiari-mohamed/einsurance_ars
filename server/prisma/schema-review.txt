@@ -746,3 +746,222 @@ Bordereaux schema changes prepared:
 - Prisma Client v6.19.3 was regenerated from the current schema.
 - Prisma validation passed. The focused workflow and DTO test suites passed
   (2 suites, 51 tests). No application build was run.
+
+Revision 17 update (2026-12-09)
+-------------------------------
+
+Safe handling of unconfirmed accounting rules and placement concurrency:
+- Treaty situation passation is blocked for header-only, section-level, and
+  XOL placements until ARS confirms the period allocation rule. FAC XOL
+  reinsurer cession generation remains blocked; the approved premium-invoice
+  route is unchanged.
+- Added a shared parent-Affaire row lock for workflow transitions and
+  placement-affecting mutation paths. The workflow loads and validates
+  placement details only after acquiring the lock; writers recheck the status
+  under that same lock before changing placement data.
+
+Revision 18 update (2026-12-09)
+-------------------------------
+
+V6 service-contract hardening:
+- FAC XOL reinsurer cession validation now runs from shared bordereau creation
+  and update paths, including replacement/bulk callers and affairs referenced
+  through a situation. The parent affairs are locked while this rule is
+  checked. The approved XOL premium-invoice workflow remains available.
+- Facultative and affaire aggregate updates now reload mutable detail,
+  reinsurer, and placement values only after locking the parent affair. Treaty
+  date checks and mixed-placement validation use the locked treaty snapshot.
+- Mixed proportional treaty header and section placements are rejected when
+  submitted, not deferred until workflow progression.
+- The shared mutation lock now rejects inactive affairs after lock acquisition,
+  so a mutation queued behind soft deletion cannot proceed.
+- Focused TypeScript compilation passed. Seven targeted suites passed
+  (21 tests), covering accounting blocks, central FAC XOL restrictions,
+  locked aggregate/date calculations, mixed-placement rejection, inactive
+  affairs, and workflow transitions. No application build was run.
+
+Revision 19 update (2026-12-09)
+-------------------------------
+
+Contract-date semantics confirmed:
+- `Affaire.createdAt` is the system record-creation timestamp; it is not
+  `dateEffet`.
+- Facultative and treaty records store `dateEffet` and `dateEcheance` as
+  separate contractual dates. The backend preserves each submitted value and
+  does not derive one from the other.
+- The user confirmed the current rule: expiry may be on or after effect; no
+  fixed one-year term or same-month/day anniversary is enforced. The supplied
+  CDC example (01/01/2017–31/12/2017) also does not specify a same-month/day
+  rule.
+- Treaty `anneeSouscription` is derived from the year of `dateEffet`; it is
+  underwriting-year data, not the affair's system creation date. Renewal alerts
+  use `dateEcheance` but do not automatically advance dates. Bordereau coverage
+  periods use the contractual effect/expiry dates; situation accounting uses
+  the situation period.
+- Updated schema/validator comments to remove the obsolete “same thing” rationale.
+  No behavior or migration change was needed.
+
+Revision 20 update (2026-12-09)
+-------------------------------
+
+V6 concurrency and calendar-date hardening:
+- Centralized the contract advisory lock and made the shared affair mutation
+  helper acquire it before any Affair row lock. The FAC XOL situation guard
+  acquires the advisory lock before reading Situation/SituationLine, sorts its
+  resolved affair IDs, then locks the affairs. Bordereau generation and
+  renewal-detail updates use the same order. The remaining accounting-engine
+  FOR UPDATE paths acquire the advisory lock first; treaty situation
+  passation remains blocked before its write path.
+- Added PostgreSQL two-session integration tests for competing affair
+  mutations and a concurrent SituationLine reassignment during FAC XOL cession
+  validation. They are opt-in only: set CONTRACT_LOCK_TEST_DATABASE_URL and
+  the required fixture IDs. The test refuses non-test database names and
+  hosts that are neither local nor explicitly named as test hosts. No database
+  URL or fixture IDs were supplied, so these integration tests were skipped
+  and PostgreSQL concurrency behavior was not independently executed here.
+- Added strict YYYY-MM-DD validation and UTC-midnight parsing for facultative
+  and treaty dateEffet/dateEcheance fields, including nested update DTOs.
+  Timestamp-bearing strings and invalid calendar days are rejected; expiry
+  remains allowed on or after effect with no anniversary or fixed-duration
+  rule.
+- Validation: focused Jest run passed 9 suites and 70 tests; the opt-in
+  PostgreSQL suite was skipped (2 tests). `tsc --noEmit -p tsconfig.json`
+  passed. `git diff --check` passed. No application build, migration, or
+  database connection was run.
+- Remaining limitations: actual two-session PostgreSQL execution requires a
+  dedicated disposable test database and valid fixtures. The earlier contract
+  SQL dependencies and trigger registrations noted above remain unverified.
+  Treaty situation allocation, treaty XOL situation-period premium
+  allocation, and FAC XOL reinsurer cession generation remain blocked pending
+  ARS confirmation; no accounting formula was introduced.
+
+Revision 21 update (2026-12-09)
+-------------------------------
+
+Affaires calculation audit follow-up:
+- PMD instalment dates now clamp to the target month's final day in UTC
+  (for example 31 January + 3 months becomes 30 April), rather than rolling
+  into the following month. Millime residuals continue to be distributed so
+  tranche amounts add exactly to the PMD.
+- Unsupported runtime periodicities now raise a validation error instead of
+  silently producing a quarterly schedule. The current CDC-supported enum
+  remains quarterly, semiannual, and annual; monthly has not been added.
+- Liquidation now places "Participations bénéficiaires reçues" on debit,
+  retaining the existing balance convention CREDIT - DEBIT.
+- Added optional REC constitution/release inputs, calculation lines, persisted
+  fields, and an additive migration. Existing liquidation clients can omit
+  them; omitted amounts are treated as zero. The migration was not applied.
+- Removed unused XOL reconstitution and 365.25-day pro-rata calculator
+  methods because they had no repository call sites and were unsupported by
+  the supplied CDC rules.
+- Added explicit calculator regression coverage for CDC p.10, p.17 and p.21
+  examples, plus month-end, invalid-periodicity, liquidation-side and REC
+  cases. No empty `treates/` directory is present in the workspace.
+- Verification: 6 focused Jest suites passed (72 tests); backend and frontend
+  `tsc --noEmit` checks passed; Prisma schema validation passed; Prisma Client
+  generation succeeded. The new migration was not applied; no database was
+  connected to or modified.
+- Treaty ARS commission base confirmed as gross allocated ceded premium before
+  cedante commission. Distribution now calculates gross share, cedante
+  commission, net cedante share, ARS commission on gross, and reinsurer net
+  separately. Creation, treaty updates, recalculation, and the distribution
+  endpoint share this calculation. The distribution endpoint now accepts
+  `primeCede`; the frontend API wrapper and result type were aligned.
+- Share validation is against the facultative cession rate, not a blanket
+  100% requirement. This matches the recorded Q3 decision in
+  `md/REUNION_AFFAIRE_BILAN_CLIENT_2026-11-22.md`; it is checked on submitted
+  placements and again at workflow progression.
+- `payeurPrime` means who pays the premium and supports the CDC p.12 payment
+  flow. It is not the removed "prime par garantie" field; retain it unless the
+  client explicitly changes the payment-flow requirement.
+
+V8 targeted hardening update
+----------------------------
+
+Implemented in the current source:
+- Treaty distribution now requires AFFAIRES_UPDATE. Its endpoint accepts no
+  premium from the caller; the service loads primePrevisionnelle after taking
+  the shared mutation lock and persists calculations from that stored value.
+  A zero premium is recalculated and writes zero distribution values rather
+  than leaving prior amounts in place.
+- PMD instalments are no longer inferred from account periodicity on treaty
+  creation. The regeneration endpoint and frontend control were removed;
+  manually entered instalments remain supported. The pure calculator helper
+  remains only for existing date/millime tests and has no production callsite;
+  its schedule must not be treated as an ARS-approved default.
+- Renewal alert dates now derive from Africa/Tunis with explicit calendar
+  parts. Treaty reminder-year checks use that same Tunisia calendar year.
+- REC and participation-benefit debit/credit directions are explicitly
+  marked provisional in the calculator and API documentation. The additive
+  REC migration remains unapplied.
+
+Open financial decision — FAC millime reconciliation:
+- The official CDC p.10 display has CICA RE gross 3,816.445, cédante
+  commission 1,240.345, ARS commission 152.658, and reinsurer net 2,423.443.
+  The rounded components exceed gross by 0.001. Across the four rows, the
+  displayed debit is 5,474.214 and displayed credits total 5,474.215.
+- The actual FAC accounting generator is regression-tested with those CDC
+  values and correctly refuses the currently unbalanced placement. No
+  displayed amount, aggregate, or journal residual has been changed without
+  ARS specifying the accounting policy and residual destination.
+- ARS explicitly declined authorization to use an arbitrary account or add a
+  rounding/suspense account to the seed/chart. Keep generation blocked until
+  ARS confirms whether a separate balancing entry is permitted and, if so,
+  approves the exact account code and label. Preserve the CDC figures; do not
+  alter individual reinsurer rows or totals to force equality.
+
+Validation for this update:
+- Eight focused backend Jest suites passed (35 tests), including tests for
+  the stored-premium/zero-premium behavior, Tunisia year rollover, manual PMD
+  schedules, update authorization metadata, and the actual FAC accounting
+  path's current CDC-rounding rejection.
+- Backend and frontend `tsc --noEmit` passed. `git diff --check` passed.
+- No migration was run and no database was accessed or modified.
+- The PostgreSQL two-session concurrency tests remain unexecuted because no
+  dedicated test database and fixtures were configured.
+
+V9 follow-up (2026-12-09)
+-------------------------
+
+V9-002 — provisional liquidation treatments:
+- `validateLiquidation()` now refuses validation if any of
+  `participationsBenefRecues`, `recConstitues`, or `recLiberes` is nonzero.
+  Draft/simulation calculation and persistence remain available; zero values
+  do not block validation. The error identifies that ARS confirmation is
+  required. This does not approve or alter any debit/credit direction.
+- Focused service tests cover each provisional field independently and the
+  all-zero validation case.
+
+V9-003 — REC storage migration:
+- Per the user's decision, keep
+  `20261209200000_add_rec_fields_to_treaty_liquidation` in the candidate as a
+  storage-only migration. The user confirmed it has not been applied in any
+  environment. No migration was run in this follow-up.
+- The migration comment and API/calculator documentation state that storage
+  does not approve accounting treatment. Nonzero REC values remain blocked
+  from liquidation validation pending ARS confirmation.
+
+V9-004 — consolidated contract SQL source check:
+- The current checked-in `20261206171636_contract_v5/migration.sql` defines
+  `ars_section_affaire_locked()`; it registers
+  `ars_situation_line_task_guard` for INSERT, relevant UPDATEs, and DELETE;
+  and its global statement-lock trigger includes `SituationLine`.
+- The migration history also has the preceding schema-v4 prerequisite that
+  creates `TraiteSection`; `SituationLine` is created in the initial migration.
+  The current source registers the audited bordereau, situation, section,
+  recovery, workflow-task, payment-task, and detail-integrity triggers.
+  Therefore the V9 ZIP's missing-helper / missing-registration findings do
+  not match this current checkout; no SQL patch was needed.
+- The opt-in concurrency suite was not run in this follow-up: no
+  `CONTRACT_LOCK_TEST_*` configuration is present. Earlier disposable
+  PostgreSQL execution and specific two-session checks are documented under
+  Revision 14; they do not establish that the current opt-in suite ran now or
+  cover every possible interleaving.
+
+Validation for this follow-up:
+- `traites.service.spec.ts`: 10 tests passed, including all four new
+  provisional-validation cases.
+- Backend `tsc --noEmit` and `git diff --check` passed.
+- No migration or database was run or accessed. V9-001 FAC rounding remains
+  blocked exactly as directed by ARS; CDC amounts, totals, and chart of
+  accounts were not changed.

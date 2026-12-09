@@ -31,7 +31,6 @@ import {
 } from './dto/create-traite.dto';
 import { UpdateTraiteDto } from './dto/update-traite.dto';
 import { CalculateLiquidationDto } from './dto/calculate-liquidation.dto';
-import { CalculateDistributionDto } from './dto/calculate-distribution.dto';
 import { PersistLiquidationDto } from './dto/persist-liquidation.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../../common/guards/permissions.guard';
@@ -143,13 +142,6 @@ export class TraitesController {
     return this.service.replaceNonProportionalLines(affaireId, lines);
   }
 
-  @Post(':affaireId/pmd-instalments/regenerate')
-  @RequirePermissions(Permission.AFFAIRES_UPDATE)
-  @HttpCode(HttpStatus.OK)
-  regeneratePmdInstalments(@Param('affaireId') affaireId: string) {
-    return this.service.regeneratePmdInstalments(affaireId);
-  }
-
   @Patch(':affaireId/pmd-instalments/:instalmentId/pay')
   @RequirePermissions(Permission.FINANCES_CREATE)
   @HttpCode(HttpStatus.OK)
@@ -199,10 +191,10 @@ export class TraitesController {
   }
 
   @Post(':affaireId/calculate-distribution')
-  @RequirePermissions(Permission.AFFAIRES_READ)
+  @RequirePermissions(Permission.AFFAIRES_UPDATE)
   @HttpCode(HttpStatus.OK)
-  calculateDistribution(@Param('affaireId') affaireId: string, @Body() dto: CalculateDistributionDto) {
-    return this.service.calculateDistribution(affaireId, dto.primeNetteCedante);
+  calculateDistribution(@Param('affaireId') affaireId: string) {
+    return this.service.calculateDistribution(affaireId);
   }
 
   @Get(':affaireId/treaty-statement/pdf')

@@ -200,6 +200,8 @@ export interface LiquidationResult {
 export interface TreatyDistributionResult {
   reassureurId: string;
   primeBrute: number;
+  commissionCedante: number;
+  primeNetteCedante: number;
   commissionArs: number;
   primeNetteReassureur: number;
 }

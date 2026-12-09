@@ -3,7 +3,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
-  BordereauStatut, BordereauType, DocumentStatut, DocumentTypeCode, Prisma, ReassuranceType, SinistreEventType,
+  AffaireType, BordereauStatut, BordereauType, DocumentStatut, DocumentTypeCode, Prisma, ReassuranceType, SinistreEventType,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
@@ -23,6 +23,8 @@ import { AttachDocumentDto, RESERVED_DOCUMENT_TYPES } from './dto/attach-documen
 import { CancelBordereauDto, ReplaceBordereauDto } from './dto/cancel-bordereau.dto';
 import { ListBordereauQueryDto } from './dto/list-bordereau.query.dto';
 import { buildBordereauViewModel } from './bordereau-output.utils';
+import { assertFacXolReinsurerCessionAllowed } from './fac-xol-cession.guard';
+import { lockAffaireForMutation } from '../affaires/affaire-mutation-lock';
 import {
   BordereauCalcError, BordereauTypeName, MONEY_FIELDS, RATE_FIELDS, computeTotals, normaliseLine, resolveAmountScale,
 } from './bordereau-calc';
@@ -695,6 +697,7 @@ export class BordereauxService {
   /** Shared by create(), generate() and replaceIssued(). The sequence number is consumed in `tx`. */
   private async createInternal(input: CreateInput, userId: string | undefined, tx: Prisma.TransactionClient) {
     this.assertPeriod(input.datePeriodeDebut, input.datePeriodeFin);
+    await assertFacXolReinsurerCessionAllowed(input.type, input.affaireId, input.situationId, tx);
     await this.assertReferences(input, tx);
 
     const currency = input.currency ?? 'TND';
@@ -795,9 +798,30 @@ export class BordereauxService {
     const prepared = prepareLines ? this.prepare(existing.type, dto.lines ?? existing.lines, currency) : null;
 
     const b = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.bordereau.findUniqueOrThrow({
+        where: { id },
+        select: { type: true, affaireId: true, situationId: true, statut: true },
+      });
+      if (current.statut !== BordereauStatut.BROUILLON) {
+        throw new ConflictException('Le bordereau a changé de statut pendant la modification');
+      }
+      const effectiveAffaireId = dto.affaireId !== undefined ? dto.affaireId : current.affaireId;
+      const effectiveSituationId = dto.situationId !== undefined ? dto.situationId : current.situationId;
+      await assertFacXolReinsurerCessionAllowed(
+        current.type,
+        effectiveAffaireId,
+        effectiveSituationId,
+        tx,
+      );
       // Guard INSIDE the transaction: a concurrent submit between the read above and here must win.
       const guard = await tx.bordereau.updateMany({
-        where: { id, statut: BordereauStatut.BROUILLON },
+        where: {
+          id,
+          type: current.type,
+          affaireId: current.affaireId,
+          situationId: current.situationId,
+          statut: BordereauStatut.BROUILLON,
+        },
         data: {
           affaireId: dto.affaireId,
           situationId: dto.situationId,
@@ -1047,6 +1071,15 @@ export class BordereauxService {
     if (dto.type === BordereauType.SINISTRE_FACULTATIVE) {
       return this.generateClaims(dto, userId, { affaireId: affaire.id });
     }
+    if (
+      dto.type === BordereauType.CESSION_REASSUREUR &&
+      affaire.type === AffaireType.FACULTATIVE &&
+      affaire.facultativeData?.reassuranceType === ReassuranceType.NON_PROPORTIONNEL
+    ) {
+      throw new BadRequestException(
+        'Le bordereau de cession réassureur FAC XOL est suspendu dans l’attente de la confirmation ARS; utilisez la facture de dépôt de prime autorisée.',
+      );
+    }
 
     const xolInvoice =
       dto.type === BordereauType.FACTURE_DEPOT_PRIME ||
@@ -1131,7 +1164,7 @@ export class BordereauxService {
     // Lock the affair and recheck in the transaction; partial unique indexes provide the final guard.
     const results = await this.prisma.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "Affaire" WHERE "id" = ${affaire.id} FOR UPDATE`;
+        await lockAffaireForMutation(tx, affaire.id);
         for (const input of inputs) {
           const dup = await tx.bordereau.findFirst({
             where: {
@@ -1158,7 +1191,7 @@ export class BordereauxService {
     );
     for (const b of results) await this.logAudit(userId, b.id, 'CREATE', `Bordereau ${b.numero} généré (${b.type})`);
 
-    if (dto.type === BordereauType.CESSION_CEDANTE) {
+    if (dto.type === BordereauType.CESSION_CEDANTE && affaire.type === AffaireType.FACULTATIVE) {
       // Posted AFTER the documents are committed. A failure is logged (not thrown): the bordereau
       // exists and the accounting step can be replayed; throwing here would hide the created document.
       try {

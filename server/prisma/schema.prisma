@@ -1103,7 +1103,7 @@ model Affaire {
   checklist      DocumentChecklist?
 
   isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) // System record creation time, not the contractual coverage start.
   updatedAt DateTime @updatedAt
 
   @@unique([id, type])
@@ -1240,8 +1240,8 @@ model FacultativeAffaire {
   assure              Assure              @relation(fields: [assureId], references: [id])
   payeurPrime         PayeurPrime         @default(CEDANTE) // drives the 4-step flow [CDC p.12]
   numeroPoliceCedante String?
-  dateEffet           DateTime
-  dateEcheance        DateTime
+  dateEffet           DateTime // Contract coverage start; independent of Affaire.createdAt.
+  dateEcheance        DateTime // Contract expiry, entered separately; no fixed term is inferred.
   modeRenouvellement  ModeRenouvellement?
   paysAssure          String?
   branche             String?
@@ -1364,8 +1364,8 @@ model TraiteAffaire {
   anneeSouscription   Int // U/WY, = year(dateEffet) [CDC p.20]
   reassuranceType     ReassuranceType
   formeCouverture     FormeCouverture? // header default; per-line form lives in TraiteSection
-  dateEffet           DateTime
-  dateEcheance        DateTime
+  dateEffet           DateTime // Contract coverage start; independent of Affaire.createdAt.
+  dateEcheance        DateTime // Contract expiry, entered separately; no fixed term is inferred.
   modeRenouvellement  ModeRenouvellement?
   dateAvisResiliation DateTime?
   zoneGeographique    String?
@@ -1490,6 +1490,8 @@ model TraiteLiquidation {
   participationsBenefRecues Decimal  @db.Decimal(20, 3)
   interetsSurDepots         Decimal  @db.Decimal(20, 3)
   sinistresPayes            Decimal  @db.Decimal(20, 3)
+  recConstitues             Decimal  @default(0) @db.Decimal(20, 3)
+  recLiberes                Decimal  @default(0) @db.Decimal(20, 3)
   reservesConstituees       Decimal  @db.Decimal(20, 3)
   reservesLibereesAnterieur Decimal  @db.Decimal(20, 3)
   commissionCedante         Decimal  @db.Decimal(20, 3)

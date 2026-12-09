@@ -5,12 +5,31 @@ import {
 } from 'class-validator';
 import { FormeCouverture, ReassuranceType } from '@prisma/client';
 import { duplicates, isNil } from './dto-helpers';
+import { isCalendarDate } from '../../../../utils/calendar-date.util';
+
+export function IsCalendarDate(options?: ValidationOptions) {
+  return (object: object, propertyName: string) =>
+    registerDecorator({
+      name: 'isCalendarDate',
+      target: object.constructor,
+      propertyName,
+      options: {
+        message: `${propertyName} doit être une date calendaire valide au format AAAA-MM-JJ`,
+        ...options,
+      },
+      validator: {
+        validate(value: unknown) {
+          return isCalendarDate(value);
+        },
+      },
+    });
+}
 
 /**
  * `dateEcheance >= dateEffet`.
- * ">=" and not ">": the 04/12/2026 meeting says date d'effet and date d'échéance are "même chose"
- * (see CROSSREF.md, open question Q6), so equal dates must stay legal until ARS clarifies.
- * Skipped when either value is missing/invalid: IsDateString already reports that.
+ * These are separate contractual dates, independent of Affaire.createdAt. The confirmed rule
+ * allows any expiry on or after the effective date; no fixed duration or anniversary is inferred.
+ * Skipped when either value is missing/invalid: the date validator already reports that.
  */
 export function IsNotBefore(other: string, options?: ValidationOptions) {
   return (object: object, propertyName: string) =>

@@ -9,7 +9,7 @@ import {
   MONEY, MONEY_MAX, PCT, duplicates, isBlankArray, isNil, trim, trimToNull,
 } from '../../dto/shared/dto-helpers';
 import {
-  IsNotBefore, ShapeCheck, commissionRatesIssues, formeMatchesType, reinsurerListIssues,
+  IsCalendarDate, IsNotBefore, ShapeCheck, commissionRatesIssues, formeMatchesType, reinsurerListIssues,
 } from '../../dto/shared/validators';
 import { NonProportionalLineDto } from '../../dto/shared/non-proportional-line.dto';
 
@@ -165,11 +165,11 @@ export class TraiteDataDto {
   formeCouverture?: FormeCouverture;
 
   @ApiProperty({ example: '2026-01-01' })
-  @IsDateString({}, { message: "La date d'effet est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
+  @IsCalendarDate({ message: "La date d'effet est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
   dateEffet: string;
 
   @ApiProperty({ example: '2026-12-31' })
-  @IsDateString({}, { message: "La date d'échéance est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
+  @IsCalendarDate({ message: "La date d'échéance est obligatoire et doit être une date valide (AAAA-MM-JJ)" })
   @IsNotBefore('dateEffet')
   dateEcheance: string;
 

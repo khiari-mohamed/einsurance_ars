@@ -28,9 +28,6 @@ export const traitesApi = {
   replacePmdInstalments: (affaireId: string, instalments: PmdInstalmentInput[]) =>
     api.put(`/traites/${affaireId}/pmd-instalments`, instalments),
 
-  regeneratePmdInstalments: (affaireId: string) =>
-    api.post<PmdInstalment[]>(`/traites/${affaireId}/pmd-instalments/regenerate`),
-
   markInstalmentPaid: (affaireId: string, instalmentId: string) =>
     api.patch<PmdInstalment>(`/traites/${affaireId}/pmd-instalments/${instalmentId}/pay`),
 
@@ -42,8 +39,8 @@ export const traitesApi = {
   calculateLiquidation: (affaireId: string, input: LiquidationInput) =>
     api.post<LiquidationResult>(`/traites/${affaireId}/calculate-liquidation`, input),
 
-  calculateDistribution: (affaireId: string, primeNetteCedante: number) =>
-    api.post<TreatyDistributionResult[]>(`/traites/${affaireId}/calculate-distribution`, { primeNetteCedante }),
+  calculateDistribution: (affaireId: string) =>
+    api.post<TreatyDistributionResult[]>(`/traites/${affaireId}/calculate-distribution`),
 
   downloadTreatyStatementPdf: (affaireId: string) =>
     api.get(`/traites/${affaireId}/treaty-statement/pdf`, { responseType: 'blob' }),

@@ -183,6 +183,28 @@ describe('Facultative detail', () => {
     expect(await errorsOf(CreateFacultativeDto, fac({ dateEcheance: '2017-01-14' }))).toEqual([]);
     expect(has(await errorsOf(CreateFacultativeDto, fac({ dateEcheance: '2017-01-13' })), 'antérieure')).toBe(true);
   });
+  it('contract dates accept calendar dates and reject timestamp-bearing values', async () => {
+    expect(await errorsOf(CreateAffaireDto, facCdc())).toEqual([]);
+    expect(has(
+      await errorsOf(CreateAffaireDto, facCdc({
+        facultativeData: { ...facCdc().facultativeData, dateEffet: '2017-01-14T00:00:00.000Z' },
+      })),
+      'AAAA-MM-JJ',
+    )).toBe(true);
+    expect(has(
+      await errorsOf(UpdateAffaireDto, {
+        facultativeData: { dateEffet: '2017-01-14T00:00:00.000Z' },
+      }),
+      'AAAA-MM-JJ',
+    )).toBe(true);
+    expect(has(
+      await errorsOf(CreateAffaireDto, {
+        ...propTreaty(),
+        traiteData: { ...propTreaty().traiteData, dateEcheance: '2015-12-31T00:00:00.000Z' },
+      }),
+      'AAAA-MM-JJ',
+    )).toBe(true);
+  });
   it('rejects a 4th decimal on money, a rate above 100, and a zero premium', async () => {
     expect(has(await errorsOf(CreateFacultativeDto, fac({ prime100Pct: 10.1234 })), 'prime100Pct')).toBe(true);
     expect(has(await errorsOf(CreateFacultativeDto, fac({ tauxPrime: 100.5 })), 'tauxPrime')).toBe(true);
@@ -349,6 +371,11 @@ describe('Liquidation + negotiation', () => {
     courtage: 0, taxes: 0, pmdDeductible: 0, periodeDebut: '2026-01-01', periodeFin: '2026-03-31' };
   it('uses the Prisma spelling participationsBenefRecues', async () => {
     expect(await errorsOf(PersistLiquidationDto, liq)).toEqual([]);
+    expect(await errorsOf(PersistLiquidationDto, {
+      ...liq,
+      recConstitues: 12.5,
+      recLiberes: 2,
+    })).toEqual([]);
     const { participationsBenefRecues, ...legacy } = liq as any;
     expect(has(await errorsOf(PersistLiquidationDto, { ...legacy, participationsBenefReçues: 0 }), 'participationsBenefRecues')).toBe(true);
   });

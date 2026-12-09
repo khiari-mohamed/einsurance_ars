@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, Save, RotateCcw, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Plus, Trash2, Save, CheckCircle2, AlertCircle } from 'lucide-react';
 import { traitesApi } from '../../api/traites.api';
 import { formatCurrency } from '../../lib/currency';
 import { PmdInstalmentInput } from '../../types/traite.types';
@@ -50,16 +50,6 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
     onError: (err: any) => setError(err.response?.data?.message || 'Erreur lors de l\'enregistrement.'),
   });
 
-  const regenerateMutation = useMutation({
-    mutationFn: () => traitesApi.regeneratePmdInstalments(affaireId),
-    onSuccess: () => {
-      invalidate();
-      setIsDirty(false);
-      setError('');
-    },
-    onError: (err: any) => setError(err.response?.data?.message || 'Erreur lors de la régénération.'),
-  });
-
   const payMutation = useMutation({
     mutationFn: (instalmentId: string) => traitesApi.markInstalmentPaid(affaireId, instalmentId),
     onSuccess: () => invalidate(),
@@ -107,21 +97,11 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
           <h4 className="text-[13px] font-semibold text-gray-900">Échéancier PMD</h4>
           {pmdTotal > 0 && (
             <p className="text-[11px] text-gray-500 mt-0.5">
-              PMD total : {formatCurrency(pmdTotal, traite?.affaire.currency || 'TND')} · Périodicité : {traite?.periodicite}
+              PMD total : {formatCurrency(pmdTotal, traite?.affaire.currency || 'TND')}
             </p>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => regenerateMutation.mutate()}
-            disabled={!pmdTotal || regenerateMutation.isPending}
-            className="flex items-center gap-1.5 text-[12px] font-medium text-gray-600 hover:text-gray-900 disabled:opacity-40 disabled:cursor-not-allowed"
-            title={!pmdTotal ? 'PMD non renseigné' : 'Régénérer un échéancier régulier depuis le PMD et la périodicité'}
-          >
-            <RotateCcw size={13} />
-            Régénérer
-          </button>
           <button
             type="button"
             onClick={addRow}
@@ -160,7 +140,7 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
 
       {rows.length === 0 ? (
         <p className="text-[13px] text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-2xl">
-          Aucune tranche. Renseignez un PMD puis "Régénérer", ou ajoutez des tranches manuellement.
+          Aucune tranche. Ajoutez manuellement les échéances PMD confirmées par ARS.
         </p>
       ) : (
         <div className="border border-gray-100 rounded-2xl overflow-hidden">
