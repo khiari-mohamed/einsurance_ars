@@ -46,7 +46,7 @@ export async function createTreatyDetail(
       dateEffet,
       dateEcheance: parseCalendarDate(input.dateEcheance),
       modeRenouvellement: input.modeRenouvellement,
-      dateAvisResiliation: input.dateAvisResiliation ? new Date(input.dateAvisResiliation) : undefined,
+      dateAvisResiliation: input.dateAvisResiliation ? parseCalendarDate(input.dateAvisResiliation) : undefined,
       zoneGeographique: input.zoneGeographique,
       branche: input.branche,
       produit: input.produit,
@@ -73,10 +73,11 @@ export async function createTreatyDetail(
     ));
   }
 
+  if (input.pmdInstalments?.length) assertInstalmentsMatchPmd(input.pmdInstalments, input.pmd);
   const pmdInstalments = input.pmdInstalments?.length
     ? input.pmdInstalments.map((item) => ({
         numeroTranche: item.numeroTranche,
-        dateEcheance: new Date(item.dateEcheance),
+        dateEcheance: parseCalendarDate(item.dateEcheance),
         montant: item.montant,
         tauxDeduction: item.tauxDeduction,
       }))
@@ -145,6 +146,9 @@ export async function createTreatySections(
     }
     if (placements.filter((placement) => placement.isLeader).length > 1) {
       throw new BadRequestException(`Une seule ligne de placement peut être leader dans la section ${index + 1}`);
+    }
+    if (placements.reduce((total, placement) => total + placement.partPct, 0) > 100.0001) {
+      throw new BadRequestException(`La somme des parts dépasse 100% dans la section ${index + 1}`);
     }
     const rubriqueId = section.rubrique ? rubriqueIds.get(section.rubrique) : undefined;
     if (section.rubrique && !rubriqueId) {
@@ -247,11 +251,32 @@ export async function clearTreatySections(tx: TransactionClient, traiteId: strin
   await tx.traiteSection.deleteMany({ where: { traiteId } });
 }
 
+/** CDC p.21: the instalment schedule must add up to the PMD (millime tolerance). */
+export function assertInstalmentsMatchPmd(
+  instalments: { montant: number }[],
+  pmd: number | undefined,
+): void {
+  if (!pmd || pmd <= 0) return;
+  const total = instalments.reduce((sum, item) => sum + item.montant, 0);
+  if (Math.abs(total - pmd) > 0.0005) {
+    throw new BadRequestException(
+      `Le total des tranches PMD (${total.toFixed(3)}) doit être égal au PMD (${pmd.toFixed(3)})`,
+    );
+  }
+}
+
 export async function replaceTreatyPmdInstalments(
   tx: TransactionClient,
   traiteId: string,
   instalments: PmdInstalmentDto[],
 ) {
+  if (instalments.length) {
+    const current = await tx.traiteAffaire.findUniqueOrThrow({
+      where: { id: traiteId },
+      select: { pmd: true },
+    });
+    assertInstalmentsMatchPmd(instalments, current.pmd == null ? undefined : Number(current.pmd));
+  }
   const existing = await tx.pmdInstalment.findMany({
     where: { traiteId },
     select: { isPaid: true },
@@ -265,7 +290,7 @@ export async function replaceTreatyPmdInstalments(
       data: instalments.map((item) => ({
         traiteId,
         numeroTranche: item.numeroTranche,
-        dateEcheance: new Date(item.dateEcheance),
+        dateEcheance: parseCalendarDate(item.dateEcheance),
         montant: item.montant,
         tauxDeduction: item.tauxDeduction,
       })),

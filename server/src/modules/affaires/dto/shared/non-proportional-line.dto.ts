@@ -1,14 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString,
+  IsArray, IsBoolean, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString,
   Max, Min, ValidateNested,
 } from 'class-validator';
 import { CommissionMode } from '@prisma/client';
 import {
   MONEY, MONEY_MAX, PCT, PCT_TOLERANCE, duplicates, emptyToNull, isNil, sum,
 } from './dto-helpers';
-import { ShapeCheck, commissionRatesIssues, reinsurerListIssues } from './validators';
+import { IsCalendarDate, ShapeCheck, commissionRatesIssues, reinsurerListIssues } from './validators';
 import { commissionModeIssues } from './affaire-reassureur.dto';
 
 /**
@@ -22,7 +22,7 @@ export class NonProportionalInstallmentDto {
   numeroTranche?: number;
 
   @ApiProperty({ example: '2026-04-01' })
-  @IsDateString()
+  @IsCalendarDate({ message: "La date d'échéance de la tranche doit être une date valide (AAAA-MM-JJ)" })
   dateEcheance: string;
 
   @ApiPropertyOptional({

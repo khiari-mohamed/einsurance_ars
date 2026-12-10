@@ -212,7 +212,7 @@ export class FacultativeService {
       throw new BadRequestException('Une affaire facultative proportionnelle ne peut pas recevoir de couches XOL');
     }
     if (dto.reassuranceType === 'PROPORTIONNEL' && affaire.reassureurs.length > 0) {
-      this.commissionCalc.validateShares(
+      this.commissionCalc.validateSharesCap(
         affaire.reassureurs.map((reassureur) => ({ partPct: Number(reassureur.partPct) })),
         dto.tauxCession ?? 0,
       );
@@ -337,7 +337,7 @@ export class FacultativeService {
         if (fac.reassuranceType !== 'PROPORTIONNEL') {
           throw new BadRequestException('Les parts globales sont interdites pour une affaire non proportionnelle');
         }
-        this.commissionCalc.validateShares(
+        this.commissionCalc.validateSharesCap(
           fac.affaire.reassureurs.map((r) => ({ partPct: Number(r.partPct) })),
           dto.tauxCession,
         );
@@ -766,4 +766,4 @@ export class FacultativeService {
       throw new BadRequestException("La date d'effet doit être antérieure ou égale à la date d'échéance");
     }
   }
-}
+}

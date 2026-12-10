@@ -108,6 +108,20 @@ export class CommissionCalculatorService {
     }
   }
 
+  /**
+   * Cap rule: placed shares can never exceed `max` (Fac: tauxCession, treaty: 100).
+   * A partial placement is valid while the affaire is still being placed (EN_COTATION / PREVISION);
+   * completeness is checked separately at PLACEMENT_REALISE (validateShares).
+   */
+  validateSharesCap(reassureurs: { partPct: number }[], max = 100): void {
+    const total = reassureurs.reduce((sum, r) => sum + Number(r.partPct), 0);
+    if (total > max + 0.0001) {
+      throw new BadRequestException(
+        `La somme des participations ne peut pas dépasser ${max.toFixed(4)}% (actuel: ${total.toFixed(4)}%)`,
+      );
+    }
+  }
+
   calculateNonProportionalLine(input: NonProportionalLineInput): NonProportionalLineResult {
     const primeAnnuelle = this.nonProportionalPremiumBase(input);
     const commissionCedante = primeAnnuelle * ((input.tauxCommissionCedante ?? 0) / 100);
@@ -242,4 +256,4 @@ export class CommissionCalculatorService {
   private round3(n: number): number {
     return Math.round(n * 1000) / 1000;
   }
-}
+}

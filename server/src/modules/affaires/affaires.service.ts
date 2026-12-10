@@ -197,7 +197,7 @@ export class AffairesService {
       throw new BadRequestException('Les réassureurs non proportionnels doivent être définis par couche');
     }
     if (dto.type === AffaireType.FACULTATIVE && dto.facultativeData?.reassuranceType === ReassuranceType.PROPORTIONNEL && reassureurs.length > 0) {
-      this.commissionCalc.validateShares(reassureurs, Number(dto.facultativeData!.tauxCession));
+      this.commissionCalc.validateSharesCap(reassureurs, Number(dto.facultativeData!.tauxCession));
       this.validateFacultativeReinsurerInputs(reassureurs);
     }
     this.assertNoDuplicateReassureurs(reassureurs);
@@ -551,7 +551,7 @@ export class AffairesService {
           ?? (dto.facultativeData?.tauxCession !== undefined
             ? affaire.reassureurs.map((r) => ({ partPct: Number(r.partPct) }))
             : undefined);
-        if (sharesToCheck) this.commissionCalc.validateShares(sharesToCheck, effectiveTauxCession);
+        if (sharesToCheck) this.commissionCalc.validateSharesCap(sharesToCheck, effectiveTauxCession);
       }
       if (dto.reassureurs) {
         this.assertNoDuplicateReassureurs(dto.reassureurs);
@@ -684,7 +684,7 @@ export class AffairesService {
                 ...(dto.traiteData.dateEcheance && { dateEcheance: parseCalendarDate(dto.traiteData.dateEcheance) }),
                 ...(dto.traiteData.modeRenouvellement !== undefined && { modeRenouvellement: dto.traiteData.modeRenouvellement }),
                 ...(dto.traiteData.dateAvisResiliation !== undefined && {
-                  dateAvisResiliation: dto.traiteData.dateAvisResiliation ? new Date(dto.traiteData.dateAvisResiliation) : null,
+                  dateAvisResiliation: dto.traiteData.dateAvisResiliation ? parseCalendarDate(dto.traiteData.dateAvisResiliation) : null,
                 }),
                 ...(dto.traiteData.zoneGeographique !== undefined && { zoneGeographique: dto.traiteData.zoneGeographique }),
                 ...(dto.traiteData.branche !== undefined && { branche: dto.traiteData.branche }),
@@ -1059,4 +1059,4 @@ export class AffairesService {
       }
     }
   }
-}
+}

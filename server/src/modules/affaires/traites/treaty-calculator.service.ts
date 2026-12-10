@@ -106,28 +106,37 @@ export class TreatyCalculatorService {
     input: TreatyDistributionInput,
   ): TreatyDistributionResult[] {
     return input.reassureurs.map((r) => {
-      const primeBrute = this.round3(input.primeCede * (r.partPct / 100));
+      // Intermediates stay unrounded; only final amounts are rounded to 3 decimals
+      // (Bilan convention, reproduces CDC p.10 / p.17 to the millime).
+      const brute = input.primeCede * (r.partPct / 100);
+      const primeBrute = this.round3(brute);
       const tauxCommissionCedante =
         r.tauxCommissionCedante ?? input.tauxCommissionCedante ?? 0;
       const commissionCedante = this.round3(
-        primeBrute * (tauxCommissionCedante / 100),
+        brute * (tauxCommissionCedante / 100),
       );
-      const primeNetteCedante = this.round3(primeBrute - commissionCedante);
+      const primeNetteCedante = this.round3(
+        brute - brute * (tauxCommissionCedante / 100),
+      );
 
       let commissionArs: number;
       if (r.commissionMode === CommissionMode.FORFAITAIRE) {
         commissionArs = r.commissionForfait ?? 0;
       } else {
-        commissionArs = this.round3(primeBrute * (r.tauxCommissionArs / 100));
+        commissionArs = this.round3(brute * (r.tauxCommissionArs / 100));
       }
-      if (commissionCedante + commissionArs > primeBrute) {
+      if (commissionCedante + commissionArs > primeBrute + 0.0005) {
         throw new BadRequestException(
           "Le courtage dépasse la prime attribuée au réassureur",
         );
       }
 
       const primeNetteReassureur = this.round3(
-        primeBrute - commissionCedante - commissionArs,
+        brute -
+          brute * (tauxCommissionCedante / 100) -
+          (r.commissionMode === CommissionMode.FORFAITAIRE
+            ? (r.commissionForfait ?? 0)
+            : brute * (r.tauxCommissionArs / 100)),
       );
 
       return {

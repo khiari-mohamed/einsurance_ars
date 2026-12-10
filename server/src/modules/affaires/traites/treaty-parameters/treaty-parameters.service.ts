@@ -127,12 +127,12 @@ export class TreatyParametersService {
     }
 
     const defaultStart = new Date(active.dateFin);
-    defaultStart.setDate(defaultStart.getDate() + 1);
+    defaultStart.setUTCDate(defaultStart.getUTCDate() + 1);
     const dateDebut = dto.dateDebut ?? defaultStart.toISOString();
 
     const defaultEnd = new Date(dateDebut);
-    defaultEnd.setFullYear(defaultEnd.getFullYear() + 1);
-    defaultEnd.setDate(defaultEnd.getDate() - 1);
+    defaultEnd.setUTCFullYear(defaultEnd.getUTCFullYear() + 1);
+    defaultEnd.setUTCDate(defaultEnd.getUTCDate() - 1);
     const dateFin = dto.dateFin ?? defaultEnd.toISOString();
 
     this.assertDateOrder(dateDebut, dateFin);
@@ -168,4 +168,4 @@ export class TreatyParametersService {
       throw new BadRequestException('La date de début doit être antérieure à la date de fin');
     }
   }
-}
+}

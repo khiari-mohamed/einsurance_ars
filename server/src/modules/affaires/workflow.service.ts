@@ -108,7 +108,11 @@ export class AffaireWorkflowService {
     }
   }
 
-  private validateForPrevision(affaire: any): void {
+  /**
+   * PREVISION: placement may still be partial (shares capped at tauxCession).
+   * PLACEMENT_REALISE (requireComplete): shares must equal tauxCession exactly.
+   */
+  private validateForPrevision(affaire: any, requireComplete = false): void {
     if (affaire.type === AffaireType.FACULTATIVE) {
       if (!affaire.facultativeData) {
         throw new BadRequestException('Données facultatives manquantes');
@@ -120,7 +124,12 @@ export class AffaireWorkflowService {
           0,
         );
         const expectedTotal = Number(affaire.facultativeData.tauxCession);
-        if (Math.abs(totalParts - expectedTotal) > 0.001) {
+        if (totalParts > expectedTotal + 0.001) {
+          throw new BadRequestException(
+            `Total des participations ne peut pas dépasser ${expectedTotal.toFixed(4)}% (actuel: ${totalParts.toFixed(4)}%)`,
+          );
+        }
+        if (requireComplete && Math.abs(totalParts - expectedTotal) > 0.001) {
           throw new BadRequestException(
             `Total des participations doit être ${expectedTotal.toFixed(4)}% (actuel: ${totalParts.toFixed(4)}%)`,
           );
@@ -197,7 +206,7 @@ export class AffaireWorkflowService {
   }
 
   private async validateForPlacement(affaire: any): Promise<void> {
-    this.validateForPrevision(affaire);
+    this.validateForPrevision(affaire, true);
 
     if (affaire.type === AffaireType.FACULTATIVE) {
       if (!affaire.facultativeData) throw new BadRequestException('Données facultatives manquantes');
@@ -246,4 +255,4 @@ export class AffaireWorkflowService {
       });
     });
   }
-}
+}

@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString,
+  IsArray, IsBoolean, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString,
   Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { FormeCouverture, ModeRenouvellement, Periodicite, ReassuranceType } from '@prisma/client';
@@ -34,7 +34,7 @@ export class PmdInstalmentDto {
   numeroTranche: number;
 
   @ApiProperty({ example: '2026-03-31' })
-  @IsDateString()
+  @IsCalendarDate({ message: "La date d'échéance de la tranche doit être une date valide (AAAA-MM-JJ)" })
   dateEcheance: string;
 
   @ApiProperty({ description: 'Montant de la tranche' })
@@ -179,7 +179,7 @@ export class TraiteDataDto {
 
   @ApiPropertyOptional({ nullable: true, description: "Date d'avis de résiliation [CDC p.10]" })
   @IsOptional() @Transform(trimToNull)
-  @IsDateString({}, { message: "La date d'avis de résiliation doit être une date valide (AAAA-MM-JJ)" })
+  @IsCalendarDate({ message: "La date d'avis de résiliation doit être une date valide (AAAA-MM-JJ)" })
   dateAvisResiliation?: string | null;
 
   @ApiPropertyOptional() @IsOptional() @Transform(trimToNull) @IsString() @MaxLength(100)

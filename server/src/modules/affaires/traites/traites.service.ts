@@ -30,6 +30,7 @@ import { PersistLiquidationDto } from "./dto/persist-liquidation.dto";
 import { NonProportionalLineDto } from "./dto/non-proportional-line.dto";
 import { CommissionCalculatorService } from "../commission-calculator.service";
 import {
+  assertInstalmentsMatchPmd,
   assertLegacyXolCommissionInputsResolved,
   createTreatyDetail,
   persistNonProportionalLayers,
@@ -286,7 +287,7 @@ export class TraitesService {
           }),
           ...(dto.dateAvisResiliation !== undefined && {
             dateAvisResiliation: dto.dateAvisResiliation
-              ? new Date(dto.dateAvisResiliation)
+              ? parseCalendarDate(dto.dateAvisResiliation)
               : null,
           }),
           ...(dto.zoneGeographique !== undefined && {
@@ -473,15 +474,10 @@ export class TraitesService {
         where: { affaireId },
         select: { pmd: true },
       });
-      const total = instalments.reduce((sum, item) => sum + item.montant, 0);
-      if (
-        currentTraite.pmd &&
-        Math.abs(total - Number(currentTraite.pmd)) > 0.001
-      ) {
-        throw new BadRequestException(
-          "Le total des tranches doit être égal au PMD",
-        );
-      }
+      assertInstalmentsMatchPmd(
+        instalments,
+        currentTraite.pmd == null ? undefined : Number(currentTraite.pmd),
+      );
       const existing = await tx.pmdInstalment.findMany({
         where: { traiteId: traite.id },
         select: { isPaid: true },
@@ -500,7 +496,7 @@ export class TraitesService {
           pmdInstalments: {
             create: instalments.map((p) => ({
               numeroTranche: p.numeroTranche,
-              dateEcheance: new Date(p.dateEcheance),
+              dateEcheance: parseCalendarDate(p.dateEcheance),
               montant: p.montant,
               tauxDeduction: p.tauxDeduction,
             })),
@@ -546,7 +542,13 @@ export class TraitesService {
           affaireId: traite.affaire.id,
           partyType: "CEDANTE",
           cedanteId: traite.affaire.cedanteId,
-          montant: Number(instalment.montant),
+          // CDC p.21: the cédante pays the instalment NET of the PMD deduction.
+          montant:
+            Math.round(
+              Number(instalment.montant) *
+                (1 - Number(instalment.tauxDeduction ?? 0) / 100) *
+                1000,
+            ) / 1000,
           currency: traite.affaire.currency,
           description: `PMD Tranche ${instalment.numeroTranche} — ${traite.affaire.numero}`,
         },
@@ -644,9 +646,9 @@ export class TraitesService {
       throw new BadRequestException("Cette liquidation est déjà validée");
     }
     if (
-      Number(liquidation.participationsBenefRecues) > 0 ||
-      Number(liquidation.recConstitues ?? 0) > 0 ||
-      Number(liquidation.recLiberes ?? 0) > 0
+      Number(liquidation.participationsBenefRecues) !== 0 ||
+      Number(liquidation.recConstitues ?? 0) !== 0 ||
+      Number(liquidation.recLiberes ?? 0) !== 0
     ) {
       throw new BadRequestException(
         "Validation bloquée : le traitement comptable des participations bénéficiaires et des REC attend la confirmation d'ARS.",
