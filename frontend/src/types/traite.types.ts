@@ -3,6 +3,15 @@ import {
   AffaireStatut, AffaireType, PartnerRef, AffaireReassureur,
 } from './affaire.types';
 
+export type {
+  NonProportionalLineInput,
+  NonProportionalPlacementInput,
+  NonProportionalInstallmentInput,
+  TraiteSectionInput,
+  TraiteSectionPlacementInput,
+  NonProportionalLineView,
+} from './affaire.types';
+
 export interface TreatyAccountRubrique {
   id?: string;
   rubrique: string;
@@ -120,64 +129,11 @@ export interface PmdInstalmentInput {
   tauxDeduction?: number;
 }
 
-export interface NonProportionalLine {
-  id: string;
-  ordre: number;
-  priorite: number;
-  pmd: number;
-  portee: number;
-  epi: number;
-  tauxPrime: number;
-  tauxCommissionCedante: number;
-  tauxCommissionArs: number;
-  commissionCedante: number;
-  commissionArs: number;
-  primeAnnuelle: number;
-  primeNette: number;
-  placements?: Array<{
-    id: string;
-    reassureurId: string;
-    partPct: number;
-    tauxCommissionCedante: number;
-    tauxCommissionArs: number;
-    primePourOrdre: number;
-    commissionCedante: number;
-    commissionArs: number;
-    primeNette: number;
-    installments: Array<{
-      numeroTranche: number;
-      dateEcheance: string;
-      primeBrute: number;
-      commissionCedante: number;
-      commissionArs: number;
-      primeNette: number;
-    }>;
-  }>;
-}
-
-export interface NonProportionalPlacementInput {
-  reassureurId: string;
-  partPct: number;
-  tauxCommissionCedante?: number;
-  tauxCommissionArs?: number;
-}
-
-export interface NonProportionalLineInput {
-  priorite: number;
-  pmd: number;
-  portee: number;
-  epi: number;
-  tauxPrime: number;
-  tauxCommissionCedante?: number;
-  tauxCommissionArs?: number;
-  ordre?: number;
-  installments?: Array<{ dateEcheance: string }>;
-  placements?: NonProportionalPlacementInput[];
-}
+export type NonProportionalLine = import('./affaire.types').NonProportionalLineView;
 
 export interface LiquidationInput {
   primesCedees: number;
-  participationsBenefReçues: number;
+  participationsBenefRecues: number;
   interetsSurDepots: number;
   sinistresPayes: number;
   reservesConstituees: number;

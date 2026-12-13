@@ -5,6 +5,7 @@
 // that don't exist on the real Prisma model, and UploadDocumentDto used a
 // generic entityId instead of matching the backend's per-entity-type FK
 // shape (assureId/cedanteId/.../ordrePaiementId).
+import type { AffaireStatut } from './affaire.types';
 
 export enum DocumentEntityType {
   ASSURE = 'ASSURE',
@@ -163,6 +164,7 @@ export interface DocumentChecklistItem {
   documentType: string;
   libelle: string;
   isMandatory: boolean;
+  requiredFrom?: AffaireStatut | null;
   statut: DocumentStatut;
   documentId?: string;
   receivedAt?: string;
@@ -172,6 +174,7 @@ export interface DocumentChecklistItem {
 export interface DocumentChecklist {
   id: string;
   affaireId: string;
+  affaireStatut?: AffaireStatut;
   items: DocumentChecklistItem[];
   completionPct: number;
   updatedAt: string;

@@ -1063,6 +1063,7 @@ model Affaire {
 
   chargeDossierId       String?
   chargeDossierUser     User?   @relation("affaireChargeDossier", fields: [chargeDossierId], references: [id])
+  chargeDossier         String?
   nom                   String?
   renouvellementDetails String?
 
@@ -2763,7 +2764,7 @@ model DocumentChecklistItem {
   libelle      String
   reassureurId String?
   reassureur   Reassureur?       @relation(fields: [reassureurId], references: [id])
-  requiredFrom AffaireStatut? // slot becomes mandatory at this status [ASSUMPTION per docx table]
+  requiredFrom AffaireStatut? // null: required at every stage; otherwise required from this status onward
   isMandatory  Boolean           @default(true)
   statut       DocumentStatut    @default(MANQUANT)
   documentId   String?

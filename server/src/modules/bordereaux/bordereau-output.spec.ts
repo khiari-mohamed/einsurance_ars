@@ -1,5 +1,11 @@
 import { PdfGeneratorService } from '../reporting/pdf-generator.service';
-import { buildBordereauViewModel, formatCapitaux, PLACEMENT_DETAILS_FALLBACK } from './bordereau-output.utils';
+import {
+  buildBordereauViewModel,
+  deriveXolGlobalLine,
+  formatCapitaux,
+  isXolInvoiceType,
+  PLACEMENT_DETAILS_FALLBACK,
+} from './bordereau-output.utils';
 
 describe('bordereau output', () => {
   it('uses the placement-details fallback only when no insured capital is available', () => {
@@ -142,16 +148,17 @@ describe('bordereau output', () => {
     expect(html).not.toContain('TREATY STATEMENT OF ACCOUNTS');
   });
 
-  it('renders a persisted global XOL row without counting it twice in printed totals', () => {
+  it('derives a global XOL row at export time without counting it twice in printed totals', () => {
+    const lines = deriveXolGlobalLine([
+      { libelle: 'XOL layer 1', prime100: 100, primeBrute: 100, commissionCedante: 10, commissionCourtage: 5, primeNette: 85 },
+      { libelle: 'XOL layer 2', prime100: 50, primeBrute: 50, commissionCedante: 5, commissionCourtage: 2.5, primeNette: 42.5 },
+    ]);
     const bordereau = buildBordereauViewModel({
       type: 'FACTURE_DEPOT_PRIME',
       statut: 'BROUILLON',
       currency: 'TND',
-      montantTotal: 85,
-      lines: [
-        { libelle: 'XOL layer 1', prime100: 100, primeBrute: 100, commissionCedante: 10, commissionCourtage: 5, primeNette: 85 },
-        { libelle: 'TOTAL GLOBAL', isGlobal: true, prime100: 100, primeBrute: 100, commissionCedante: 10, commissionCourtage: 5, primeNette: 85 },
-      ],
+      montantTotal: 150,
+      lines,
     }, { scale: 3 });
     const html = new PdfGeneratorService().render('bordereau-traite', {
       company: { raisonSociale: 'ARS' },
@@ -161,9 +168,37 @@ describe('bordereau output', () => {
     });
 
     expect(html).toContain('TOTAL GLOBAL');
-    expect(bordereau.primeDueFmt).toBe('100,000');
-    expect(bordereau.primeNetteDisplayFmt).toBe('85,000');
-    expect(bordereau.totals.commissionCedante).toBe('10,000');
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toMatchObject({
+      libelle: 'TOTAL GLOBAL — 2 couche(s)',
+      isGlobal: true,
+      prime100: '150.000',
+      primeBrute: '150.000',
+      commissionCedante: '15.000',
+      commissionCourtage: '7.500',
+      primeNette: '127.500',
+    });
+    expect(bordereau.primeDueFmt).toBe('150,000');
+    expect(bordereau.primeNetteDisplayFmt).toBe('127,500');
+    expect(bordereau.totals.commissionCedante).toBe('15,000');
+  });
+
+  it('does not aggregate an already-derived global XOL row again', () => {
+    const first = deriveXolGlobalLine([
+      { libelle: 'XOL layer 1', primeBrute: 100, commissionCedante: 10, commissionCourtage: 5, primeNette: 85 },
+    ]);
+    const second = deriveXolGlobalLine(first);
+
+    expect(second).toHaveLength(2);
+    expect(second[1].isGlobal).toBe(true);
+    expect(second[1].primeBrute).toBe('100.000');
+  });
+
+  it('covers both existing XOL invoice document types only', () => {
+    expect(isXolInvoiceType('FACTURE_DEPOT_PRIME')).toBe(true);
+    expect(isXolInvoiceType('FACTURE_PRIME_REASSURANCE_DEPOT')).toBe(true);
+    expect(isXolInvoiceType('FACTURE_PRIME_REASSURANCE_AJUSTEMENT')).toBe(false);
+    expect(isXolInvoiceType('CESSION_REASSUREUR')).toBe(false);
   });
 
   it('does not use capital fallback text for missing insured or coverage', () => {

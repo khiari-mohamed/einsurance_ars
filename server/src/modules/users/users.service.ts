@@ -26,6 +26,7 @@ export class UsersService {
         nom: true,
         prenom: true,
         role: true,
+        fonctions: true,
         isActive: true,
         isLocked: true,
         modulePermissions: true,
@@ -45,6 +46,7 @@ export class UsersService {
         nom: true,
         prenom: true,
         role: true,
+        fonctions: true,
         isActive: true,
         isLocked: true,
         failedAttempts: true,
@@ -79,11 +81,12 @@ export class UsersService {
         nom: dto.nom,
         prenom: dto.prenom,
         role: dto.role,
+        fonctions: dto.fonctions ?? [],
         modulePermissions: dto.modulePermissions ?? {},
         passwordExpiresAt,
       },
       select: {
-        id: true, email: true, nom: true, prenom: true, role: true, createdAt: true,
+        id: true, email: true, nom: true, prenom: true, role: true, fonctions: true, createdAt: true,
       },
     });
   }
@@ -95,6 +98,7 @@ export class UsersService {
       ...(dto.nom && { nom: dto.nom }),
       ...(dto.prenom && { prenom: dto.prenom }),
       ...(dto.role && { role: dto.role }),
+      ...(typeof dto.fonctions !== 'undefined' && { fonctions: dto.fonctions }),
       ...(typeof dto.isActive !== 'undefined' && { isActive: dto.isActive }),
       ...(dto.modulePermissions && { modulePermissions: dto.modulePermissions }),
     };
@@ -111,7 +115,7 @@ export class UsersService {
       where: { id },
       data: updateData,
       select: {
-        id: true, email: true, nom: true, prenom: true, role: true, isActive: true, updatedAt: true,
+        id: true, email: true, nom: true, prenom: true, role: true, fonctions: true, isActive: true, updatedAt: true,
       },
     });
   }

@@ -9,6 +9,7 @@ describe('TraitesService.update', () => {
   function makeService(traite: Record<string, unknown>) {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       affaire: {
         findUnique: jest.fn().mockResolvedValue({
           statut: AffaireStatut.EN_COTATION,
@@ -18,6 +19,11 @@ describe('TraitesService.update', () => {
       traiteAffaire: {
         findUniqueOrThrow: jest.fn().mockResolvedValue(traite),
         update: jest.fn(),
+      },
+      pmdInstalment: {
+        findMany: jest.fn().mockResolvedValue([]),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        createMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
     };
     const service = Object.create(TraitesService.prototype) as any;
@@ -59,6 +65,95 @@ describe('TraitesService.update', () => {
       service.update('affaire-1', { dateEffet: '2027-01-01' }),
     ).rejects.toThrow();
     expect(tx.traiteAffaire.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a PMD change when the persisted schedule no longer matches', async () => {
+    const { service, tx } = makeService({
+      id: 'traite-1',
+      pmd: '100.000',
+      affaire: { reassureurs: [] },
+      reassuranceType: ReassuranceType.PROPORTIONNEL,
+      dateEffet: new Date('2026-01-01T00:00:00.000Z'),
+      dateEcheance: new Date('2026-12-31T00:00:00.000Z'),
+      sections: [],
+    });
+    tx.pmdInstalment.findMany.mockResolvedValue([
+      { montant: '50.000' },
+      { montant: '50.000' },
+    ]);
+
+    await expect(
+      service.update('affaire-1', { pmd: 120 }),
+    ).rejects.toThrow('doit être égal au PMD');
+    expect(tx.traiteAffaire.update).not.toHaveBeenCalled();
+  });
+
+  it('allows a PMD change when no persisted schedule exists', async () => {
+    const { service, tx } = makeService({
+      id: 'traite-1',
+      pmd: '100.000',
+      affaire: { reassureurs: [] },
+      reassuranceType: ReassuranceType.PROPORTIONNEL,
+      dateEffet: new Date('2026-01-01T00:00:00.000Z'),
+      dateEcheance: new Date('2026-12-31T00:00:00.000Z'),
+      sections: [],
+    });
+    tx.pmdInstalment.findMany.mockResolvedValue([]);
+
+    await expect(service.update('affaire-1', { pmd: 120 })).resolves.toBeDefined();
+    expect(tx.traiteAffaire.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ pmd: 120 }) }),
+    );
+  });
+
+  it('allows a PMD change when the persisted schedule still matches', async () => {
+    const { service, tx } = makeService({
+      id: 'traite-1',
+      pmd: '100.000',
+      affaire: { reassureurs: [] },
+      reassuranceType: ReassuranceType.PROPORTIONNEL,
+      dateEffet: new Date('2026-01-01T00:00:00.000Z'),
+      dateEcheance: new Date('2026-12-31T00:00:00.000Z'),
+      sections: [],
+    });
+    tx.pmdInstalment.findMany.mockResolvedValue([
+      { montant: '60.000' },
+      { montant: '60.000' },
+    ]);
+
+    await expect(service.update('affaire-1', { pmd: 120 })).resolves.toBeDefined();
+    expect(tx.traiteAffaire.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ pmd: 120 }) }),
+    );
+  });
+
+  it('allows a PMD change with a matching replacement schedule', async () => {
+    const initial = {
+      id: 'traite-1',
+      pmd: '100.000',
+      affaire: { reassureurs: [] },
+      reassuranceType: ReassuranceType.PROPORTIONNEL,
+      dateEffet: new Date('2026-01-01T00:00:00.000Z'),
+      dateEcheance: new Date('2026-12-31T00:00:00.000Z'),
+      sections: [],
+    };
+    const { service, tx } = makeService(initial);
+    tx.traiteAffaire.findUniqueOrThrow
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce({ pmd: '120.000' })
+      .mockResolvedValueOnce(initial);
+
+    await expect(
+      service.update('affaire-1', {
+        pmd: 120,
+        pmdInstalments: [
+          { numeroTranche: 1, dateEcheance: '2026-04-01', montant: 60 },
+          { numeroTranche: 2, dateEcheance: '2026-10-01', montant: 60 },
+        ],
+      }),
+    ).resolves.toBeDefined();
+    expect(tx.pmdInstalment.deleteMany).toHaveBeenCalled();
+    expect(tx.pmdInstalment.createMany).toHaveBeenCalled();
   });
 });
 
@@ -167,6 +262,7 @@ describe('TraitesService.calculateDistribution', () => {
     const updateMany = jest.fn().mockResolvedValue({ count: 1 });
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       affaire: {
         findUnique: jest.fn().mockResolvedValue({
           statut: AffaireStatut.EN_COTATION,

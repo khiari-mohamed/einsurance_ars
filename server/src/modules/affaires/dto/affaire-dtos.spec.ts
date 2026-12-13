@@ -142,9 +142,13 @@ describe('CreateAffaireDto — type <-> detail', () => {
     const e = await errorsOf(CreateAffaireDto, xolCdc({ reassureurs: [{ reassureurId: 'a', partPct: 3 }] }));
     expect(has(e, 'PAR COUCHE')).toBe(true);
   });
-  it('chargé de dossier is a user id (list), the legacy free text is rejected', async () => {
+  it('accepts a user id or a manually entered chargé de dossier name', async () => {
     expect(has(await errorsOf(CreateAffaireDto, facCdc({ chargeDossierId: 'Ahmed' })), 'chargeDossierId')).toBe(true);
-    expect(has(await errorsOf(CreateAffaireDto, facCdc({ chargeDossier: 'Ahmed' })), 'chargeDossier should not exist')).toBe(true);
+    expect(await errorsOf(CreateAffaireDto, facCdc({ chargeDossierId: null, chargeDossier: 'Ahmed' }))).toEqual([]);
+    expect(has(
+      await errorsOf(CreateAffaireDto, facCdc({ chargeDossierId: null, chargeDossier: 'A'.repeat(201) })),
+      'chargeDossier',
+    )).toBe(true);
   });
   it('roe is pointless in TND but accepted in foreign currency', async () => {
     expect(has(await errorsOf(CreateAffaireDto, facCdc({ roe: 3.2 })), 'roe inutile en TND')).toBe(true);
@@ -378,6 +382,14 @@ describe('Liquidation + negotiation', () => {
     })).toEqual([]);
     const { participationsBenefRecues, ...legacy } = liq as any;
     expect(has(await errorsOf(PersistLiquidationDto, { ...legacy, participationsBenefReçues: 0 }), 'participationsBenefRecues')).toBe(true);
+  });
+  it('allows signed statement values for ceding premium, commission and brokerage', async () => {
+    expect(await errorsOf(PersistLiquidationDto, {
+      ...liq,
+      primesCedees: -59.772,
+      commissionCedante: -23.909,
+      courtage: -1.494,
+    })).toEqual([]);
   });
   it('period end cannot precede start', async () => {
     expect(has(await errorsOf(PersistLiquidationDto, { ...liq, periodeFin: '2025-12-31' }), 'periodeFin')).toBe(true);

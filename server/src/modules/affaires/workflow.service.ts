@@ -1,9 +1,10 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AffaireStatut, AffaireType, ReassuranceType } from '@prisma/client';
+import { AffaireStatut, AffaireType, Prisma, ReassuranceType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../../shared/services/notification.service';
 import { lockAffaireForMutation } from './affaire-mutation-lock';
+import { getChecklistCompletionPct } from '../ged/document-checklist.utils';
 
 const TRANSITIONS: Record<AffaireStatut, AffaireStatut[]> = {
   EN_COTATION: [AffaireStatut.PREVISION],
@@ -73,7 +74,7 @@ export class AffaireWorkflowService {
 
       if (targetStatus === AffaireStatut.PREVISION) this.validateForPrevision(currentAffaire);
       if (targetStatus === AffaireStatut.PLACEMENT_REALISE) {
-        await this.validateForPlacement(currentAffaire);
+        await this.validateForPlacement(currentAffaire, tx);
       }
 
       const updated = await tx.affaire.updateMany({
@@ -94,6 +95,20 @@ export class AffaireWorkflowService {
           after: { statut: targetStatus },
         },
       });
+
+      const checklist = await tx.documentChecklist.findUnique({
+        where: { affaireId },
+        include: { items: true },
+      });
+      if (checklist) {
+        await tx.documentChecklist.update({
+          where: { id: checklist.id },
+          data: {
+            completionPct: getChecklistCompletionPct(checklist.items, targetStatus),
+          },
+        });
+      }
+
       return currentAffaire;
     });
 
@@ -205,7 +220,10 @@ export class AffaireWorkflowService {
     });
   }
 
-  private async validateForPlacement(affaire: any): Promise<void> {
+  private async validateForPlacement(
+    affaire: any,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
     this.validateForPrevision(affaire, true);
 
     if (affaire.type === AffaireType.FACULTATIVE) {
@@ -226,10 +244,16 @@ export class AffaireWorkflowService {
         throw new BadRequestException('La prime prévisionnelle à 100% doit être renseignée pour chaque section placée');
       }
     }
-    const checklist = await this.prisma.documentChecklist.findUnique({ where: { affaireId: affaire.id } });
-    if (checklist && checklist.completionPct < 100) {
+    const checklist = await tx.documentChecklist.findUnique({
+      where: { affaireId: affaire.id },
+      include: { items: true },
+    });
+    const completionPct = checklist
+      ? getChecklistCompletionPct(checklist.items, affaire.statut)
+      : 100;
+    if (checklist && completionPct < 100) {
       const enforceChecklist = this.config.get<boolean>('app.enforceChecklistBeforePlacement', true);
-      const incompletePct = 100 - checklist.completionPct;
+      const incompletePct = 100 - completionPct;
 
       if (enforceChecklist) {
         throw new BadRequestException(

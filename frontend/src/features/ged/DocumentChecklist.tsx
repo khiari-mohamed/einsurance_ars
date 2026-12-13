@@ -13,12 +13,20 @@ interface DocumentChecklistProps {
 // Mirrors DocumentChecklistItem / DocumentChecklist from the backend
 // (DocumentStatut enum values, uppercase — see server prisma schema).
 type ChecklistStatut = 'MANQUANT' | 'EN_ATTENTE' | 'RECU' | 'REJETE';
+type ChecklistAffaireStatut = 'EN_COTATION' | 'PREVISION' | 'PLACEMENT_REALISE';
+
+const STATUT_ORDER: Record<ChecklistAffaireStatut, number> = {
+  EN_COTATION: 0,
+  PREVISION: 1,
+  PLACEMENT_REALISE: 2,
+};
 
 interface ChecklistItem {
   id: string;
   documentType: string;
   libelle: string;
   isMandatory: boolean;
+  requiredFrom?: ChecklistAffaireStatut | null;
   statut: ChecklistStatut;
   documentId?: string | null;
   receivedAt?: string | null;
@@ -28,6 +36,7 @@ interface ChecklistItem {
 interface Checklist {
   id: string;
   affaireId: string;
+  affaireStatut?: ChecklistAffaireStatut;
   completionPct: number;
   items: ChecklistItem[];
 }
@@ -101,10 +110,14 @@ export default function DocumentChecklist({ affaireId, affaireNumero }: Document
   // DocumentStatut enum is uppercase with 4 values — icons/badges would
   // never have matched real data, and rejected documents had no visual
   // treatment whatsoever.
-  const getStatusIcon = (statut: ChecklistStatut) => {
-    switch (statut) {
-      case 'RECU':
-        return <CheckCircle2 className="text-green-600" size={20} />;
+  const getStatusIcon = (item: ChecklistItem) => {
+    if (item.statut === 'RECU') {
+      return <CheckCircle2 className="text-green-600" size={20} />;
+    }
+    if (isPendingStage(item)) {
+      return <Circle className="text-gray-400" size={20} />;
+    }
+    switch (item.statut) {
       case 'EN_ATTENTE':
         return <AlertCircle className="text-orange-600" size={20} />;
       case 'REJETE':
@@ -148,6 +161,11 @@ export default function DocumentChecklist({ affaireId, affaireNumero }: Document
   }
 
   const completionPercentage = Math.round(checklist.completionPct);
+  const isPendingStage = (item: ChecklistItem) =>
+    item.isMandatory &&
+    item.requiredFrom != null &&
+    checklist.affaireStatut != null &&
+    STATUT_ORDER[checklist.affaireStatut] < STATUT_ORDER[item.requiredFrom];
 
   return (
     <div className="bg-card rounded-[var(--radius)] border border-border p-6">
@@ -178,12 +196,19 @@ export default function DocumentChecklist({ affaireId, affaireNumero }: Document
             className="flex items-center justify-between p-4 border rounded-2xl hover:bg-gray-50 transition-colors"
           >
             <div className="flex items-center gap-3 flex-1">
-              {getStatusIcon(item.statut)}
+              {getStatusIcon(item)}
               <div className="flex-1">
                 <div className="flex items-center gap-2">
                   <p className="font-medium">{item.libelle}</p>
-                  {item.isMandatory && <span className="text-red-500 text-xs">*</span>}
+                  {item.isMandatory && !isPendingStage(item) && (
+                    <span className="text-red-500 text-xs">*</span>
+                  )}
                 </div>
+                {isPendingStage(item) && (
+                  <p className="text-xs text-muted-foreground">
+                    À fournir après placement
+                  </p>
+                )}
                 {item.receivedAt && (
                   <p className="text-xs text-gray-500">
                     Téléchargé le {new Date(item.receivedAt).toLocaleDateString()}
@@ -193,7 +218,16 @@ export default function DocumentChecklist({ affaireId, affaireNumero }: Document
             </div>
 
             <div className="flex items-center gap-3">
-              {getStatusBadge(item.statut)}
+              {isPendingStage(item) &&
+              item.statut !== 'RECU' &&
+              item.statut !== 'EN_ATTENTE' &&
+              item.statut !== 'REJETE' ? (
+                <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
+                  À venir
+                </span>
+              ) : (
+                getStatusBadge(item.statut)
+              )}
 
               {item.statut === 'RECU' && item.documentId ? (
                 <button

@@ -6,13 +6,22 @@
 // a guaranteed 404. updateStatus now uses PATCH (matches controller) and
 // sends `statut` (French field name the DTO actually expects), not `status`.
 import api from '../lib/api';
-import { CreateAffaireDto, UpdateAffaireDto, Affaire, AffaireStatut, AffairesListResponse, AffaireNegotiation } from '../types/affaire.types';
+import {
+  CreateAffaireDto,
+  UpdateAffaireDto,
+  Affaire,
+  AffaireStatut,
+  AffaireType,
+  AffairesListResponse,
+  AffaireNegotiation,
+  ChargeDossierUser,
+} from '../types/affaire.types';
 
 interface AffaireFilters {
   cedanteId?: string;
   assureId?: string;
   statut?: AffaireStatut;
-  type?: string;
+  type?: AffaireType;
   search?: string;
   page?: number;
   limit?: number;
@@ -24,6 +33,9 @@ export const affairesApi = {
 
   getOne: (id: string) =>
     api.get<Affaire>(`/affaires/${id}`),
+
+  getChargeDossierOptions: () =>
+    api.get<ChargeDossierUser[]>('/affaires/charge-dossier-options'),
 
   create: (data: CreateAffaireDto) =>
     api.post<Affaire>('/affaires', data),

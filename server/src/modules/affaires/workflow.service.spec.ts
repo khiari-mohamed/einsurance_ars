@@ -1,4 +1,9 @@
-import { AffaireStatut, AffaireType, ReassuranceType } from '@prisma/client';
+import {
+  AffaireStatut,
+  AffaireType,
+  DocumentStatut,
+  ReassuranceType,
+} from '@prisma/client';
 import { AffaireWorkflowService } from './workflow.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../../shared/services/notification.service';
@@ -8,8 +13,9 @@ function createService(affaire: Record<string, unknown>) {
   const prisma: {
     affaire: { findUnique: jest.Mock; findUniqueOrThrow: jest.Mock; updateMany: jest.Mock };
     auditLog: { create: jest.Mock };
-    documentChecklist: { findUnique: jest.Mock };
+    documentChecklist: { findUnique: jest.Mock; update: jest.Mock };
     $queryRaw: jest.Mock;
+    $executeRaw: jest.Mock;
     $transaction: jest.Mock;
   } = {
     affaire: {
@@ -18,8 +24,9 @@ function createService(affaire: Record<string, unknown>) {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     auditLog: { create: jest.fn() },
-    documentChecklist: { findUnique: jest.fn() },
+    documentChecklist: { findUnique: jest.fn(), update: jest.fn() },
     $queryRaw: jest.fn().mockResolvedValue([]),
+    $executeRaw: jest.fn().mockResolvedValue(0),
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation(
@@ -82,6 +89,44 @@ describe('AffaireWorkflowService', () => {
     await service.transition('affaire-2', AffaireStatut.PREVISION, 'user-1');
 
     expect(prisma.affaire.updateMany).toHaveBeenCalled();
+  });
+
+  it('allows a 17% proportional treaty placement at PLACEMENT_REALISE', async () => {
+    const { service, prisma } = createService({
+      id: 'affaire-cdc-17',
+      numero: 'AFF-CDC-17',
+      isActive: true,
+      statut: AffaireStatut.PREVISION,
+      type: AffaireType.TRAITE,
+      reassureurs: [
+        { partPct: 8, reassureur: { isActive: true } },
+        { partPct: 3, reassureur: { isActive: true } },
+        { partPct: 3, reassureur: { isActive: true } },
+        { partPct: 3, reassureur: { isActive: true } },
+      ],
+      traiteData: {
+        reassuranceType: ReassuranceType.PROPORTIONNEL,
+        sections: [],
+        nonProportionalLines: [],
+      },
+      facultativeData: null,
+      cedante: { raisonSociale: 'ASTREE' },
+    });
+
+    await service.transition(
+      'affaire-cdc-17',
+      AffaireStatut.PLACEMENT_REALISE,
+      'user-1',
+    );
+
+    expect(prisma.affaire.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'affaire-cdc-17',
+        statut: AffaireStatut.PREVISION,
+        isActive: true,
+      },
+      data: { statut: AffaireStatut.PLACEMENT_REALISE },
+    });
   });
 
   it('rejects mixed header and section placements on a proportional treaty', async () => {
@@ -193,5 +238,50 @@ describe('AffaireWorkflowService', () => {
       service.transition('affaire-6', AffaireStatut.PLACEMENT_REALISE, 'user-1'),
     ).rejects.toThrow('prime prévisionnelle à 100%');
     expect(prisma.affaire.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps post-placement cession documents out of the placement prerequisite', async () => {
+    const { service, prisma } = createService({
+      id: 'affaire-checklist-stage',
+      isActive: true,
+      statut: AffaireStatut.PREVISION,
+      type: AffaireType.TRAITE,
+      reassureurs: [{ partPct: 17, reassureur: { isActive: true } }],
+      traiteData: {
+        reassuranceType: ReassuranceType.PROPORTIONNEL,
+        sections: [],
+        nonProportionalLines: [],
+      },
+      facultativeData: null,
+      cedante: { raisonSociale: 'ASTREE' },
+    });
+    const checklist = {
+      id: 'checklist-1',
+      items: [
+        {
+          isMandatory: true,
+          requiredFrom: null,
+          statut: DocumentStatut.RECU,
+        },
+        {
+          isMandatory: true,
+          requiredFrom: AffaireStatut.PLACEMENT_REALISE,
+          statut: DocumentStatut.MANQUANT,
+        },
+      ],
+    };
+    prisma.documentChecklist.findUnique.mockResolvedValue(checklist);
+
+    await service.transition(
+      'affaire-checklist-stage',
+      AffaireStatut.PLACEMENT_REALISE,
+      'user-1',
+    );
+
+    expect(prisma.affaire.updateMany).toHaveBeenCalled();
+    expect(prisma.documentChecklist.update).toHaveBeenCalledWith({
+      where: { id: 'checklist-1' },
+      data: { completionPct: 50 },
+    });
   });
 });

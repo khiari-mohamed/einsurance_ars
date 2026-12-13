@@ -73,7 +73,9 @@ export async function createTreatyDetail(
     ));
   }
 
-  if (input.pmdInstalments?.length) assertInstalmentsMatchPmd(input.pmdInstalments, input.pmd);
+  if (input.pmdInstalments !== undefined) {
+    assertInstalmentsMatchPmd(input.pmdInstalments, input.pmd);
+  }
   const pmdInstalments = input.pmdInstalments?.length
     ? input.pmdInstalments.map((item) => ({
         numeroTranche: item.numeroTranche,
@@ -252,13 +254,16 @@ export async function clearTreatySections(tx: TransactionClient, traiteId: strin
 }
 
 /** CDC p.21: the instalment schedule must add up to the PMD (millime tolerance). */
+export const PMD_TOLERANCE_TND = 0.0005;
+const PMD_FLOAT_EPSILON = 1e-12;
+
 export function assertInstalmentsMatchPmd(
   instalments: { montant: number }[],
   pmd: number | undefined,
 ): void {
   if (!pmd || pmd <= 0) return;
   const total = instalments.reduce((sum, item) => sum + item.montant, 0);
-  if (Math.abs(total - pmd) > 0.0005) {
+  if (Math.abs(total - pmd) > PMD_TOLERANCE_TND + PMD_FLOAT_EPSILON) {
     throw new BadRequestException(
       `Le total des tranches PMD (${total.toFixed(3)}) doit être égal au PMD (${pmd.toFixed(3)})`,
     );
@@ -270,13 +275,14 @@ export async function replaceTreatyPmdInstalments(
   traiteId: string,
   instalments: PmdInstalmentDto[],
 ) {
-  if (instalments.length) {
-    const current = await tx.traiteAffaire.findUniqueOrThrow({
-      where: { id: traiteId },
-      select: { pmd: true },
-    });
-    assertInstalmentsMatchPmd(instalments, current.pmd == null ? undefined : Number(current.pmd));
-  }
+  const current = await tx.traiteAffaire.findUniqueOrThrow({
+    where: { id: traiteId },
+    select: { pmd: true },
+  });
+  assertInstalmentsMatchPmd(
+    instalments,
+    current.pmd == null ? undefined : Number(current.pmd),
+  );
   const existing = await tx.pmdInstalment.findMany({
     where: { traiteId },
     select: { isPaid: true },

@@ -12,7 +12,8 @@ import { LiquidationInput } from "../treaty-calculator.service";
  * treaty-calculator.service.ts must be renamed the same way (this class `implements` it).
  */
 export class CalculateLiquidationDto implements LiquidationInput {
-  @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) primesCedees: number;
+  @ApiProperty({ description: "Montant signé: les reprises ou corrections peuvent être négatives" })
+  @IsNumber(MONEY) @Max(MONEY_MAX) primesCedees: number;
   @ApiProperty({
     description:
       "Direction débit/crédit provisoire, en attente de confirmation par ARS",
@@ -61,9 +62,8 @@ export class CalculateLiquidationDto implements LiquidationInput {
   @Min(0)
   @Max(MONEY_MAX)
   reservesLibereesAnterieur: number;
-  @ApiProperty()
+  @ApiProperty({ description: "Montant signé: la commission peut être négative pour une reprise" })
   @IsNumber(MONEY)
-  @Min(0)
   @Max(MONEY_MAX)
   commissionCedante: number;
   @ApiProperty()
@@ -71,7 +71,8 @@ export class CalculateLiquidationDto implements LiquidationInput {
   @Min(0)
   @Max(MONEY_MAX)
   commissionLiquidationArs: number;
-  @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) courtage: number;
+  @ApiProperty({ description: "Montant signé: le courtage peut être négatif pour une reprise" })
+  @IsNumber(MONEY) @Max(MONEY_MAX) courtage: number;
   @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) taxes: number;
   @ApiProperty() @IsNumber(MONEY) @Min(0) @Max(MONEY_MAX) pmdDeductible: number;
 }

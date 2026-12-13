@@ -8,6 +8,7 @@ import { CreateCedanteDto } from '../../types/cedante.types';
 import { CreateReassureurDto } from '../../types/reassureur.types';
 import CountrySelect from '../../components/ui/CountrySelect';
 import CurrencySelect from '../../components/ui/CurrencySelect';
+import DecimalInput from '../../components/ui/DecimalInput';
 
 type ReferenceKind = 'assure' | 'cedante' | 'reassureur';
 
@@ -35,7 +36,7 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
   const [formeJuridique, setFormeJuridique] = useState('');
   const [rne, setRne] = useState('');
   const [adresse, setAdresse] = useState('');
-  const [capital, setCapital] = useState('');
+  const [capital, setCapital] = useState<number | undefined>();
   const [pays, setPays] = useState('');
   const [deviseParDefaut, setDeviseParDefaut] = useState('TND');
   const [freeFields, setFreeFields] = useState<Record<string, string>>({});
@@ -50,7 +51,7 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
           formeJuridique: formeJuridique || undefined,
           adresse: adresse || undefined,
           pays: pays || undefined,
-          capital: capital ? Number(capital) : undefined,
+          capital,
           deviseParDefaut,
           freeFields: Object.keys(freeFields).length ? freeFields : undefined,
         };
@@ -67,7 +68,7 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
           rne: rne || undefined,
           adresse: adresse || undefined,
           pays: pays || undefined,
-          capital: capital ? Number(capital) : undefined,
+          capital,
           deviseParDefaut,
         };
         return masterDataApi.cedantes.create(data);
@@ -82,7 +83,7 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
         formeJuridique: formeJuridique || undefined,
         adresse: adresse || undefined,
         pays: pays || undefined,
-        capital: capital ? Number(capital) : undefined,
+        capital,
         deviseParDefaut,
       };
       return masterDataApi.reassureurs.create(data);
@@ -200,7 +201,7 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
                 </div>
                 <div>
                   <label className={labelClass}>Capital (TND)</label>
-                  <input type="number" min="0" step="0.001" value={capital} onChange={(event) => setCapital(event.target.value)} className={fieldClass} />
+                  <DecimalInput value={capital} onChange={setCapital} className={fieldClass} />
                 </div>
               </div>
               <div>
@@ -249,7 +250,7 @@ export default function QuickReferenceCreateModal({ kind, onClose, onCreated }: 
                 </div>
                 <div>
                   <label className={labelClass}>Capital (TND)</label>
-                  <input type="number" min="0" step="0.001" value={capital} onChange={(event) => setCapital(event.target.value)} className={fieldClass} />
+                  <DecimalInput value={capital} onChange={setCapital} className={fieldClass} />
                 </div>
               </div>
               <div>

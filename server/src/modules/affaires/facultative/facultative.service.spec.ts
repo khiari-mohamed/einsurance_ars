@@ -16,6 +16,7 @@ describe('FacultativeService.update', () => {
     };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       affaire: {
         findUnique: jest.fn().mockResolvedValue({ statut: 'EN_COTATION', isActive: true }),
       },

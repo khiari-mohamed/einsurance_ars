@@ -965,3 +965,43 @@ Validation for this follow-up:
 - No migration or database was run or accessed. V9-001 FAC rounding remains
   blocked exactly as directed by ARS; CDC amounts, totals, and chart of
   accounts were not changed.
+
+Disposable PostgreSQL verification (2026-12-10)
+------------------------------------------------
+
+- Created a uniquely named local database containing `test`, applied all 42
+  migration folders with `prisma migrate deploy`, and confirmed a second
+  deploy reported no pending migrations.
+- The two-session PostgreSQL suite passed both tests:
+  competing Affaire mutations serialize without lock inversion, and a
+  concurrent SituationLine update is observed by the FAC XOL guard.
+- The test run exposed a real Prisma/SQL incompatibility in
+  `acquireContractMutationLock()`: `SELECT pg_advisory_xact_lock(...)` returns
+  PostgreSQL type `void`, which Prisma cannot deserialize through
+  `$queryRaw`. The helper now uses `$executeRaw`; its lock-order unit test and
+  both database concurrency tests pass.
+- Catalog inspection found 42 applied migrations, all 16
+  `ars_contract_global_lock` statement triggers, the 15 named ARS guard
+  triggers, and all 19 expected `ars_*` functions.
+- `prisma migrate diff --from-url ... --to-schema-datamodel` is not clean:
+  the database retains 13 additive `*Legacy` columns that are intentionally
+  absent from the current Prisma schema. The exact column list is:
+  Affaire.chargeDossierLegacy;
+  Bordereau.reassureurCodeLegacy;
+  BudgetTarget.reassureurCodeLegacy;
+  Decaissement.reassureurCodeLegacy and stepNumberLegacy;
+  Document.documentTypeLegacy;
+  DocumentChecklistItem.documentTypeLegacy;
+  Encaissement.stepNumberLegacy;
+  ExchangeRate.currencyIdLegacy;
+  Lettrage.reassureurCodeLegacy;
+  Sinistre.periodeCouvertureLegacy and sapLegacy;
+  SinistreParticipation.reassureurCodeLegacy;
+  SinistrePaymentParticipation.reassureurCodeLegacy;
+  TraiteAffaire.renewalReminderSentLegacy.
+- These legacy columns were retained by the additive migration strategy and
+  are not evidence of a failed migration. They do mean schema parity is not
+  yet achieved and a deliberate deprecation/removal decision remains required
+  before claiming exact Prisma/schema equality.
+- The disposable database was dropped after verification. No project,
+  staging, or production database was migrated or modified.

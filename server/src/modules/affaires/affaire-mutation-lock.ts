@@ -4,7 +4,7 @@ import { AffaireStatut, Prisma } from "@prisma/client";
 export async function acquireContractMutationLock(
   tx: Prisma.TransactionClient,
 ): Promise<void> {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(2147418111, 20261206)`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(2147418111, 20261206)`;
 }
 
 export async function lockAffaireForMutation(

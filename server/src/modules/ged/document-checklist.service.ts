@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DocumentStatut } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { getChecklistCompletionPct } from './document-checklist.utils';
 
 @Injectable()
 export class DocumentChecklistService {
@@ -12,7 +13,17 @@ export class DocumentChecklistService {
       include: { items: { orderBy: { ordre: 'asc' } } },
     });
     if (!checklist) throw new NotFoundException('Checklist introuvable pour cette affaire');
-    return checklist;
+    const affaire = await this.prisma.affaire.findUnique({
+      where: { id: affaireId },
+      select: { statut: true },
+    });
+    if (!affaire) throw new NotFoundException('Affaire introuvable pour cette checklist');
+
+    return {
+      ...checklist,
+      affaireStatut: affaire.statut,
+      completionPct: getChecklistCompletionPct(checklist.items, affaire.statut),
+    };
   }
 
   async markItemReceived(checklistId: string, itemId: string, documentId: string) {
@@ -40,17 +51,23 @@ export class DocumentChecklistService {
   }
 
   private async updateCompletionPct(checklistId: string) {
-    const items = await this.prisma.documentChecklistItem.findMany({
-      where: { checklistId },
+    const checklist = await this.prisma.documentChecklist.findUnique({
+      where: { id: checklistId },
+      include: { items: true },
     });
-    const mandatoryItems = items.filter((i) => i.isMandatory);
-    const total = mandatoryItems.length;
-    const received = mandatoryItems.filter((i) => i.statut === DocumentStatut.RECU).length;
-    const pct = total > 0 ? Math.round((received / total) * 100 * 10) / 10 : 0;
+    if (!checklist) throw new NotFoundException('Checklist introuvable');
+
+    const affaire = await this.prisma.affaire.findUnique({
+      where: { id: checklist.affaireId },
+      select: { statut: true },
+    });
+    if (!affaire) throw new NotFoundException('Affaire introuvable pour cette checklist');
 
     return this.prisma.documentChecklist.update({
       where: { id: checklistId },
-      data: { completionPct: pct },
+      data: {
+        completionPct: getChecklistCompletionPct(checklist.items, affaire.statut),
+      },
       include: { items: { orderBy: { ordre: 'asc' } } },
     });
   }

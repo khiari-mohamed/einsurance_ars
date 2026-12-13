@@ -64,6 +64,7 @@ export class AffairesService {
         where,
         include: {
           cedante: { select: { id: true, code: true, raisonSociale: true, compteComptable: true } },
+          chargeDossierUser: { select: { id: true, nom: true, prenom: true } },
           reassureurs: { include: { reassureur: { select: { id: true, code: true, raisonSociale: true } } } },
           facultativeData: {
             include: {
@@ -96,11 +97,21 @@ export class AffairesService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
+  /** Utilisateurs actifs avec la fonction CHARGE_DOSSIER — alimente la liste déroulante (réunion 04/12/2026). */
+  async listChargeDossierOptions() {
+    return this.prisma.user.findMany({
+      where: { isActive: true, fonctions: { has: UserFonction.CHARGE_DOSSIER } },
+      select: { id: true, nom: true, prenom: true },
+      orderBy: [{ nom: 'asc' }, { prenom: 'asc' }],
+    });
+  }
+
   async findOne(id: string) {
     const a = await this.prisma.affaire.findUnique({
       where: { id },
       include: {
         cedante: true,
+        chargeDossierUser: { select: { id: true, nom: true, prenom: true } },
         reassureurs: { include: { reassureur: { include: { bankAccounts: true } } } },
         facultativeData: {
           include: {
@@ -135,6 +146,7 @@ export class AffairesService {
   }
 
   async create(dto: CreateAffaireDto, userId: string) {
+    this.assertChargeDossierInput(dto);
     const currencyCode = dto.currency ?? 'TND';
     const [cedante, currency, chargeDossier, assure] = await Promise.all([
       this.prisma.cedante.findFirst({
@@ -161,9 +173,12 @@ export class AffairesService {
     if (!cedante) throw new BadRequestException('Cédante introuvable ou inactive');
     if (!currency) throw new BadRequestException(`Devise introuvable ou inactive: ${currencyCode}`);
     if (dto.chargeDossierId && (
-      !chargeDossier?.isActive || !chargeDossier.fonctions.includes(UserFonction.CHARGE_DOSSIER)
+      !chargeDossier?.isActive
+      || (dto.chargeDossierId !== userId && !chargeDossier.fonctions.includes(UserFonction.CHARGE_DOSSIER))
     )) {
-      throw new BadRequestException('Le chargé de dossier doit être un utilisateur actif avec la fonction CHARGE_DOSSIER');
+      throw new BadRequestException(
+        'Le chargé de dossier doit être actif et, s’il s’agit d’un autre utilisateur, avoir la fonction CHARGE_DOSSIER',
+      );
     }
     if (dto.facultativeData && !assure) throw new BadRequestException('Assuré introuvable ou inactif');
 
@@ -342,6 +357,7 @@ export class AffairesService {
           origine: dto.origine ?? AffaireOrigine.NOUVELLE,
           renouvelleDeId: dto.renouvelleDeId,
           chargeDossierId: dto.chargeDossierId,
+          chargeDossier: dto.chargeDossier,
           reassureurs: { create: reassureurData },
           facultativeData: dto.facultativeData
             ? {
@@ -434,6 +450,7 @@ export class AffairesService {
   }
 
   async update(id: string, dto: UpdateAffaireDto, userId: string) {
+    this.assertChargeDossierInput(dto);
     if (dto.currency !== undefined) {
       const currency = await this.prisma.currency.findFirst({
         where: { code: dto.currency, isActive: true },
@@ -446,8 +463,13 @@ export class AffairesService {
         where: { id: dto.chargeDossierId },
         select: { id: true, isActive: true, fonctions: true },
       });
-      if (!chargeDossier?.isActive || !chargeDossier.fonctions.includes(UserFonction.CHARGE_DOSSIER)) {
-        throw new BadRequestException('Le chargé de dossier doit être un utilisateur actif avec la fonction CHARGE_DOSSIER');
+      if (
+        !chargeDossier?.isActive
+        || (dto.chargeDossierId !== userId && !chargeDossier.fonctions.includes(UserFonction.CHARGE_DOSSIER))
+      ) {
+        throw new BadRequestException(
+          'Le chargé de dossier doit être actif et, s’il s’agit d’un autre utilisateur, avoir la fonction CHARGE_DOSSIER',
+        );
       }
     }
     if (dto.facultativeData?.assureId) {
@@ -603,7 +625,10 @@ export class AffairesService {
           ...(dto.modePaiement && { modePaiement: dto.modePaiement }),
           ...(dto.currency && { currency: dto.currency }),
           ...(dto.roe !== undefined && { roe: dto.roe }),
-          ...(dto.chargeDossierId !== undefined && { chargeDossierId: dto.chargeDossierId }),
+          ...((dto.chargeDossierId !== undefined || dto.chargeDossier !== undefined) && {
+            chargeDossierId: dto.chargeDossierId || null,
+            chargeDossier: dto.chargeDossier || null,
+          }),
           ...(dto.nom !== undefined && { nom: dto.nom }),
           ...(dto.renouvellementDetails !== undefined && { renouvellementDetails: dto.renouvellementDetails }),
           ...(dto.reassureurs && {
@@ -983,6 +1008,15 @@ export class AffairesService {
     }
   }
 
+  private assertChargeDossierInput(input: {
+    chargeDossierId?: string | null;
+    chargeDossier?: string | null;
+  }): void {
+    if (input.chargeDossierId && input.chargeDossier?.trim()) {
+      throw new BadRequestException('Choisir un chargé de dossier dans la liste ou saisir son nom, pas les deux');
+    }
+  }
+
   private assertDateOrder(effet?: string, echeance?: string): void {
     if (!effet || !echeance) return;
     if (new Date(effet) > new Date(echeance)) {
@@ -999,12 +1033,19 @@ export class AffairesService {
       isMandatory: boolean;
       ordre: number;
       reassureurId?: string;
+      requiredFrom?: AffaireStatut;
     }[] = [
       { documentType: DocumentTypeCode.NOTE_SYNTHESE, libelle: 'Note de Synthèse', isMandatory: true, ordre: 1 },
       { documentType: DocumentTypeCode.SLIP_COTATION, libelle: 'Slip de cotation', isMandatory: true, ordre: 2 },
       { documentType: DocumentTypeCode.ORDRE_ASSURANCE, libelle: "Ordre d'assurance (signé)", isMandatory: true, ordre: 3 },
       { documentType: DocumentTypeCode.SLIP_COUVERTURE, libelle: 'Slip de couverture (signé + approuvé)', isMandatory: true, ordre: 4 },
-      { documentType: DocumentTypeCode.BORDEREAU_CESSION_CEDANTE, libelle: 'Bordereau de cession cédante', isMandatory: true, ordre: 5 },
+      {
+        documentType: DocumentTypeCode.BORDEREAU_CESSION_CEDANTE,
+        libelle: 'Bordereau de cession cédante',
+        isMandatory: true,
+        ordre: 5,
+        requiredFrom: AffaireStatut.PLACEMENT_REALISE,
+      },
       { documentType: DocumentTypeCode.CONVENTION_CEDANTE, libelle: 'Convention cédante', isMandatory: true, ordre: 6 },
     ];
 
@@ -1016,6 +1057,7 @@ export class AffairesService {
         isMandatory: true,
         ordre: ordre++,
         reassureurId: r.id,
+        requiredFrom: AffaireStatut.PLACEMENT_REALISE,
       });
       items.push({
         documentType: DocumentTypeCode.CONVENTION_REASSUREUR,
@@ -1059,4 +1101,4 @@ export class AffairesService {
       }
     }
   }
-}
+}

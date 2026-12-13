@@ -4,6 +4,7 @@ import { Plus, Trash2, Calendar, DollarSign } from 'lucide-react';
 import { toast } from 'sonner';
 import { traitesApi } from '../../api/traites.api';
 import { extractErrorMessage } from '../../lib/api';
+import DecimalInput from '../../components/ui/DecimalInput';
 
 interface PMDInstalment {
   id?: string;
@@ -160,20 +161,17 @@ export default function PMDInstalmentSchedule({
             <div className="grid grid-cols-4 gap-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Montant ({devise})</label>
-                <input
-                  type="number"
+                <DecimalInput
                   value={inst.montant}
-                  onChange={(e) => updateInstalment(index, 'montant', parseFloat(e.target.value) || 0)}
+                  onChange={(value) => updateInstalment(index, 'montant', value ?? 0)}
                   className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Pourcentage (%)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={inst.pourcentage.toFixed(2)}
-                  onChange={(e) => updateInstalment(index, 'pourcentage', parseFloat(e.target.value) || 0)}
+                <DecimalInput
+                  value={inst.pourcentage}
+                  onChange={(value) => updateInstalment(index, 'pourcentage', value ?? 0)}
                   className="w-full px-3 py-2 border border-border bg-background rounded-2xl focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
                 />
               </div>

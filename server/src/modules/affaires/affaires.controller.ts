@@ -43,6 +43,11 @@ export class AffairesController {
     return this.service.findAll({ cedanteId, assureId, statut, type, search, page, limit });
   }
 
+  @Get('charge-dossier-options')
+  @RequirePermissions(Permission.AFFAIRES_READ)
+  @ApiOperation({ summary: 'Chargés de dossier sélectionnables' })
+  listChargeDossierOptions() { return this.service.listChargeDossierOptions(); }
+
   @Get(':id')
   @RequirePermissions(Permission.AFFAIRES_READ)
   findOne(@Param('id') id: string) { return this.service.findOne(id); }

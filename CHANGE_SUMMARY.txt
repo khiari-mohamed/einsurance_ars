@@ -1,0 +1,146 @@
+ARS AFFAIRE WORKFLOW AND DASHBOARD
+Change summary
+Date: 2026-12-12
+
+SCOPE
+This file summarizes the checklist-stage and dashboard changes implemented in
+this work. The repository already contained other local modifications; those
+unrelated changes are not attributed to this work and were left untouched.
+
+1. DOCUMENT CHECKLIST STAGING
+
+Problem addressed:
+The placement transition previously counted all mandatory checklist items,
+including cession bordereaux that are produced after placement. That could
+block placement before the workflow could generate those documents.
+
+Changes:
+- server/src/modules/ged/document-checklist.utils.ts
+  Added shared stage ordering, required-item selection, and stage-aware
+  completion percentage calculation.
+- server/src/modules/ged/document-checklist.utils.spec.ts
+  Added focused tests for checklist requirements before and after placement.
+- server/src/modules/ged/document-checklist.service.ts
+  Returns the current affair status and calculates checklist completion using
+  only items required at that stage.
+- server/src/modules/ged/compliance.service.ts
+  Filters compliance reports and notifications according to the affair stage.
+- server/src/modules/ged/compliance.service.spec.ts
+  Tests that post-placement items are excluded before placement and included
+  afterward.
+- server/src/modules/affaires/workflow.service.ts
+  Validates checklist requirements at the current stage and recalculates
+  progress after a status transition.
+- server/src/modules/affaires/workflow.service.spec.ts
+  Adds a regression test for transitioning when a post-placement item is
+  still missing.
+- server/src/modules/affaires/affaires.service.ts
+  Marks cession bordereau checklist items as required from PLACEMENT_REALISE.
+  Other document stages were not changed.
+- server/prisma/schema.prisma
+  Clarifies the existing requiredFrom field comment; no schema field was added.
+- server/prisma/migrations/20261212115837_stage_cession_checklist_items/migration.sql
+  Backfills existing cession checklist items and recalculates stored checklist
+  completion percentages for each affair's current status.
+- frontend/src/types/ged.types.ts
+  Adds requiredFrom and affair-status fields to checklist response types.
+- frontend/src/features/ged/DocumentChecklist.tsx
+  Displays future-stage items as documents to provide after placement without
+  treating them as currently required.
+
+Stage behavior:
+- requiredFrom = null means required at every affair status.
+- A staged item becomes required once the affair reaches that stage.
+- A cession bordereau required from PLACEMENT_REALISE does not block the
+  PREVISION -> PLACEMENT_REALISE transition; it is required after that
+  transition.
+
+2. WORKFLOW CONCURRENCY TEST
+
+Changes:
+- server/src/modules/affaires/workflow-transition-concurrency.integration.spec.ts
+  Adds an opt-in PostgreSQL integration test using two independent Prisma
+  clients to attempt concurrent transitions on one affair. It expects one
+  transition to succeed and the competing transition to be rejected, then
+  restores the test fixture.
+
+The test requires a dedicated test database and affair fixture through
+AFFAIRE_WORKFLOW_CONCURRENCY_TEST_DATABASE_URL and
+AFFAIRE_WORKFLOW_CONCURRENCY_TEST_AFFAIRE_ID. It was not run because those
+variables were not configured.
+
+3. DASHBOARD CA AND PREMIUM REPORTING
+
+Problem addressed:
+The selected dashboard mode was ignored by the backend, frontend response
+fields did not match the backend, and the previous aggregation could include
+unrelated encaissements. Financial definitions were not to be invented.
+
+Changes:
+- server/src/modules/reporting/reporting.service.ts
+  Reworks getChiffreAffaires to support affaire, cedante, reassureur, and
+  combined modes, and annual or quarterly periods. It uses payments recorded
+  on issued cession bordereaux, excludes compensation entries and annulled
+  boards, filters to the incoming balance direction, and groups amounts with
+  exact millime arithmetic. Currency totals are returned separately; the
+  service does not convert or add unlike currencies.
+
+  Reworks getPrimesAging to use issued cession-cédante bordereaux emitted in
+  the selected period. It reports amounts due, linked non-compensation
+  payments recorded to date, outstanding amounts (due minus payments, floored
+  at zero), and aging by due date. Results are separated by currency.
+- server/src/modules/reporting/reporting.controller.ts
+  Documents allowed CA modes and supported year/quarter period formats in the
+  API query metadata.
+- server/src/modules/reporting/reporting.service.spec.ts
+  Adds five focused tests covering grouping, currency separation, reinsurer
+  filters, unpaid balance calculation, and invalid mode/period rejection.
+- frontend/src/features/dashboard/DashboardPanels.tsx
+  Matches the CA and premium panels to the new response shapes; displays
+  currency-separated totals and charts; removes placeholder CA/commission
+  figures; and displays budget variance and realization using the backend's
+  ecart and realisationPct fields.
+
+Reporting rules used:
+- Affair, cedante, and combined views use incoming CESSION_CEDANTE payments
+  where the balance direction is CEDANTE_DOIT.
+- Reinsurer view uses incoming CESSION_REASSUREUR payments where the balance
+  direction is REASSUREUR_DOIT.
+- Dashboard amounts remain in the bordereau's currency. No automatic
+  allocation of cédante receipts to reinsurers was added.
+- The premium panel scopes bordereaux by emission date in the selected year or
+  quarter and subtracts linked non-compensation payments through the current
+  date.
+
+4. VALIDATION
+
+Dashboard validation:
+- Focused reporting tests: 5 passed.
+- Backend NestJS build: passed.
+- Frontend TypeScript/Vite production build: passed.
+- git diff --check on the dashboard files: passed.
+
+Earlier checklist validation:
+- Backend build: passed.
+- Frontend TypeScript/Vite production build: passed.
+- Focused checklist/workflow tests: 3 suites, 13 tests passed.
+- The opt-in PostgreSQL concurrency test was skipped because its dedicated
+  database and fixture were not configured.
+- The checklist migration was not applied to any database.
+
+The frontend build reports existing warnings about stale Browserslist data and
+large output bundles. No dependency installation, database migration, or
+production database operation was performed for this dashboard change.
+
+5. REMAINING LIMITATIONS
+
+- The budget monthly chart and quarterly CA table still expect response fields
+  that the budget-vs-actual endpoint does not provide. Their financial
+  calculation/source was not inferred or fabricated.
+- The reinsurer view only reports incoming payments explicitly associated with
+  reinsurer cession bordereaux; it does not allocate cédante receipts by
+  reinsurer share.
+- Amounts in different currencies are deliberately not combined into a
+  synthetic TND total.
+- The concurrency test still needs execution against a dedicated PostgreSQL
+  test database.

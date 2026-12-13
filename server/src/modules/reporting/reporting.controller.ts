@@ -152,15 +152,20 @@ export class ReportingController {
 
   @Get('chiffre-affaires')
   @RequirePermissions(Permission.REPORTING_READ)
-  @ApiQuery({ name: 'mode', required: false })
-  @ApiQuery({ name: 'period', required: false })
+  @ApiQuery({
+    name: 'mode',
+    required: false,
+    enum: ['affaire', 'cedante', 'reassureur', 'combined'],
+    description: 'combined = total des encaissements entrants côté cédantes, regroupés par type d’affaire; exclut les encaissements réassureur.',
+  })
+  @ApiQuery({ name: 'period', required: false, description: 'Année (AAAA) ou trimestre (Q1-AAAA à Q4-AAAA)' })
   getChiffreAffaires(@Query('mode') mode?: string, @Query('period') period?: string) {
     return this.reporting.getChiffreAffaires(mode, period);
   }
 
   @Get('primes-aging')
   @RequirePermissions(Permission.REPORTING_READ)
-  @ApiQuery({ name: 'period', required: false })
+  @ApiQuery({ name: 'period', required: false, description: 'Année (AAAA) ou trimestre (Q1-AAAA à Q4-AAAA)' })
   getPrimesAging(@Query('period') period?: string) {
     return this.reporting.getPrimesAging(period);
   }

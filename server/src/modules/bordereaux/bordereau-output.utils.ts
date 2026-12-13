@@ -58,6 +58,36 @@ export interface ViewModelOptions {
   now?: Date;
 }
 
+export const isXolInvoiceType = (type: string) =>
+  type === 'FACTURE_DEPOT_PRIME' ||
+  type === 'FACTURE_PRIME_REASSURANCE_DEPOT';
+
+export function deriveXolGlobalLine(lines: any[]): any[] {
+  const layerLines = lines.filter((line) => line.isGlobal !== true);
+  if (layerLines.length === 0) return [];
+
+  const sum = (field: 'prime100' | 'primeBrute' | 'commissionCedante' | 'commissionCourtage' | 'primeNette') =>
+    millimesToString(sumMillimes(layerLines.map((line) => toMillimes(line[field] ?? 0))));
+  const lastOrder = Math.max(0, ...layerLines.map((line) => Number(line.ordre ?? 0)));
+  const period = layerLines.find((line) => line.periodeDebut || line.periodeFin);
+
+  return [
+    ...layerLines,
+    {
+      libelle: `TOTAL GLOBAL — ${layerLines.length} couche(s)`,
+      isGlobal: true,
+      prime100: sum('prime100'),
+      primeBrute: sum('primeBrute'),
+      commissionCedante: sum('commissionCedante'),
+      commissionCourtage: sum('commissionCourtage'),
+      primeNette: sum('primeNette'),
+      periodeDebut: period?.periodeDebut,
+      periodeFin: period?.periodeFin,
+      ordre: lastOrder + 1,
+    },
+  ];
+}
+
 /** `b` is the object returned by BordereauxService.findOne(). */
 export function buildBordereauViewModel(b: any, { scale, now = new Date() }: ViewModelOptions) {
   const lines: any[] = b.lines ?? [];

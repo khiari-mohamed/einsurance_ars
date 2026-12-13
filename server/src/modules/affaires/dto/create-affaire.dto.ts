@@ -111,10 +111,14 @@ export class CreateAffaireDto {
 
   @ApiPropertyOptional({
     description:
-      "Chargé de dossier = UTILISATEUR choisi dans une LISTE (réunion 04/12/2026, lu « pourquoi pas une liste déroulante ? »; schéma: chargeDossierId -> User). Le service vérifie fonction = CHARGE_DOSSIER. Remplace l'ancien texte libre `chargeDossier`.",
+      'Chargé de dossier: utilisateur actif sélectionné (chargeDossierId) ou nom saisi manuellement (chargeDossier).',
   })
   @IsOptional() @Transform(trimToNull) @IsUUID()
   chargeDossierId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Nom du chargé de dossier saisi manuellement (alternative à chargeDossierId)' })
+  @IsOptional() @Transform(trimToNull) @IsString() @MaxLength(200)
+  chargeDossier?: string | null;
 
   @ApiPropertyOptional({ description: 'Nom métier libre de l’affaire' })
   @IsOptional() @Transform(trimToNull) @IsString() @MaxLength(200)

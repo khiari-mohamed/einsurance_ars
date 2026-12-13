@@ -4,6 +4,7 @@ import { Plus, Trash2, Save, AlertCircle } from 'lucide-react';
 import { facultativeApi } from '../../api/facultative.api';
 import { formatCurrency } from '../../lib/currency';
 import { GuaranteeLineInput } from '../../types/facultative.types';
+import DecimalInput from '../ui/DecimalInput';
 
 interface Props {
   affaireId: string;
@@ -132,12 +133,9 @@ export function GuaranteeLinesManager({ affaireId, currency = 'TND' }: Props) {
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      step="0.001"
-                      min="0"
+                    <DecimalInput
                       value={r.capitauxAssures100}
-                      onChange={(e) => updateRow(idx, { capitauxAssures100: parseFloat(e.target.value) || 0 })}
+                      onChange={(value) => updateRow(idx, { capitauxAssures100: value ?? 0 })}
                       className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </td>

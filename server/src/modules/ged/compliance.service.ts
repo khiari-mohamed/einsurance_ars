@@ -1,8 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { DocumentEntityType } from '@prisma/client';
+import { DocumentEntityType, DocumentStatut, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../../shared/services/notification.service';
+import {
+  getChecklistCompletionPct,
+  getRequiredChecklistItems,
+} from './document-checklist.utils';
+
+type ChecklistWithItems = Prisma.DocumentChecklistGetPayload<{
+  include: { items: true };
+}>;
 
 @Injectable()
 export class ComplianceService {
@@ -10,18 +18,24 @@ export class ComplianceService {
 
   constructor(private prisma: PrismaService, private notification: NotificationService) {}
 
-  /** Daily: flag affaires with placed status but incomplete mandatory checklists */
+  /** Daily: flag affaires with missing mandatory documents for their current stage */
   @Cron(CronExpression.EVERY_DAY_AT_8AM)
   async checkIncompleteChecklists() {
-    const incomplete = await this.prisma.documentChecklist.findMany({
+    const candidates = await this.prisma.documentChecklist.findMany({
       where: {
-        completionPct: { lt: 100 },
         items: { some: { isMandatory: true, statut: { not: 'RECU' } } },
       },
       include: {
-        items: { where: { isMandatory: true, statut: { not: 'RECU' } } },
+        items: { where: { isMandatory: true }, orderBy: { ordre: 'asc' } },
       },
     });
+    const evaluated = await this.evaluateChecklists(candidates);
+    const incomplete = evaluated
+      .filter((checklist) => checklist.completionPct < 100)
+      .map((checklist) => ({
+        ...checklist,
+        items: checklist.items.filter((item) => item.statut !== DocumentStatut.RECU),
+      }));
 
     for (const cl of incomplete) {
       const missing = cl.items.map((i) => i.libelle).join(', ');
@@ -38,16 +52,26 @@ export class ComplianceService {
   }
 
   async getComplianceReport() {
-    const total = await this.prisma.documentChecklist.count();
-    const complete = await this.prisma.documentChecklist.count({ where: { completionPct: 100 } });
-    const incomplete = await this.prisma.documentChecklist.findMany({
-      where: { completionPct: { lt: 100 } },
-      include: { items: { where: { isMandatory: true, statut: { not: 'RECU' } } } },
-      orderBy: { completionPct: 'asc' },
-      take: 20,
+    const checklists = await this.prisma.documentChecklist.findMany({
+      include: { items: { where: { isMandatory: true }, orderBy: { ordre: 'asc' } } },
     });
+    const evaluated = await this.evaluateChecklists(checklists);
+    const incomplete = evaluated
+      .filter((checklist) => checklist.completionPct < 100)
+      .sort((left, right) => left.completionPct - right.completionPct)
+      .slice(0, 20)
+      .map((checklist) => ({
+        ...checklist,
+        items: checklist.items.filter((item) => item.statut !== DocumentStatut.RECU),
+      }));
+    const complete = evaluated.filter((checklist) => checklist.completionPct === 100).length;
 
-    return { total, complete, incompleteCount: total - complete, topIncomplete: incomplete };
+    return {
+      total: evaluated.length,
+      complete,
+      incompleteCount: evaluated.length - complete,
+      topIncomplete: incomplete,
+    };
   }
 
   // NEW: referenced by the frontend (gedApi.getMissingDocumentsReport) but
@@ -56,13 +80,18 @@ export class ComplianceService {
   // would throw at runtime since no such relation is declared on the model.
   // Batch-fetching the affaire numbers separately instead.
   async getMissingDocumentsReport() {
-    const incomplete = await this.prisma.documentChecklist.findMany({
-      where: { completionPct: { lt: 100 } },
+    const candidates = await this.prisma.documentChecklist.findMany({
+      where: { items: { some: { isMandatory: true, statut: { not: 'RECU' } } } },
       include: {
-        items: { where: { isMandatory: true, statut: { not: 'RECU' } }, orderBy: { ordre: 'asc' } },
+        items: { where: { isMandatory: true }, orderBy: { ordre: 'asc' } },
       },
-      orderBy: { completionPct: 'asc' },
     });
+    const incomplete = (await this.evaluateChecklists(candidates))
+      .filter((checklist) => checklist.completionPct < 100)
+      .map((checklist) => ({
+        ...checklist,
+        items: checklist.items.filter((item) => item.statut !== DocumentStatut.RECU),
+      }));
 
     if (!incomplete.length) return [];
 
@@ -99,11 +128,20 @@ export class ComplianceService {
           missingItems: [],
         };
       }
-      const missing = checklist.items.filter((i) => i.isMandatory && i.statut !== 'RECU');
+      const affaire = await this.prisma.affaire.findUnique({
+        where: { id: entityId },
+        select: { statut: true },
+      });
+      if (!affaire) {
+        throw new NotFoundException(`Affaire introuvable pour la checklist ${checklist.id}`);
+      }
+
+      const requiredItems = getRequiredChecklistItems(checklist.items, affaire.statut);
+      const missing = requiredItems.filter((i) => i.statut !== DocumentStatut.RECU);
       return {
         entityType, entityId,
         compliant: missing.length === 0,
-        completionPct: checklist.completionPct,
+        completionPct: getChecklistCompletionPct(checklist.items, affaire.statut),
         missingItems: missing.map((i) => ({ documentType: i.documentType, libelle: i.libelle, statut: i.statut })),
       };
     }
@@ -126,5 +164,28 @@ export class ComplianceService {
 
     // Other entity types have no mandatory-document policy defined yet.
     return { entityType, entityId, compliant: true, missingItems: [] };
+  }
+
+  private async evaluateChecklists(checklists: ChecklistWithItems[]) {
+    if (checklists.length === 0) return [];
+
+    const affaires = await this.prisma.affaire.findMany({
+      where: { id: { in: checklists.map((checklist) => checklist.affaireId) } },
+      select: { id: true, statut: true },
+    });
+    const statusByAffaireId = new Map(affaires.map((affaire) => [affaire.id, affaire.statut]));
+
+    return checklists.map((checklist) => {
+      const statut = statusByAffaireId.get(checklist.affaireId);
+      if (!statut) {
+        throw new NotFoundException(`Affaire introuvable pour la checklist ${checklist.id}`);
+      }
+      const items = getRequiredChecklistItems(checklist.items, statut);
+      return {
+        ...checklist,
+        completionPct: getChecklistCompletionPct(checklist.items, statut),
+        items,
+      };
+    });
   }
 }

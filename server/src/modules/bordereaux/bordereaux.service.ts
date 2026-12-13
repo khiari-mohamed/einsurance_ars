@@ -22,7 +22,11 @@ import { PayBordereauDto } from './dto/pay-bordereau.dto';
 import { AttachDocumentDto, RESERVED_DOCUMENT_TYPES } from './dto/attach-document.dto';
 import { CancelBordereauDto, ReplaceBordereauDto } from './dto/cancel-bordereau.dto';
 import { ListBordereauQueryDto } from './dto/list-bordereau.query.dto';
-import { buildBordereauViewModel } from './bordereau-output.utils';
+import {
+  buildBordereauViewModel,
+  deriveXolGlobalLine,
+  isXolInvoiceType,
+} from './bordereau-output.utils';
 import { assertFacXolReinsurerCessionAllowed } from './fac-xol-cession.guard';
 import { lockAffaireForMutation } from '../affaires/affaire-mutation-lock';
 import {
@@ -1577,20 +1581,6 @@ export class BordereauxService {
     if (lines.length === 0) {
       throw new BadRequestException('Aucune ligne non proportionnelle placée pour le réassureur sélectionné');
     }
-    const sum = (field: 'prime100' | 'primeBrute' | 'commissionCedante' | 'commissionCourtage' | 'primeNette') =>
-      millimesToString(sumMillimes(lines.map((line) => toMillimes(line[field] ?? 0))));
-    lines.push({
-      libelle: `TOTAL GLOBAL — ${lines.length} couche(s)`,
-      isGlobal: true,
-      prime100: sum('prime100'),
-      primeBrute: sum('primeBrute'),
-      commissionCedante: sum('commissionCedante'),
-      commissionCourtage: sum('commissionCourtage'),
-      primeNette: sum('primeNette'),
-      periodeDebut: affaire.facultativeData?.dateEffet ?? affaire.traiteData?.dateEffet,
-      periodeFin: affaire.facultativeData?.dateEcheance ?? affaire.traiteData?.dateEcheance,
-      ordre: ++order,
-    });
     return lines;
   }
 
@@ -1884,7 +1874,11 @@ export class BordereauxService {
     const scale = resolveAmountScale();
     const company = await this.prisma.companyProfile.findFirst();
     const template = resolveTemplate(b.type as BordereauType);
-    const bordereau = { ...buildBordereauViewModel(b, { scale, now }), formRef: this.formReference(b.type) };
+    const lines = isXolInvoiceType(b.type) ? deriveXolGlobalLine(b.lines ?? []) : b.lines;
+    const bordereau = {
+      ...buildBordereauViewModel({ ...b, lines }, { scale, now }),
+      formRef: this.formReference(b.type),
+    };
     // The client's cession scan is a landscape layout (text rotated on a portrait sheet) → landscape.
     const landscape = template === 'bordereau-traite' || template === 'bordereau-cession';
     return this.pdfGenerator.generate(

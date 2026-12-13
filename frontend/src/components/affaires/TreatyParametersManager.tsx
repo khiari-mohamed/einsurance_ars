@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { History, Edit2, RotateCcw, X, AlertCircle, ShieldCheck } from 'lucide-react';
 import { treatyParametersApi } from '../../api/treaty-parameters.api';
 import { formatCurrency } from '../../lib/currency';
+import DecimalInput from '../ui/DecimalInput';
 import {
   CreateTreatyParameterVersionInput, UpdateTreatyParameterVersionInput, RenewTreatyParameterVersionInput,
 } from '../../types/treaty-parameters.types';
@@ -211,23 +212,23 @@ export function TreatyParametersManager({ affaireId, currency = 'TND' }: Props) 
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Commission cédante (%)</label>
-              <input type="number" step="0.0001" value={form.tauxCommissionCedante ?? ''} onChange={(e) => setForm({ ...form, tauxCommissionCedante: parseFloat(e.target.value) || 0 })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
+              <DecimalInput value={form.tauxCommissionCedante} onChange={(value) => setForm({ ...form, tauxCommissionCedante: value ?? 0 })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Commission courtage ARS (%)</label>
-              <input type="number" step="0.0001" value={form.tauxCommissionCourtage ?? ''} onChange={(e) => setForm({ ...form, tauxCommissionCourtage: parseFloat(e.target.value) || 0 })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
+              <DecimalInput value={form.tauxCommissionCourtage} onChange={(value) => setForm({ ...form, tauxCommissionCourtage: value ?? 0 })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Plafond de garantie</label>
-              <input type="number" step="0.001" value={form.plafondGarantie ?? ''} onChange={(e) => setForm({ ...form, plafondGarantie: parseFloat(e.target.value) || undefined })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
+              <DecimalInput value={form.plafondGarantie} onChange={(value) => setForm({ ...form, plafondGarantie: value })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Franchise absolue</label>
-              <input type="number" step="0.001" value={form.franchiseAbsolue ?? ''} onChange={(e) => setForm({ ...form, franchiseAbsolue: parseFloat(e.target.value) || undefined })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
+              <DecimalInput value={form.franchiseAbsolue} onChange={(value) => setForm({ ...form, franchiseAbsolue: value })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div>
               <label className="block text-[11px] text-gray-500 mb-1">Franchise relative (%)</label>
-              <input type="number" step="0.0001" value={form.franchiseRelative ?? ''} onChange={(e) => setForm({ ...form, franchiseRelative: parseFloat(e.target.value) || undefined })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
+              <DecimalInput value={form.franchiseRelative} onChange={(value) => setForm({ ...form, franchiseRelative: value })} className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px]" />
             </div>
             <div className="col-span-2">
               <label className="block text-[11px] text-gray-500 mb-1">Clause particulière</label>

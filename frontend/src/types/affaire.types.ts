@@ -1,9 +1,8 @@
-// FIX (Affaires pass): this entire file previously described a data model
-// that does not exist on the backend — different enum value sets, flat
-// fields where the schema nests under facultativeData/traiteData, a single
-// global commission where the backend computes per-reinsurer, and a
-// coCourtierId relation that doesn't exist on Affaire at all. Rebuilt to
-// match server/src/modules/affaires exactly.
+// Phase 1 (frontend ↔ V10 backend alignment):
+//  - FAC_OB added (backend stores it as a treaty-style affair; same UI as TRAITE, no separate module — meeting 04/12/2026)
+//  - chargeDossier supports either a selected user (chargeDossierId) or a manual name
+//  - isTreatyType() so no screen tests `type === TRAITE` on its own any more
+//  - section / non-proportional layer / FAC payer types added so Phase 2 screens can be typed against the DTOs
 
 export enum AffaireStatut {
   EN_COTATION = 'EN_COTATION',
@@ -14,6 +13,22 @@ export enum AffaireStatut {
 export enum AffaireType {
   FACULTATIVE = 'FACULTATIVE',
   TRAITE = 'TRAITE',
+  FAC_OB = 'FAC_OB',
+}
+
+/** TRAITE and FAC_OB share the same detail (traiteData), screens and calculations. */
+export const TREATY_TYPES: readonly AffaireType[] = [AffaireType.TRAITE, AffaireType.FAC_OB];
+export const isTreatyType = (type?: AffaireType | string | null): boolean =>
+  type === AffaireType.TRAITE || type === AffaireType.FAC_OB;
+
+export enum AffaireOrigine {
+  NOUVELLE = 'NOUVELLE',
+  RENOUVELLEMENT = 'RENOUVELLEMENT',
+}
+
+export enum PayeurPrime {
+  CEDANTE = 'CEDANTE',
+  ASSURE = 'ASSURE',
 }
 
 export enum ModePaiement {
@@ -77,6 +92,16 @@ export interface PartnerRef {
   compteComptable?: string;
 }
 
+/** Returned by GET /affaires/charge-dossier-options and nested in Affaire.chargeDossierUser. */
+export interface ChargeDossierUser {
+  id: string;
+  nom: string;
+  prenom: string;
+}
+
+export const chargeDossierName = (user?: Pick<ChargeDossierUser, 'nom' | 'prenom'> | null): string =>
+  user ? `${user.prenom} ${user.nom}`.trim() : '';
+
 export interface AffaireReassureur {
   id: string;
   affaireId: string;
@@ -107,6 +132,7 @@ export interface FacultativeAffaire {
   id: string;
   affaireId: string;
   reassuranceType: ReassuranceType;
+  payeurPrime?: PayeurPrime;
   assureId: string;
   numeroPoliceCedante?: string | null;
   assure: PartnerRef;
@@ -124,6 +150,7 @@ export interface FacultativeAffaire {
   tauxCommissionCedante?: number;
   commissionCedante?: number;
   guaranteeLines: GuaranteeLine[];
+  nonProportionalLines?: NonProportionalLineView[];
 }
 
 export interface TreatyAccountRubrique {
@@ -146,6 +173,7 @@ export interface PmdInstalment {
 export interface TraiteAffaire {
   id: string;
   affaireId: string;
+  affaireType?: AffaireType;
   referenceTraite?: string;
   reassuranceType: ReassuranceType;
   formeCouverture?: FormeCouverture;
@@ -166,6 +194,73 @@ export interface TraiteAffaire {
   pmdInstalments: PmdInstalment[];
   seuilNotification?: number;
   renewalReminderSent?: boolean;
+  sections?: TraiteSection[];
+  nonProportionalLines?: NonProportionalLineView[];
+}
+
+export interface TraiteSectionPlacement {
+  id?: string;
+  reassureurId: string;
+  reassureur?: PartnerRef;
+  partPct: number;
+  tauxCommissionCedante?: number | null;
+  tauxCommissionArs?: number | null;
+  isLeader?: boolean;
+}
+
+/** One line of a PROPORTIONAL treaty (1st Surplus 2014, Engineering 2015…). */
+export interface TraiteSection {
+  id?: string;
+  libelle: string;
+  formeCouverture: FormeCouverture;
+  branche?: string | null;
+  anneeSouscription: number;
+  primePrevisionnelle: number;
+  retention?: number | null;
+  capacite?: number | null;
+  rubrique?: { id: string; rubrique: string } | null;
+  ordre?: number;
+  placements?: TraiteSectionPlacement[];
+}
+
+/** Read model of a non-proportional (XOL / stop-loss) layer, as returned by the API. */
+export interface NonProportionalLineView {
+  id: string;
+  ordre: number;
+  priorite: number;
+  pmd: number;
+  portee: number;
+  epi?: number | null;
+  tauxPrime?: number | null;
+  primeAnnuelle?: number | null;
+  tauxCommissionCedante?: number;
+  tauxCommissionArs?: number;
+  commissionCedante?: number;
+  commissionArs?: number;
+  primeNette?: number;
+  placements?: Array<{
+    id: string;
+    reassureurId: string;
+    reassureur?: PartnerRef;
+    partPct: number;
+    isLeader?: boolean;
+    commissionMode?: CommissionMode | null;
+    commissionForfait?: number | null;
+    tauxCommissionCedante?: number;
+    tauxCommissionArs?: number;
+    primePourOrdre?: number;
+    commissionCedante?: number;
+    commissionArs?: number;
+    primeNette?: number;
+    installments?: Array<{
+      numeroTranche: number;
+      dateEcheance: string;
+      primeBrute: number;
+      commissionCedante: number;
+      commissionArs: number;
+      primeNette: number;
+    }>;
+  }>;
 }
 
 export interface Affaire {
@@ -173,11 +268,14 @@ export interface Affaire {
   numero: string;
   statut: AffaireStatut;
   type: AffaireType;
+  origine?: AffaireOrigine;
   cedanteId: string;
   cedante: PartnerRef;
   modePaiement: ModePaiement;
   currency: string;
   roe?: number | string | null;   // Prisma Decimal arrives as a string
+  chargeDossierId?: string | null;
+  chargeDossierUser?: ChargeDossierUser | null;
   chargeDossier?: string | null;
   nom?: string | null;
   renouvellementDetails?: string | null;
@@ -204,7 +302,7 @@ export interface AffairesListResponse {
 }
 
 // ============================================================
-// DTOs (Create / Update)
+// DTOs (Create / Update) — mirror server/src/modules/affaires/dto
 // ============================================================
 
 export interface AffaireReassureurInput {
@@ -214,7 +312,7 @@ export interface AffaireReassureurInput {
   isLeader?: boolean;
   commissionMode?: CommissionMode;
   tauxCommissionArs?: number;
-  commissionForfait?: number;
+  commissionForfait?: number | null;
 }
 
 export interface GuaranteeLineInput {
@@ -223,22 +321,55 @@ export interface GuaranteeLineInput {
   ordre?: number;
 }
 
+export interface NonProportionalInstallmentInput {
+  numeroTranche?: number;
+  dateEcheance: string;
+  tauxTranche?: number;
+}
+
+/** A reinsurer on ONE layer (each XOL line has its own reinsurers — meeting 04/12/2026). */
+export interface NonProportionalPlacementInput {
+  reassureurId: string;
+  partPct: number;
+  isLeader?: boolean;
+  tauxCommissionCedante?: number;
+  tauxCommissionArs?: number;
+  commissionMode?: CommissionMode;
+  commissionForfait?: number | null;
+}
+
+export interface NonProportionalLineInput {
+  ordre?: number;
+  priorite: number;
+  pmd: number;        // > 0 — "pas de XOL sans PMD"
+  portee: number;     // > 0
+  epi?: number | null;
+  tauxPrime?: number | null;
+  primeAnnuelle?: number | null;   // agreed premium when EPI × rate is not given
+  tauxCommissionCedante?: number;
+  tauxCommissionArs?: number;
+  installments?: NonProportionalInstallmentInput[];
+  placements?: NonProportionalPlacementInput[];
+}
+
 export interface FacultativeDataInput {
   reassuranceType: ReassuranceType;
+  payeurPrime?: PayeurPrime;
   assureId: string;
   numeroPoliceCedante?: string | null;
-  dateEffet: string;
-  dateEcheance: string;
+  dateEffet: string;       // AAAA-MM-JJ
+  dateEcheance: string;    // AAAA-MM-JJ, last covered day (inclusive)
   modeRenouvellement?: ModeRenouvellement;
   paysAssure?: string;
   branche?: string;
   produit?: string;
   garantie?: string;
-  prime100Pct: number;
+  prime100Pct?: number;
   tauxPrime?: number | null;
-  tauxCession: number;
+  tauxCession?: number;
   tauxCommissionCedante?: number;
   guaranteeLines?: GuaranteeLineInput[];
+  nonProportionalLines?: NonProportionalLineInput[];
 }
 
 export interface TreatyAccountRubriqueInput {
@@ -254,8 +385,29 @@ export interface PmdInstalmentInput {
   tauxDeduction?: number;
 }
 
+export interface TraiteSectionPlacementInput {
+  reassureurId: string;
+  partPct: number;
+  tauxCommissionCedante?: number;
+  tauxCommissionArs?: number;
+  isLeader?: boolean;
+}
+
+export interface TraiteSectionInput {
+  libelle: string;
+  formeCouverture: FormeCouverture;
+  branche?: string | null;
+  anneeSouscription: number;
+  primePrevisionnelle: number;
+  retention?: number;
+  capacite?: number;
+  rubrique?: string | null;   // label of an accountRubriques entry
+  ordre?: number;
+  placements?: TraiteSectionPlacementInput[];
+}
+
 export interface TraiteDataInput {
-  referenceTraite?: string;
+  referenceTraite: string;   // mandatory on the backend (CDC p.10/15/20)
   reassuranceType: ReassuranceType;
   formeCouverture?: FormeCouverture;
   dateEffet: string;
@@ -266,7 +418,7 @@ export interface TraiteDataInput {
   branche?: string;
   produit?: string;
   garantie?: string;
-  periodicite: Periodicite;
+  periodicite?: Periodicite;
   primePrevisionnelle?: number;
   pmd?: number;
   tauxCommissionCedante?: number;
@@ -274,23 +426,35 @@ export interface TraiteDataInput {
   seuilNotification?: number;
   accountRubriques?: TreatyAccountRubriqueInput[];
   pmdInstalments?: PmdInstalmentInput[];
+  sections?: TraiteSectionInput[];
+  nonProportionalLines?: NonProportionalLineInput[];
 }
 
 export interface CreateAffaireDto {
   type: AffaireType;
+  origine?: AffaireOrigine;
+  renouvelleDeId?: string | null;
   cedanteId: string;
   modePaiement?: ModePaiement;
   currency?: string;
   roe?: number;
-  chargeDossier?: string;
+  chargeDossierId?: string | null;
+  chargeDossier?: string | null;
   nom?: string;
   renouvellementDetails?: string;
-  reassureurs: AffaireReassureurInput[];
+  /** Forbidden for NON_PROPORTIONNEL (placements live on each layer). */
+  reassureurs?: AffaireReassureurInput[];
   facultativeData?: FacultativeDataInput;
   traiteData?: TraiteDataInput;
 }
 
-export type UpdateAffaireDto = Partial<CreateAffaireDto>;
+/** Backend UpdateAffaireDto: no `type`, no `cedanteId`; nested details are partial and WITHOUT `reassuranceType`. */
+export type UpdateFacultativeDataInput = Partial<Omit<FacultativeDataInput, 'reassuranceType'>>;
+export type UpdateTraiteDataInput = Partial<Omit<TraiteDataInput, 'reassuranceType'>>;
+export interface UpdateAffaireDto extends Partial<Omit<CreateAffaireDto, 'type' | 'cedanteId' | 'facultativeData' | 'traiteData'>> {
+  facultativeData?: UpdateFacultativeDataInput;
+  traiteData?: UpdateTraiteDataInput;
+}
 
 export type NegotiationSubject =
   | 'PRIME_TAUX' | 'RETENTION' | 'CAPACITE'
@@ -308,6 +472,13 @@ export interface AffaireNegotiation {
   deadline?: string | null;
   notes?: string | null;
 }
+
+// ============================================================
+// Helpers
+// ============================================================
+
+/** The API returns dates as ISO datetimes; the DTOs only accept AAAA-MM-JJ. Always normalise before sending. */
+export const toCalendarDate = (value?: string | null): string => (value ? value.slice(0, 10) : '');
 
 // ============================================================
 // UI labels
@@ -328,6 +499,7 @@ export const statutColors: Record<AffaireStatut, string> = {
 export const typeLabels: Record<AffaireType, string> = {
   [AffaireType.FACULTATIVE]: 'Facultative',
   [AffaireType.TRAITE]: 'Traité',
+  [AffaireType.FAC_OB]: 'Fac-Ob',
 };
 
 export const reassuranceTypeLabels: Record<ReassuranceType, string> = {

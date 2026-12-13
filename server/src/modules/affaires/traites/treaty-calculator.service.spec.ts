@@ -119,6 +119,26 @@ describe("TreatyCalculatorService", () => {
     expect(result.totalCredit).toBe(20);
     expect(result.soldeNet).toBe(-10);
   });
+
+  it("calculates signed liquidation values without dropping negative lines", () => {
+    const result = calculator.calculateLiquidation({
+      primesCedees: -59.772,
+      participationsBenefRecues: 0,
+      interetsSurDepots: 0.232,
+      sinistresPayes: 126.784,
+      reservesConstituees: 0,
+      reservesLibereesAnterieur: 11.59,
+      commissionCedante: -23.909,
+      commissionLiquidationArs: 0,
+      courtage: -1.494,
+      taxes: 0.046,
+      pmdDeductible: 0,
+    });
+
+    expect(result.totalDebit).toBe(101.427);
+    expect(result.totalCredit).toBe(-47.95);
+    expect(result.soldeNet).toBe(-149.377);
+  });
 });
 
 describe("PMD instalment generation", () => {

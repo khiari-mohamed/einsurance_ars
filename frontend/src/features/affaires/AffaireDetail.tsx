@@ -8,11 +8,17 @@ import {
 import { affairesApi } from '../../api/affaires.api';
 import { facultativeApi } from '../../api/facultative.api';
 import { formatCurrency } from '../../lib/currency';
-import { computeFacRubriques, effectiveRoe } from '../../lib/affaire-calc';
-import ReassureurRubriquesTable, { previewRows } from '../../components/affaires/ReassureurRubriquesTable';
 import {
-  Affaire, AffaireStatut, AffaireType, statutColors, statutLabels, typeLabels,
+  computeFacRubriques,
+  computeNonProportionalRubriques,
+  effectiveRoe,
+} from '../../lib/affaire-calc';
+import ReassureurRubriquesTable, { previewRows } from '../../components/affaires/ReassureurRubriquesTable';
+import NonProportionalLayersSummary from '../../components/affaires/NonProportionalLayersSummary';
+import {
+  Affaire, AffaireStatut, AffaireType, ReassuranceType, statutColors, statutLabels, typeLabels,
   reassuranceTypeLabels, formeCouvertureLabels, periodiciteLabels, modeRenouvellementLabels,
+  chargeDossierName, isTreatyType,
 } from '../../types/affaire.types';
 import AffaireEditModal from './AffaireEditModal';
 import AffaireWorkflowActions from './AffaireWorkflowActions';
@@ -66,8 +72,23 @@ export default function AffaireDetail() {
     return <div className="p-6 flex items-center justify-center h-96 text-sm text-muted-foreground">Affaire non trouvée</div>;
   }
 
-  // FIX (Affaires pass — Number() coercion, same rationale as AffairesList).
-  const commissionArsTotal = affaire.reassureurs.reduce((sum, r) => sum + Number(r.commissionArs ?? 0), 0);
+  const isNonProportional = affaire.type === AffaireType.FACULTATIVE
+    ? affaire.facultativeData?.reassuranceType === ReassuranceType.NON_PROPORTIONNEL
+    : isTreatyType(affaire.type)
+      && affaire.traiteData?.reassuranceType === ReassuranceType.NON_PROPORTIONNEL;
+  const nonProportionalLines = affaire.type === AffaireType.FACULTATIVE
+    ? affaire.facultativeData?.nonProportionalLines ?? []
+    : affaire.traiteData?.nonProportionalLines ?? [];
+  const nonProportionalRubriques = computeNonProportionalRubriques(nonProportionalLines);
+  const xolPrimeCedeeTotal = nonProportionalRubriques.reduce((sum, line) => sum + line.totals.primePourOrdre, 0);
+  const xolCommissionCedanteTotal = nonProportionalRubriques.reduce((sum, line) => sum + line.totals.commissionCedante, 0);
+  const xolCommissionArsTotal = nonProportionalRubriques.reduce((sum, line) => sum + line.totals.commissionArs, 0);
+  const xolReassureurCount = new Set(nonProportionalLines.flatMap((line) =>
+    (line.placements ?? []).map((placement) => placement.reassureurId).filter(Boolean),
+  )).size;
+  const commissionArsTotal = isNonProportional
+    ? xolCommissionArsTotal
+    : affaire.reassureurs.reduce((sum, r) => sum + Number(r.commissionArs ?? 0), 0);
   const capitauxAssuresTotal =
     affaire.facultativeData?.guaranteeLines.reduce(
       (sum, line) => sum + Number(line.capitauxAssures100 ?? 0),
@@ -77,7 +98,9 @@ export default function AffaireDetail() {
     ? formatCurrency(capitauxAssuresTotal, affaire.currency)
     : 'AS PLACEMENT DETAILS';
   const primeAffichee = affaire.type === AffaireType.FACULTATIVE
-    ? Number(affaire.facultativeData?.primeCedee ?? 0)
+    ? isNonProportional
+      ? xolPrimeCedeeTotal
+      : Number(affaire.facultativeData?.primeCedee ?? 0)
     : Number(affaire.traiteData?.primePrevisionnelle ?? 0);
   const facRubriques =
     affaire.type === AffaireType.FACULTATIVE && affaire.facultativeData
@@ -200,7 +223,7 @@ export default function AffaireDetail() {
             </div>
             <div>
               <p className="text-[11px] uppercase font-medium text-muted-foreground">Réassureurs</p>
-              <p className="text-[20px] font-semibold text-foreground">{affaire.reassureurs.length}</p>
+              <p className="text-[20px] font-semibold text-foreground">{isNonProportional ? xolReassureurCount : affaire.reassureurs.length}</p>
             </div>
           </div>
         </div>
@@ -279,7 +302,7 @@ export default function AffaireDetail() {
                           {affaire.facultativeData.modeRenouvellement && <div><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Renouvellement</p><p className="text-[13px] text-foreground">{modeRenouvellementLabels[affaire.facultativeData.modeRenouvellement]}</p></div>}
                         </>
                       )}
-                      {affaire.type === AffaireType.TRAITE && affaire.traiteData && (
+                      {isTreatyType(affaire.type) && affaire.traiteData && (
                         <>
                           {affaire.traiteData.referenceTraite && <div><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Référence</p><p className="text-[13px] text-foreground">{affaire.traiteData.referenceTraite}</p></div>}
                           <div><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Type de réassurance</p><p className="text-[13px] text-foreground">{reassuranceTypeLabels[affaire.traiteData.reassuranceType]}</p></div>
@@ -302,8 +325,8 @@ export default function AffaireDetail() {
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                           <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Prime 100%</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.facultativeData.prime100Pct), affaire.currency)}</p></div>
                           <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Taux Cession</p><p className="text-[15px] font-semibold text-foreground">{affaire.facultativeData.tauxCession}%</p></div>
-                          <div className="rounded-2xl border border-[hsl(var(--chart-4)/0.2)] bg-[hsl(var(--chart-4)/0.10)] p-4"><p className="text-[11px] uppercase font-medium text-[hsl(var(--chart-4))] mb-1">Prime Cédée</p><p className="text-[15px] font-semibold text-[hsl(var(--chart-4))]">{formatCurrency(Number(affaire.facultativeData.primeCedee ?? 0), affaire.currency)}</p></div>
-                          <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Commission Cédante</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(Number(affaire.facultativeData.commissionCedante ?? 0), affaire.currency)}</p></div>
+                          <div className="rounded-2xl border border-[hsl(var(--chart-4)/0.2)] bg-[hsl(var(--chart-4)/0.10)] p-4"><p className="text-[11px] uppercase font-medium text-[hsl(var(--chart-4))] mb-1">Prime Cédée</p><p className="text-[15px] font-semibold text-[hsl(var(--chart-4))]">{formatCurrency(isNonProportional ? xolPrimeCedeeTotal : Number(affaire.facultativeData.primeCedee ?? 0), affaire.currency)}</p></div>
+                          <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Commission Cédante</p><p className="text-[15px] font-semibold text-foreground">{formatCurrency(isNonProportional ? xolCommissionCedanteTotal : Number(affaire.facultativeData.commissionCedante ?? 0), affaire.currency)}</p></div>
                           <div className="rounded-2xl border border-border bg-secondary/40 p-4"><p className="text-[11px] uppercase font-medium text-muted-foreground mb-1">Capitaux assurés</p><p className="text-[15px] font-semibold text-foreground">{capitauxAssuresDisplay}</p></div>
                           {affaire.currency !== 'TND' && (
                             <div className="rounded-2xl border border-border bg-secondary/40 p-4">
@@ -358,7 +381,22 @@ export default function AffaireDetail() {
 
               {activeTab === 'reinsurers' && (
                 <div className="space-y-3">
-                  {affaire.type === AffaireType.FACULTATIVE && facRubriques && affaire.facultativeData ? (
+                  {(
+                    (affaire.type === AffaireType.FACULTATIVE
+                      && affaire.facultativeData?.reassuranceType === ReassuranceType.NON_PROPORTIONNEL)
+                    || (isTreatyType(affaire.type)
+                      && affaire.traiteData?.reassuranceType === ReassuranceType.NON_PROPORTIONNEL)
+                  ) ? (
+                    <NonProportionalLayersSummary
+                      lines={affaire.type === AffaireType.FACULTATIVE
+                        ? affaire.facultativeData?.nonProportionalLines ?? []
+                        : affaire.traiteData?.nonProportionalLines ?? []}
+                      currency={affaire.currency}
+                    />
+                  ) : affaire.type === AffaireType.FACULTATIVE
+                    && affaire.facultativeData?.reassuranceType === ReassuranceType.PROPORTIONNEL
+                    && facRubriques
+                    && affaire.facultativeData ? (
                     <>
                       {staleFacCalculations && (
                         <div className="flex items-start gap-2 rounded-2xl border border-warning/30 bg-warning/10 p-3 text-[12px] text-warning">
@@ -384,7 +422,7 @@ export default function AffaireDetail() {
                         cover={affaire.facultativeData.garantie || '—'}
                         dateEffet={affaire.facultativeData.dateEffet}
                         dateExpiration={affaire.facultativeData.dateEcheance}
-                        chargeDossier={affaire.chargeDossier}
+                        chargeDossier={chargeDossierName(affaire.chargeDossierUser) || affaire.chargeDossier || ''}
                         currency={affaire.currency}
                         roe={effectiveRoe(affaire.currency, affaire.roe == null ? null : Number(affaire.roe))}
                         prime100Pct={Number(affaire.facultativeData.prime100Pct)}

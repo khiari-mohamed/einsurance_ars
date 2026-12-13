@@ -1,8 +1,8 @@
 import {
-  IsEmail, IsEnum, IsString, IsOptional, IsBoolean, IsObject,
+  IsArray, IsEmail, IsEnum, IsString, IsOptional, IsBoolean, IsObject,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { UserRole } from '@prisma/client';
+import { UserFonction, UserRole } from '@prisma/client';
 
 export class CreateUserDto {
   @ApiProperty()
@@ -29,4 +29,10 @@ export class CreateUserDto {
   @IsOptional()
   @IsObject()
   modulePermissions?: Record<string, string>;
+
+  @ApiPropertyOptional({ enum: UserFonction, enumName: 'UserFonction', isArray: true })
+  @IsOptional()
+  @IsArray()
+  @IsEnum(UserFonction, { each: true })
+  fonctions?: UserFonction[];
 }

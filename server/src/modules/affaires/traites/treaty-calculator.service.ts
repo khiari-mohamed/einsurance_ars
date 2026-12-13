@@ -222,7 +222,7 @@ export class TreatyCalculatorService {
         debit: 0,
         credit: input.pmdDeductible,
       },
-    ].filter((l) => l.debit > 0 || l.credit > 0);
+    ].filter((l) => l.debit !== 0 || l.credit !== 0);
 
     const totalDebit = this.round3(lines.reduce((s, l) => s + l.debit, 0));
     const totalCredit = this.round3(lines.reduce((s, l) => s + l.credit, 0));

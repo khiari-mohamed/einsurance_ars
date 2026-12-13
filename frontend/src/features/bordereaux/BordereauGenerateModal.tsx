@@ -20,10 +20,12 @@ const GENERATABLE_TYPES: { value: BordereauType; label: string; description: str
   { value: 'CESSION_CEDANTE', label: 'Cession Cédante', description: 'Un bordereau pour la cédante de l\'affaire' },
   { value: 'CESSION_REASSUREUR', label: 'Cession Réassureur', description: 'Un bordereau par réassureur participant (ou un seul si filtré)' },
   { value: 'FACTURE_DEPOT_PRIME', label: 'Facture XOL', description: 'Génère les primes, échéances et la ligne globale par réassureur à partir des couches XOL placées (PMD obligatoire)' },
+  { value: 'FACTURE_PRIME_REASSURANCE_DEPOT', label: 'Facture Prime Réassurance — Dépôt', description: 'Facture XOL de dépôt avec la ligne globale dérivée des couches placées' },
   { value: 'SINISTRE_FACULTATIVE', label: 'Sinistre Facultative', description: 'Regroupe les paiements par cédante, réassureur, année de survenance et période de paiement' },
 ];
 
-const isXolInvoice = (type: BordereauType) => type === 'FACTURE_DEPOT_PRIME';
+const isXolInvoice = (type: BordereauType) =>
+  type === 'FACTURE_DEPOT_PRIME' || type === 'FACTURE_PRIME_REASSURANCE_DEPOT';
 
 export default function BordereauGenerateModal({ isOpen, onClose }: Props) {
   const queryClient = useQueryClient();

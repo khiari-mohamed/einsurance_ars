@@ -1,5 +1,43 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { BordereauStatut, BordereauType, PaymentMode, SituationSoldeDirection } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { millimesToString, MoneyInput, toMillimes } from '../../utils/money.util';
+
+type CaMode = 'affaire' | 'cedante' | 'reassureur' | 'combined';
+const caModes: CaMode[] = ['affaire', 'cedante', 'reassureur', 'combined'];
+
+function isCaMode(value: string): value is CaMode {
+  return caModes.some((candidate) => candidate === value);
+}
+
+function parsePeriod(period?: string) {
+  const value = period ?? String(new Date().getFullYear());
+  const yearMatch = /^(\d{4})$/.exec(value);
+  const quarterMatch = /^Q([1-4])-(\d{4})$/.exec(value);
+  if (!yearMatch && !quarterMatch) {
+    throw new BadRequestException('Période invalide. Utilisez AAAA ou Q1-AAAA à Q4-AAAA.');
+  }
+
+  const year = Number(yearMatch?.[1] ?? quarterMatch?.[2]);
+  if (year < 1000) throw new BadRequestException('Année invalide.');
+  const firstMonth = quarterMatch ? (Number(quarterMatch[1]) - 1) * 3 : 0;
+  const monthCount = quarterMatch ? 3 : 12;
+  return {
+    label: value,
+    start: new Date(Date.UTC(year, firstMonth, 1)),
+    end: new Date(Date.UTC(year, firstMonth + monthCount, 1)),
+  };
+}
+
+function addAmount(target: Map<string, bigint>, currency: string, value: unknown) {
+  target.set(currency, (target.get(currency) ?? 0n) + toMillimes(value as MoneyInput));
+}
+
+function amountNumber(value: bigint) {
+  return Number(millimesToString(value));
+}
+
+const reportableBordereauStatuses = [BordereauStatut.EMIS, BordereauStatut.ACQUITTE, BordereauStatut.ARCHIVE];
 
 @Injectable()
 export class ReportingService {
@@ -8,55 +46,177 @@ export class ReportingService {
   // ── Chiffre d'affaires ──────────────────────────────────────────
 
   async getChiffreAffaires(mode?: string, period?: string) {
-    const year = period ? parseInt(period, 10) : new Date().getFullYear();
-    const dateFrom = new Date(`${year}-01-01`);
-    const dateTo = new Date(`${year}-12-31`);
-
-    const agg = await this.prisma.encaissement.aggregate({
-      where: { dateEncaissement: { gte: dateFrom, lte: dateTo } },
-      _sum: { montantTnd: true },
-    });
-
-    const total = Number(agg._sum.montantTnd ?? 0);
-
-    const byBranche = await this.prisma.encaissement.findMany({
-      where: { dateEncaissement: { gte: dateFrom, lte: dateTo } },
-      include: { affaire: { include: { facultativeData: { select: { branche: true } }, traiteData: { select: { branche: true } } } } },
-    });
-
-    const branches: Record<string, number> = {};
-    for (const enc of byBranche) {
-      const b = enc.affaire?.facultativeData?.branche ?? enc.affaire?.traiteData?.branche ?? 'AUTRE';
-      branches[b] = (branches[b] ?? 0) + Number(enc.montantTnd ?? 0);
+    const selectedMode = mode ?? 'combined';
+    if (!isCaMode(selectedMode)) {
+      throw new BadRequestException('Mode invalide. Valeurs autorisées: affaire, cedante, reassureur, combined.');
     }
 
-    return { mode: mode ?? 'combined', period: String(year), total, branches };
+    const selectedPeriod = parsePeriod(period);
+    const isReinsurerMode = selectedMode === 'reassureur';
+    const paymentWhere = {
+      datePaiement: { gte: selectedPeriod.start, lt: selectedPeriod.end },
+      modePaiement: { not: PaymentMode.COMPENSATION },
+    };
+    const bordereaux = await this.prisma.bordereau.findMany({
+      where: {
+        type: isReinsurerMode ? BordereauType.CESSION_REASSUREUR : BordereauType.CESSION_CEDANTE,
+        statut: { in: reportableBordereauStatuses },
+        annulledAt: null,
+        affaireId: { not: null },
+        soldeDirection: isReinsurerMode
+          ? SituationSoldeDirection.REASSUREUR_DOIT
+          : SituationSoldeDirection.CEDANTE_DOIT,
+        payments: { some: paymentWhere },
+      },
+      include: {
+        affaire: { select: { numero: true, type: true } },
+        cedante: { select: { id: true, raisonSociale: true } },
+        reassureur: { select: { id: true, raisonSociale: true } },
+        payments: {
+          where: paymentWhere,
+          select: { montant: true },
+        },
+      },
+    });
+
+    const totals = new Map<string, bigint>();
+    const groups = new Map<string, { name: string; amounts: Map<string, bigint> }>();
+    const affairTypeTotals = new Map<string, Map<string, bigint>>();
+    for (const bordereau of bordereaux) {
+      const groupName = selectedMode === 'affaire'
+        ? bordereau.affaire?.numero ?? 'Affaire inconnue'
+        : selectedMode === 'cedante'
+          ? bordereau.cedante?.raisonSociale ?? 'Cédante inconnue'
+          : selectedMode === 'reassureur'
+            ? bordereau.reassureur?.raisonSociale ?? 'Réassureur inconnu'
+            : bordereau.affaire?.type ?? 'AUTRE';
+      const groupKey = selectedMode === 'cedante'
+        ? bordereau.cedante?.id ?? groupName
+        : selectedMode === 'reassureur'
+          ? bordereau.reassureur?.id ?? groupName
+          : groupName;
+
+      for (const payment of bordereau.payments) {
+        const amount = toMillimes(payment.montant);
+        addAmount(totals, bordereau.currency, payment.montant);
+
+        const groupTotals = groups.get(groupKey) ?? { name: groupName, amounts: new Map<string, bigint>() };
+        groupTotals.amounts.set(bordereau.currency, (groupTotals.amounts.get(bordereau.currency) ?? 0n) + amount);
+        groups.set(groupKey, groupTotals);
+
+        if (selectedMode !== 'reassureur' && bordereau.affaire?.type) {
+          const typeTotals = affairTypeTotals.get(bordereau.affaire.type) ?? new Map<string, bigint>();
+          typeTotals.set(bordereau.currency, (typeTotals.get(bordereau.currency) ?? 0n) + amount);
+          affairTypeTotals.set(bordereau.affaire.type, typeTotals);
+        }
+      }
+    }
+
+    const currencies = [...totals.keys()].sort();
+    const chartDataByCurrency = Object.fromEntries(currencies.map((currency) => [
+      currency,
+      [...groups.entries()]
+        .map(([, group]) => ({ name: group.name, montant: amountNumber(group.amounts.get(currency) ?? 0n) }))
+        .filter((entry) => entry.montant !== 0)
+        .sort((a, b) => b.montant - a.montant),
+    ]));
+
+    return {
+      mode: selectedMode,
+      period: selectedPeriod.label,
+      basis: 'BORDEREAU_PAYMENTS',
+      currencyAggregation: 'separate',
+      totalByCurrency: currencies.map((currency) => ({ currency, montant: amountNumber(totals.get(currency)!) })),
+      chartDataByCurrency,
+      byAffaireType: [...affairTypeTotals.entries()].flatMap(([type, values]) =>
+        [...values.entries()].map(([currency, montant]) => ({ type, currency, montant: amountNumber(montant) })),
+      ),
+    };
   }
 
   // ── Primes aging ─────────────────────────────────────────────────
 
   async getPrimesAging(period?: string) {
-    const now = new Date();
-    const ranges = [
-      { label: '0-30 jours', min: 0, max: 30 },
-      { label: '31-60 jours', min: 31, max: 60 },
-      { label: '61-90 jours', min: 61, max: 90 },
-      { label: '90+ jours', min: 91, max: 9999 },
-    ];
+    const selectedPeriod = parsePeriod(period);
+    const bordereaux = await this.prisma.bordereau.findMany({
+      where: {
+        type: BordereauType.CESSION_CEDANTE,
+        statut: { in: reportableBordereauStatuses },
+        annulledAt: null,
+        soldeDirection: SituationSoldeDirection.CEDANTE_DOIT,
+        dateEmission: { gte: selectedPeriod.start, lt: selectedPeriod.end },
+      },
+      select: {
+        currency: true,
+        montantTotal: true,
+        dateLimitePaiement: true,
+        payments: {
+          where: {
+            datePaiement: { lte: new Date() },
+            modePaiement: { not: PaymentMode.COMPENSATION },
+          },
+          select: { montant: true },
+        },
+      },
+    });
 
-    const results = [];
-    for (const range of ranges) {
-      const minDate = new Date(now.getTime() - range.max * 86400000);
-      const maxDate = range.min > 0 ? new Date(now.getTime() - (range.min - 1) * 86400000) : now;
+    const byCurrency = new Map<string, {
+      due: bigint;
+      paid: bigint;
+      outstanding: bigint;
+      overpaid: bigint;
+      aging: Map<string, bigint>;
+    }>();
+    const now = Date.now();
+    const dayMs = 86400000;
+    for (const bordereau of bordereaux) {
+      const currencyTotals = byCurrency.get(bordereau.currency) ?? {
+        due: 0n,
+        paid: 0n,
+        outstanding: 0n,
+        overpaid: 0n,
+        aging: new Map<string, bigint>(),
+      };
+      const due = toMillimes(bordereau.montantTotal ?? 0);
+      const paid = bordereau.payments.reduce((sum, payment) => sum + toMillimes(payment.montant), 0n);
+      const outstanding = due > paid ? due - paid : 0n;
+      const overpaid = paid > due ? paid - due : 0n;
+      currencyTotals.due += due;
+      currencyTotals.paid += paid;
+      currencyTotals.outstanding += outstanding;
+      currencyTotals.overpaid += overpaid;
 
-      const agg = await this.prisma.encaissement.aggregate({
-        where: { dateEncaissement: { lte: maxDate, ...(range.min > 0 ? { gte: minDate } : {}) } },
-        _sum: { montantTnd: true },
-      });
-      results.push({ label: range.label, montant: Number(agg._sum.montantTnd ?? 0) });
+      if (outstanding > 0n) {
+        const overdueDays = bordereau.dateLimitePaiement
+          ? Math.floor((now - bordereau.dateLimitePaiement.getTime()) / dayMs)
+          : -1;
+        const bucket = overdueDays <= 0
+          ? 'current'
+          : overdueDays <= 30
+            ? '0-30'
+            : overdueDays <= 60
+              ? '31-60'
+              : overdueDays <= 90
+                ? '61-90'
+                : '90+';
+        currencyTotals.aging.set(bucket, (currencyTotals.aging.get(bucket) ?? 0n) + outstanding);
+      }
+      byCurrency.set(bordereau.currency, currencyTotals);
     }
 
-    return { period: period ?? String(now.getFullYear()), ranges: results };
+    return {
+      period: selectedPeriod.label,
+      basis: 'Bordereaux de cession émis pendant la période; paiements liés cumulés à ce jour',
+      currencyAggregation: 'separate',
+      byCurrency: [...byCurrency.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, values]) => ({
+        currency,
+        dues: amountNumber(values.due),
+        encaissees: amountNumber(values.paid),
+        nonEncaissees: amountNumber(values.outstanding),
+        surpaiements: amountNumber(values.overpaid),
+        aging: Object.fromEntries([...values.aging.entries()].map(([bucket, amount]) => [bucket, amountNumber(amount)])),
+      })),
+    };
   }
 
   // ── Budget vs actual ─────────────────────────────────────────────

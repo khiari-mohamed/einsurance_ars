@@ -77,6 +77,7 @@ describe('AccountingEngineService facultative passation', () => {
     };
     const tx = {
       $queryRaw: jest.fn(),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       journalEntry: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: journalEntryCreate,
@@ -140,6 +141,7 @@ describe('AccountingEngineService facultative passation', () => {
     };
     const tx = {
       $queryRaw: jest.fn(),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       journalEntry: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: journalEntryCreate,
@@ -204,6 +206,7 @@ describe('AccountingEngineService treaty situation passation', () => {
     };
     const tx = {
       $queryRaw: jest.fn(),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       journalEntry: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: journalEntryCreate,
@@ -260,6 +263,7 @@ describe('AccountingEngineService treaty situation passation', () => {
     };
     const tx = {
       $queryRaw: jest.fn(),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       journalEntry: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: journalEntryCreate,
@@ -317,6 +321,7 @@ describe('AccountingEngineService treaty situation passation', () => {
     };
     const tx = {
       $queryRaw: jest.fn(),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       journalEntry: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: journalEntryCreate,
@@ -364,6 +369,7 @@ describe('AccountingEngineService treaty situation passation', () => {
     };
     const tx = {
       $queryRaw: jest.fn(),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       journalEntry: { findFirst: jest.fn(), create: journalEntryCreate },
     };
     const prisma = {

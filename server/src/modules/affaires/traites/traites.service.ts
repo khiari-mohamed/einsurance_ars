@@ -264,6 +264,22 @@ export class TraitesService {
         }
       }
 
+      const pmdChanged =
+        dto.pmd !== undefined &&
+        Number(dto.pmd) !== Number(traite.pmd ?? 0);
+      if (pmdChanged && dto.pmdInstalments === undefined) {
+        const existingInstalments = await tx.pmdInstalment.findMany({
+          where: { traiteId: traite.id },
+          select: { montant: true },
+        });
+        if (existingInstalments.length > 0) {
+          assertInstalmentsMatchPmd(
+            existingInstalments.map((item) => ({ montant: Number(item.montant) })),
+            dto.pmd,
+          );
+        }
+      }
+
       await tx.traiteAffaire.update({
         where: { affaireId },
         data: {

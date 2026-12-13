@@ -4,6 +4,7 @@ import { Plus, Trash2, Save, CheckCircle2, AlertCircle } from 'lucide-react';
 import { traitesApi } from '../../api/traites.api';
 import { formatCurrency } from '../../lib/currency';
 import { PmdInstalmentInput } from '../../types/traite.types';
+import DecimalInput from '../ui/DecimalInput';
 
 interface Props {
   affaireId: string;
@@ -77,7 +78,10 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
       setError('Chaque tranche doit avoir une date d\'échéance et un montant ≥ 0.');
       return;
     }
-    if (pmdTotal > 0 && Math.abs(totalMontant - pmdTotal) > 0.001) {
+    if (
+      pmdTotal > 0
+      && Math.abs(totalMontant - pmdTotal) > 0.0005 + 1e-12
+    ) {
       setError(`Le total des tranches doit être égal au PMD (${formatCurrency(pmdTotal, traite?.affaire.currency || 'TND')}).`);
       return;
     }
@@ -172,24 +176,17 @@ export function PmdInstalmentsManager({ affaireId }: Props) {
                       />
                     </td>
                     <td className="px-3 py-2">
-                      <input
-                        type="number"
-                        step="0.001"
-                        min="0"
+                      <DecimalInput
                         value={r.montant}
-                        onChange={(e) => updateRow(idx, { montant: parseFloat(e.target.value) || 0 })}
+                        onChange={(value) => updateRow(idx, { montant: value ?? 0 })}
                         disabled={isPaid}
                         className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] text-right focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
                       />
                     </td>
                     <td className="px-3 py-2">
-                      <input
-                        type="number"
-                        step="0.0001"
-                        min="0"
-                        max="100"
-                        value={r.tauxDeduction ?? ''}
-                        onChange={(e) => updateRow(idx, { tauxDeduction: parseFloat(e.target.value) || undefined })}
+                      <DecimalInput
+                        value={r.tauxDeduction}
+                        onChange={(value) => updateRow(idx, { tauxDeduction: value })}
                         disabled={isPaid}
                         className="w-full px-2 py-1.5 border border-gray-200 rounded-2xl text-[13px] text-right focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
                       />
