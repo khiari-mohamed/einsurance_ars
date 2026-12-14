@@ -1,0 +1,401 @@
+ARS SINISTRES — REVIEW HANDOFF
+Updated: 2026-12-14
+
+PURPOSE
+
+This is the cleaned handoff for the current Sinistres review. The previous
+large dump mixed source snapshots, repeated histories, and superseded test
+totals. The authoritative source is the current checkout below; this file
+indexes it and records the fixes and current evidence without duplicating
+entire source files or exposing environment secrets.
+
+CURRENT PROJECT CHECKOUT
+
+Repository root:
+D:\house_md\reinsurance_ars
+
+The checkout contains the complete backend, frontend, Prisma schema, full
+Prisma migration history, SQL contracts, permissions/bootstrap code, finance
+and accounting modules, and tests. The full Sinistres implementation is in:
+
+D:\house_md\reinsurance_ars\server\src\modules\sinistres
+
+FIXES APPLIED
+
+1. Prior-exercise totals
+   sinistre-calculations.ts now counts only exercises earlier than the
+   reference year for cumulReglementAnterieurs. Its test includes a future
+   exercise and confirms that it is excluded.
+
+2. CashCall does not imply full claim recovery
+   CashCallService.recordPayment no longer changes the parent Sinistre status
+   to RECUPERE. The service test verifies that it does not update the parent.
+
+3. Claim declaration source
+   CreateSinistreDto accepts SinistreSource (CEDANTE or CLIENT);
+   SinistresService.create persists it and defaults to CEDANTE. The frontend
+   form/type expose the same selection and default.
+   The current enum stores one source, not a simultaneous CEDANTE + CLIENT
+   combination.
+
+4. Payment creation is atomic and attributable
+   addPayment performs payment creation, createdByUserId attribution, totals
+   recalculation, event creation, and PAYMENT_CREATED audit creation inside a
+   single Prisma transaction. Payment update/delete audit and reversal policy
+   is not changed by this fix.
+
+5. CashCall status/payment compare-and-set
+   advanceStatut and recordPayment condition their updateMany operation on
+   the expected prior status inside a transaction. A stale update raises a
+   conflict; its event is not written. A deterministic service test makes
+   both callers read the pending state before racing the conditional update.
+
+6. Layer-specific XOL recovery allocation
+   XOL payment allocations use integer millimes, preserve each layer ID, and
+   use that layer's exact placement percentage. Only the new payment receives
+   allocation rows; immutable historical allocations are not rewritten.
+   Regression coverage includes the same reinsurer participating in two
+   layers with different priorities and limits.
+
+7. Claim workflow transitions and audit side effects
+   Declaration, validation, rejection, reinsurer-declaration, recovery, and
+   closure transitions use expected-state conditional updates. Related events
+   and validation tasks are created in the same transaction. Recovery cannot
+   bypass the reinsurer-declaration state.
+
+8. Claim creation and notification safety
+   Claim creation groups the claim, participations, event, and audit record
+   into one transaction. Dynamic notification values are HTML-escaped.
+   Automatic threshold blocking/task creation was removed because its basis
+   is not confirmed by ARS; this is intentionally not a business-rule
+   implementation.
+
+9. Approval and rejection contract fields
+   Approval writes `validatedAt` and `validatedByUserId` atomically with the
+   status, event, audit, and claim-linked validation task. Rejection requires
+   a non-blank reason and writes `rejectionReason` atomically.
+
+10. Cédante settlement checkpoint
+   A permission-checked application operation verifies the cédante settlement
+   and atomically writes `reglementCedanteVerifieAt`,
+   `reglementCedanteVerifieParId`, the workflow event/audit, and completes the
+   `VERIFIER_REGLEMENT_CEDANTE` task. Submission now requires
+   `REGLEMENT_VERIFIE` before entering validation.
+
+11. CashCall positive amounts and transactional task
+   Create and received-payment DTOs require at least 0.001. The service also
+   rejects zero/non-finite received amounts before opening a transaction.
+   CashCall creation writes its `CASH_CALL_FOLLOW_UP` task in the same
+   transaction and links it to both affaire and sinistre.
+
+12. Payment ledger immutability and reversal
+   Original payment amount/date/exercise/claim linkage remain immutable.
+   The API permits only note edits and exposes a reasoned reversal operation.
+   Reversal writes a negative payment row, corresponding negative allocation
+   rows, event, and audit atomically. The database reversal trigger remains
+   the final aggregate ceiling. Backdated XOL entries are blocked when a later
+   payment already exists, pending an ARS-approved historical-reallocation
+   policy.
+
+13. Atomic ordinary claim updates
+   Claim edits use a transaction, lock the claim, perform an expected-status
+   compare-and-set, and write event/audit side effects in the same transaction.
+
+14. Two new migrations
+   `20261214104600_sinistres_ledger_and_cashcall_guards` strengthens CashCall
+   paid-status data, changes payment-participation deletion protection, adds
+   the notes-compatible immutable payment trigger, and backfills task links.
+   `20261214104700_validate_cashcall_paid_amount_guard` validates the new
+   CashCall constraint. They were both applied to the configured local
+   application database `ars_reinsurance` by `prisma migrate deploy`.
+
+15. Release-audit corrections
+   Reinsurer declaration now writes `avisTransmisAt`. Treaty proportional claims
+   accept `sectionId` and `anneeSouscription`, validate the section belongs to
+   the claim's affair, and use section placements. XOL payment allocation uses
+   the immutable claim-level `SinistreParticipation` snapshot. Q11 cumulative
+   totals include all payments outside the selected reference exercise.
+
+16. Recovery and workflow completion
+   Added create, settle, cancel, finalize, comptabilize, and recovery
+   endpoints for the Sinistres service. Recovery writes validate the direct
+   Encaissement or compensation Decaissement, reinsurer, claim, affair and
+   currency. Claim finalization requires settled recoveries and no unpaid
+   recoveries.
+
+17. SAP, cron and analytics corrections
+   SAP adjustment accepts an explicit historical exercise. SAP and
+   facultative XOL annual tasks are idempotent and filtered to active coverage
+   periods. Loss-ratio premium receipts use CÉDANTE receipts and full-year
+   day boundaries.
+
+18. Database concurrency correction
+   Migration `20261214110000_sinistres_release_hardening` serializes recovery
+   writes on the claim row and rechecks recovery totals after negative payment
+   allocation insertions. This protects against concurrent recovery and
+
+19. V3 release-blocker corrections
+   Recovery finalization now sums net `SinistrePaymentParticipation`
+   amounts by reinsurer/layer and compares that owed amount against settled
+   recoveries. It rejects claims with no payment allocation and rejects
+   partial or zero recovery. Proportional treaty claims require a section
+   whenever the selected treaty has sections. New XOL claims store
+   priority/limit snapshots and later payment allocations use that snapshot
+   instead of amended affair-layer values.
+
+20. CashCall receipt requirement
+   `RecordCashCallPaymentDto.encaissementId` is mandatory. The service
+   validates the receipt belongs to the claim and affair, uses the
+   REASSUREUR party type, matches currency and is at least as large as the
+   received amount. Migration
+   `20261214120000_sinistres_v3_blocker_fixes` adds the database constraint
+   for paid/letter CashCalls. This protects against concurrent recovery and
+
+21. CashCall-to-recovery reconciliation
+    Recording a CashCall receipt now creates or settles the matching direct
+    `SinistreRecovery` linked by `cashCallId`. The schema enforces one recovery
+    per CashCall, preventing a receipt from being represented twice.
+
+22. Durable notification outbox
+    Reinsurer declaration creates one notification outbox record per
+    reinsurer in the same status transaction. A minute-level processor retries
+    failed/pending jobs and records recipients, attempt count, sent time and
+    last error.
+
+23. Historical reserve snapshots
+    SAP adjustment now creates a 31 December reserve snapshot for the selected
+    exercise. Historical exercise adjustments require an existing snapshot and
+    do not copy today's reserves.
+
+24. SAP cron uniqueness
+    The cron uses the existing task check plus a database partial-unique index
+    on SAP task type, affair and exercise. It reports the actual task creation
+    count and catches unique-conflict races.
+
+25. Money DTO precision
+    Sinistre reserves, cumulative values, prior/current payments and
+    reinsurer-share fields now consistently use three-decimal validation. This protects against concurrent recovery and
+
+26. V6 notification outbox
+    Reinsurer notification jobs now persist the exact subject, body and
+    recipients in the declaration transaction. The outbox worker uses atomic
+    PostgreSQL claiming with `FOR UPDATE SKIP LOCKED`, a processing lease, retry
+    limits and sent/failed outcomes. No direct email send path remains after
+    declaration.
+
+27. CashCall recovery amount reconciliation
+    Existing recoveries linked to a CashCall must match the actual receipt
+    amount, reinsurer and currency. Mismatches reject the payment transaction
+    rather than marking a different amount as recovered.
+
+28. Currency-aware analytics
+    Loss-ratio numerators and claim denominators are reported by currency.
+    A nominal cross-currency ratio is no longer computed; a ratio is only
+    returned when one reporting currency is present. This protects against concurrent recovery and
+
+29. V7 notification lease hardening
+    Outbox claims use an atomic worker token, a five-minute lease and retry
+    limits. Expired processing jobs can be reclaimed only below the retry
+    limit. Status transitions are guarded by the worker token so a stale
+    worker cannot overwrite a newer lease holder.
+
+30. V7 SAP duplicate preservation
+    The historic destructive SAP-task DELETE was removed from migration
+    history. Existing duplicates are preserved and recorded in
+    SapTaskDuplicateAudit for explicit reconciliation. The unique task index
+    prevents future duplicates.
+
+31. V7 reserve snapshot cutoff
+    Year-end reserve capture is timestamped at 08:00 on December 31, matching
+    the scheduled capture time, instead of incorrectly using 23:59:59. This protects against concurrent recovery and
+   reversal ceiling breaches.
+
+LATEST CHANGESET FILE MAP
+
+The current checkout is the source of truth; source files are indexed below
+rather than copied verbatim into this handoff.
+
+- Sinistres services and API:
+  server/src/modules/sinistres/sinistres.service.ts
+  server/src/modules/sinistres/sinistre-validation.service.ts
+  server/src/modules/sinistres/sinistre-notification.service.ts
+  server/src/modules/sinistres/cash-call.service.ts
+  server/src/modules/sinistres/sinistres.controller.ts
+  server/src/modules/sinistres/dto/create-sinistre.dto.ts
+- Sinistres calculations and tests:
+  server/src/modules/sinistres/sinistre-calculations.ts
+  server/src/modules/sinistres/sinistre-calculations.spec.ts
+  server/src/modules/sinistres/cash-call.service.spec.ts
+  server/src/modules/sinistres/sinistre-sap-audit.service.spec.ts
+  server/src/modules/sinistres/sinistre-workflow.service.spec.ts
+  server/src/modules/sinistres/sinistre-payment-ledger.service.spec.ts
+  server/src/modules/sinistres/sinistre-integrity.integration.spec.ts
+- User-facing CashCall and claim selection:
+  frontend/src/api/sinistres.api.ts
+  frontend/src/features/sinistres/CashCallManager.tsx
+  frontend/src/features/sinistres/SinistreDetail.tsx
+  frontend/src/features/sinistres/SinistreForm.tsx
+  frontend/src/types/cash-call.types.ts
+  frontend/src/types/sinistre.types.ts
+- Schema and SQL contract:
+  server/prisma/schema.prisma
+  server/prisma/sql/05_contract_v5_sinistres.sql
+  server/prisma/migrations/20261213112000_sinistres_v5/migration.sql
+  server/prisma/migrations/20261213124000_sinistres_integrity_hardening/migration.sql
+  server/prisma/migrations/20261213130000_sinistres_integrity_review_followup/migration.sql
+- The three listed historical migrations are part of the checkout. Their
+  deployment status is also covered by the current 50-migration status check;
+  no migration replay was run in this verification.
+
+AUTHORITATIVE FILE INVENTORY
+
+Full Sinistres module (all implementation, DTO, and test files):
+- server/src/modules/sinistres/sinistres.module.ts
+- server/src/modules/sinistres/sinistres.controller.ts
+- server/src/modules/sinistres/sinistres.service.ts
+- server/src/modules/sinistres/sinistre-validation.service.ts
+- server/src/modules/sinistres/sinistre-notification.service.ts
+- server/src/modules/sinistres/sinistre-cron.service.ts
+- server/src/modules/sinistres/sinistre-analytics.service.ts
+- server/src/modules/sinistres/sinistre-calculations.ts
+- server/src/modules/sinistres/sinistre-calculations.spec.ts
+- server/src/modules/sinistres/cash-call.service.ts
+- server/src/modules/sinistres/cash-call.service.spec.ts
+- server/src/modules/sinistres/sinistre-sap-audit.service.spec.ts
+- server/src/modules/sinistres/sinistre-integrity.integration.spec.ts
+- server/src/modules/sinistres/sinistre-workflow.service.spec.ts
+- server/src/modules/sinistres/dto/create-sinistre.dto.ts
+- server/src/modules/sinistres/dto/update-sinistre.dto.ts
+- server/src/modules/sinistres/dto/sinistre-payment.dto.ts
+- server/src/modules/sinistres/dto/record-cash-call-payment.dto.ts
+- server/src/modules/sinistres/dto/cash-call.dto.ts
+- server/src/modules/sinistres/dto/adjust-sap.dto.ts
+
+Schema and Sinistres SQL:
+- server/prisma/schema.prisma
+- server/prisma/sql/05_contract_v5_sinistres.sql
+- server/prisma/migrations/20260727174833_sinistre_descriptive_fields/migration.sql
+- server/prisma/migrations/20260915093922_add_recovery_journal_entry_type/migration.sql
+- server/prisma/migrations/20261101230500_add_non_proportional_lines/migration.sql
+- server/prisma/migrations/20261103093000_add_claim_bordereau_fields/migration.sql
+- server/prisma/migrations/20261103094500_backfill_sinistre_payments/migration.sql
+- server/prisma/migrations/20261121104000_add_claim_payment_participations/migration.sql
+- server/prisma/migrations/20261121110000_add_xol_line_placements/migration.sql
+- server/prisma/migrations/20261206150000_schema_v4_prerequisites/migration.sql
+- server/prisma/migrations/20261206151000_schema_v4_enum_extensions/migration.sql
+- server/prisma/migrations/20261206160000_schema_v4_additive_reconciliation/migration.sql
+- server/prisma/migrations/20261206171636_contract_v5/migration.sql
+- server/prisma/migrations/20261213112000_sinistres_v5/migration.sql
+- server/prisma/migrations/20261213124000_sinistres_integrity_hardening/migration.sql
+- server/prisma/migrations/20261213130000_sinistres_integrity_review_followup/migration.sql
+
+The complete migration history (not only the Sinistres-related subset) is in:
+server/prisma/migrations/
+
+Financial and accounting source:
+- Full finance module: server/src/modules/finances/
+- Key financial flows: finances.service.ts, settlement.service.ts,
+  four-step-payment.service.ts, ordre-paiement.service.ts,
+  bank-reconciliation.service.ts, and related DTOs in that directory.
+- Full accounting module: server/src/modules/comptabilite/
+- Key accounting files: accounting-engine.service.ts,
+  comptabilite.service.ts, integration-export.service.ts,
+  fiscal-period.service.ts, and their specs.
+- Shared monetary helpers: server/src/utils/money.util.ts
+
+Authorization, validation, and bootstrap:
+- server/src/main.ts
+- server/src/app.module.ts
+- server/src/config/permissions.config.ts
+- server/src/config/config.validation.ts
+- server/src/common/decorators/permissions.decorator.ts
+- server/src/common/guards/permissions.guard.ts
+- server/src/common/guards/jwt-auth.guard.ts
+- server/src/common/pipes/validation.pipe.ts
+- server/src/modules/sinistres/sinistres.controller.ts
+
+Disposable PostgreSQL integration test:
+- Test: server/src/modules/sinistres/sinistre-integrity.integration.spec.ts
+- Backend scripts/dependencies: server/package.json
+- Required environment variable names:
+  SINISTRES_INTEGRITY_TEST_DATABASE_URL
+  SINISTRES_INTEGRITY_TEST_AFFAIRE_ID
+  SINISTRES_INTEGRITY_TEST_USER_ID
+  SINISTRES_INTEGRITY_TEST_REASSUREUR_ID
+  SINISTRES_INTEGRITY_TEST_LAYER_ID
+- The suite refuses a database whose name does not start with
+  sinistres_test and requires a local host or a host explicitly marked test.
+- Fixtures must include the configured affaire, user, XOL layer and placement,
+  another reinsurer, another same-currency affaire, at least two currencies,
+  and FACULTATIVE, TRAITE, and FAC_OB affaires.
+- No disposable database URL or fixture IDs are currently configured. The
+  test harness exists, but this checkout does not currently have a provisioned
+  disposable fixture database ready for the PostgreSQL suite.
+- Local environment previously confirmed PostgreSQL 16.1 running and Docker
+  unavailable. PostgreSQL 14 is not verified.
+- Do not use the application/production database. Do not put credentials or
+  contents of server/.env in this handoff.
+
+CURRENT VERIFICATION
+
+- Focused Sinistres Jest after the V7 corrections:
+  exit code 0; 5 suites passed; 32 tests passed.
+- Full backend Jest after the latest code changes: exit code 0; 34 suites
+  passed, 3 skipped; 289 tests passed, 14 skipped.
+- No build command was run in this pass, as requested. Backend and frontend
+  source was not compiled in this final verification.
+- Prisma schema validation: exit code 0.
+- git diff --check: exit code 0.
+- PostgreSQL integration tests: skipped; required disposable database URL and
+  fixture IDs are not configured. The suite reports the exact missing
+  environment variables at test startup.
+- Full migration replay was not run in this latest verification. A prior
+  supplied report claimed a 48-migration replay on PostgreSQL 16.1, but that
+  run was not repeated or independently verified in this checkout session.
+- Prisma migration status found 55 migrations. The V3, V4, V6 and V7 migrations,
+  `20261214120000_sinistres_v3_blocker_fixes`,
+  `20261214130000_sinistres_v4_release_hardening`,
+  `20261214140000_sinistres_v6_outbox_and_reconciliation`, and
+  `20261214150000_sinistres_v7_release_hardening`, were applied with
+  `prisma migrate deploy`.
+- Deployment verification: `prisma migrate status` reports
+  "Database schema is up to date"; 55 migrations are found and zero remain
+  pending.
+- No production database was migrated. The applied database is the configured
+  local application database `ars_reinsurance`.
+- No frontend file was edited and no build command was run in this pass.
+
+REVIEW STATUS: NOT READY TO FREEZE
+
+The following work or evidence is still outstanding:
+
+- PostgreSQL trigger and service integration tests were not run in this
+  verification. Recovery ceilings, cancellation, movement relationships,
+  SAP audit enforcement, and the concurrency guard are therefore not proven
+  against a live PostgreSQL instance by this run.
+- No complete migration replay was performed in this run. The previously
+  reported PostgreSQL 16.1 replay is historical evidence only; PostgreSQL 14
+  compatibility remains unverified.
+- CashCall partial/overpayment policy and whether a CashCall is global or
+  reinsurer-specific remain open. The service now can link an existing
+  Encaissement when supplied and validates its claim, affair, reinsurer,
+  party and currency fields.
+- Backdated XOL payments can be problematic because the layer allocation is
+  cumulative while historical allocation rows are immutable. Confirm whether
+  backdating is allowed and, if so, the required reconciliation policy.
+- The notification threshold basis and reserves-only gate remain unconfirmed;
+  automatic threshold blocking/task creation is currently disabled pending
+  that decision.
+- Confirm the cédante-payment verification checkpoint and facultative
+  year-end SAP task/report coverage.
+- PostgreSQL 14 and a combined full-migration replay plus populated
+  integration run remain unverified.
+- The configured local application database `ars_reinsurance` was migrated.
+  No production database was migrated.
+- No frontend file was edited and no frontend or backend build was run in the
+  final pass.
+
+The source-level tests and builds pass, but the Sinistres database-integrity
+work is not fully validated or production-ready. Do not freeze or apply these
+migrations to the ARS database until the disposable PostgreSQL suite, complete
+migration replay, and outstanding ARS policy decisions are addressed.

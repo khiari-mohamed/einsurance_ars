@@ -1,4 +1,46 @@
-import { MoneyInput, millimesToString, sumMillimes, toMillimes } from '../../utils/money.util';
+import {
+  MoneyInput,
+  millimesToString,
+  percentOf,
+  sumMillimes,
+  toScaled,
+  toMillimes,
+} from "../../utils/money.util";
+
+export interface XolLayerAllocationInput {
+  layerId: string;
+  priority: MoneyInput;
+  limit: MoneyInput;
+  placements: Array<{ reassureurId: string; partPct: MoneyInput }>;
+}
+
+export interface XolPaymentAllocationInput {
+  paymentId: string;
+  montant100: MoneyInput;
+}
+
+export interface XolPaymentAllocation {
+  paymentId: string;
+  layerId: string;
+  reassureurId: string;
+  partPct: string;
+  montantPart: string;
+}
+
+function percentageToString(value: MoneyInput): string {
+  const scaled = toScaled(value, 4);
+  const negative = scaled < 0n;
+  const absolute = negative ? -scaled : scaled;
+  const whole = absolute / 10_000n;
+  const fractional = (absolute % 10_000n).toString().padStart(4, "0");
+  return `${negative ? "-" : ""}${whole}.${fractional}`;
+}
+
+function recoverableAt(paid: bigint, priority: bigint, limit: bigint): bigint {
+  const amountAbovePriority = paid - priority;
+  if (amountAbovePriority <= 0n) return 0n;
+  return amountAbovePriority < limit ? amountAbovePriority : limit;
+}
 
 export function calculateIncrementalXolRecovery(
   paidBefore: number,
@@ -6,12 +48,59 @@ export function calculateIncrementalXolRecovery(
   priority: number,
   limit: number,
 ): number {
-  const recoverableAt = (paid: number) => Math.min(Math.max(paid - priority, 0), limit);
-  return recoverableAt(paidBefore + paymentAmount) - recoverableAt(paidBefore);
+  const priorityMillimes = toMillimes(priority);
+  const limitMillimes = toMillimes(limit);
+  const paidBeforeMillimes = toMillimes(paidBefore);
+  const paidAfterMillimes = paidBeforeMillimes + toMillimes(paymentAmount);
+  const incremental =
+    recoverableAt(paidAfterMillimes, priorityMillimes, limitMillimes) -
+    recoverableAt(paidBeforeMillimes, priorityMillimes, limitMillimes);
+  return Number(millimesToString(incremental));
 }
 
-export function calculateProportionalClaimShare(amount: number, partPct: number): number {
-  return Math.round((amount * partPct / 100) * 1000) / 1000;
+export function calculateProportionalClaimShare(
+  amount: number,
+  partPct: number,
+): number {
+  return Number(millimesToString(percentOf(toMillimes(amount), partPct)));
+}
+
+export function calculateXolPaymentAllocations(
+  payments: XolPaymentAllocationInput[],
+  layers: XolLayerAllocationInput[],
+): XolPaymentAllocation[] {
+  const cumulativeLayerLosses = new Map<string, bigint>();
+  const allocations: XolPaymentAllocation[] = [];
+
+  for (const payment of payments) {
+    const paymentAmount = toMillimes(payment.montant100);
+    for (const layer of layers) {
+      if (layer.placements.length === 0) continue;
+
+      const priority = toMillimes(layer.priority);
+      const limit = toMillimes(layer.limit);
+      const paidBefore = cumulativeLayerLosses.get(layer.layerId) ?? 0n;
+      const paidAfter = paidBefore + paymentAmount;
+      const incrementalRecoverable =
+        recoverableAt(paidAfter, priority, limit) -
+        recoverableAt(paidBefore, priority, limit);
+      cumulativeLayerLosses.set(layer.layerId, paidAfter);
+
+      for (const placement of layer.placements) {
+        allocations.push({
+          paymentId: payment.paymentId,
+          layerId: layer.layerId,
+          reassureurId: placement.reassureurId,
+          partPct: percentageToString(placement.partPct),
+          montantPart: millimesToString(
+            percentOf(incrementalRecoverable, placement.partPct),
+          ),
+        });
+      }
+    }
+  }
+
+  return allocations;
 }
 
 export function calculatePaymentExerciseSummary(
@@ -19,12 +108,21 @@ export function calculatePaymentExerciseSummary(
   referenceYear: number,
 ): { reglementExerciceN: number; cumulReglementAnterieurs: number } {
   const amountFor = (predicate: (year: number) => boolean) =>
-    Number(millimesToString(sumMillimes(
-      payments.filter((payment) => predicate(payment.exercice)).map((payment) => toMillimes(payment.montant100)),
-    )));
+    Number(
+      millimesToString(
+        sumMillimes(
+          payments
+            .filter((payment) => predicate(payment.exercice))
+            .map((payment) => toMillimes(payment.montant100)),
+        ),
+      ),
+    );
 
   return {
     reglementExerciceN: amountFor((year) => year === referenceYear),
+    // The ARS Q11 working convention uses the cumulative prior column as
+    // all payments outside the selected reference exercise. The selected
+    // exercise remains isolated in reglementExerciceN.
     cumulReglementAnterieurs: amountFor((year) => year !== referenceYear),
   };
 }

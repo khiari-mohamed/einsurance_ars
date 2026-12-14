@@ -4,16 +4,17 @@
 // enum) that was never implemented anywhere in the service layer.
 
 export type SinistreStatut =
-  | 'DECLARE'
-  | 'EN_COURS_VALIDATION'
-  | 'VALIDE'
-  | 'REJETE'
-  | 'DECLARE_REASSUREURS'
-  | 'EN_RECUPERATION'
-  | 'RECUPERE'
-  | 'CLOS';
+  | "DECLARE"
+  | "REGLEMENT_VERIFIE"
+  | "EN_COURS_VALIDATION"
+  | "VALIDE"
+  | "REJETE"
+  | "DECLARE_REASSUREURS"
+  | "EN_RECUPERATION"
+  | "RECUPERE"
+  | "CLOS";
 
-export type RecoveryMethod = 'ENCAISSEMENT_DIRECT' | 'COMPENSATION';
+export type RecoveryMethod = "ENCAISSEMENT_DIRECT" | "COMPENSATION";
 
 export interface SinistreParticipation {
   id: string;
@@ -31,6 +32,8 @@ export interface SinistrePayment {
   datePaiement: string;
   exercice: number;
   notes?: string | null;
+  reversalOfId?: string | null;
+  reversalReason?: string | null;
   participations?: Array<{
     reassureurCode: string;
     partPct: number;
@@ -63,7 +66,7 @@ export interface SinistreAudit {
 export interface SinistreAffaireRef {
   id: string;
   numero: string;
-  type: 'FACULTATIVE' | 'TRAITE';
+  type: "FACULTATIVE" | "TRAITE";
   currency: string;
   cedante: { id: string; code: string; raisonSociale: string };
   reassureurs?: Array<{
@@ -106,7 +109,7 @@ export interface Sinistre {
   sap?: number | null;
 
   appelAuComptant: boolean;
-  cashCall?: import('./cash-call.types').CashCall | null;
+  cashCalls?: import("./cash-call.types").CashCall[];
 
   recoveryMethod?: RecoveryMethod | null;
   recoveredAt?: string | null;
@@ -138,6 +141,7 @@ export interface CreateSinistreDto {
   description?: string;
   cause?: string;
   lieu?: string;
+  sourceDeclaration?: "CEDANTE" | "CLIENT";
 }
 export interface CreateSinistrePaymentDto {
   montant100: number;
@@ -145,8 +149,17 @@ export interface CreateSinistrePaymentDto {
   exercice: number;
   notes?: string;
 }
+export interface UpdateSinistrePaymentDto {
+  notes?: string | null;
+}
+export interface ReverseSinistrePaymentDto {
+  montant100: number;
+  reason: string;
+}
 
-export type UpdateSinistreDto = Partial<Omit<CreateSinistreDto, 'affaireId' | 'dateSurvenance'>> & {
+export type UpdateSinistreDto = Partial<
+  Omit<CreateSinistreDto, "affaireId" | "dateSurvenance">
+> & {
   recoveryMethod?: RecoveryMethod;
 };
 
@@ -173,35 +186,52 @@ export interface LossRatio {
   year: number;
 }
 
-export interface EvolutionPoint { period: string; count: number; amount: number }
-export interface ByCedantePoint { cedante: string; count: number; amount: number }
-export interface ByStatusPoint { status: string; count: number; amount: number }
-export interface AgingBucket { count: number; amount: number }
+export interface EvolutionPoint {
+  period: string;
+  count: number;
+  amount: number;
+}
+export interface ByCedantePoint {
+  cedante: string;
+  count: number;
+  amount: number;
+}
+export interface ByStatusPoint {
+  status: string;
+  count: number;
+  amount: number;
+}
+export interface AgingBucket {
+  count: number;
+  amount: number;
+}
 export interface AgingReport {
-  '0-30 jours': AgingBucket;
-  '31-60 jours': AgingBucket;
-  '61-90 jours': AgingBucket;
-  '+90 jours': AgingBucket;
+  "0-30 jours": AgingBucket;
+  "31-60 jours": AgingBucket;
+  "61-90 jours": AgingBucket;
+  "+90 jours": AgingBucket;
 }
 
 export const STATUT_LABELS: Record<SinistreStatut, string> = {
-  DECLARE: 'Déclaré',
-  EN_COURS_VALIDATION: 'En Validation',
-  VALIDE: 'Validé',
-  REJETE: 'Rejeté',
-  DECLARE_REASSUREURS: 'Déclaré Réassureurs',
-  EN_RECUPERATION: 'En Récupération',
-  RECUPERE: 'Récupéré',
-  CLOS: 'Clos',
+  DECLARE: "Déclaré",
+  REGLEMENT_VERIFIE: "Règlement cédante vérifié",
+  EN_COURS_VALIDATION: "En Validation",
+  VALIDE: "Validé",
+  REJETE: "Rejeté",
+  DECLARE_REASSUREURS: "Déclaré Réassureurs",
+  EN_RECUPERATION: "En Récupération",
+  RECUPERE: "Récupéré",
+  CLOS: "Clos",
 };
 
 export const STATUT_COLORS: Record<SinistreStatut, string> = {
-  DECLARE: 'bg-blue-100 text-blue-800',
-  EN_COURS_VALIDATION: 'bg-yellow-100 text-yellow-800',
-  VALIDE: 'bg-green-100 text-green-800',
-  REJETE: 'bg-red-100 text-red-800',
-  DECLARE_REASSUREURS: 'bg-purple-100 text-purple-800',
-  EN_RECUPERATION: 'bg-orange-100 text-orange-800',
-  RECUPERE: 'bg-teal-100 text-teal-800',
-  CLOS: 'bg-gray-100 text-gray-800',
+  DECLARE: "bg-blue-100 text-blue-800",
+  REGLEMENT_VERIFIE: "bg-cyan-100 text-cyan-800",
+  EN_COURS_VALIDATION: "bg-yellow-100 text-yellow-800",
+  VALIDE: "bg-green-100 text-green-800",
+  REJETE: "bg-red-100 text-red-800",
+  DECLARE_REASSUREURS: "bg-purple-100 text-purple-800",
+  EN_RECUPERATION: "bg-orange-100 text-orange-800",
+  RECUPERE: "bg-teal-100 text-teal-800",
+  CLOS: "bg-gray-100 text-gray-800",
 };

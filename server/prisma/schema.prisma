@@ -196,6 +196,13 @@ enum SinistreStatut {
   CLOS
 }
 
+enum NotificationOutboxStatut {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
 enum SinistreEventType {
   DECLARATION_RECUE
   REGLEMENT_CEDANTE_VERIFIE
@@ -215,6 +222,11 @@ enum SinistreEventType {
   SAP_DECLARE
   MISE_A_JOUR
   FLUX_COMPTABILISES
+  REGLEMENT_EXTOURNE // a SinistrePayment reversal row was recorded
+  RECUPERATION_ANNULEE // a SinistreRecovery was cancelled (statut ANNULE)
+  FONDS_RECUS_NOTIFIES // Service Financier tells the chargé the funds are on the bank account [PR24 p.13]
+  TRANSFERT_FONDS_ORDONNE // chargé de dossier orders the transfer [PR24 p.13]
+  FONDS_TRANSFERES_CEDANTE // recovered funds settled to the cédante or the client [PR24 p.13]
   CLOS
   AUTRE
 }
@@ -222,6 +234,12 @@ enum SinistreEventType {
 enum NotificationRelay {
   CEDANTE_VERS_ARS
   ARS_VERS_REASSUREUR // [PR24 p.12: cédante -> courtier -> réassureur]
+}
+
+// [PR24 p.12] "avis de sinistre de la part de la cédante et/ou du client"
+enum SinistreSource {
+  CEDANTE
+  CLIENT
 }
 
 enum CashCallStatut {
@@ -234,7 +252,7 @@ enum CashCallStatut {
 
 enum CashCallInitiateur {
   CEDANTE // [CDC p.10, PR24 p.13-14]
-  ARS // docx claim, not in PDFs
+  ARS // Legacy-only value; new cash calls must be initiated by the cédante.
 }
 
 enum RecoveryMethod {
@@ -322,12 +340,12 @@ enum JournalEntryType {
   REGLEMENT_REASSUREUR
   ENCAISSEMENT_ASSURE // Client ARS step 1 [ASSUMPTION: accounts not given in CDC]
   REGLEMENT_CEDANTE_100 // Client ARS step 2 [ASSUMPTION]
-  COMPTABILISATION_SINISTRE // [CDC p.5 step 5]
-  RECUPERATION_SINISTRE_REASSUREUR
-  REGLEMENT_SINISTRE_CEDANTE
+  COMPTABILISATION_SINISTRE // [CDC p.5 step 5] [OPEN] no debit/credit lines and no accounts given anywhere
+  RECUPERATION_SINISTRE_REASSUREUR // [OPEN] same
+  REGLEMENT_SINISTRE_CEDANTE // [PR24 p.13] [OPEN] same
   GAIN_DE_CHANGE
   PERTE_DE_CHANGE
-  SAP_RECONSTITUTION
+  SAP_RECONSTITUTION // [OPEN] same
   LIQUIDATION_TRAITE
   EXTOURNE // reversal of a validated entry
 }
@@ -346,7 +364,11 @@ enum BordereauType {
   SITUATION_FINANCIERE
   FACTURE_PRIME_REASSURANCE_DEPOT
   FACTURE_PRIME_REASSURANCE_AJUSTEMENT
-  ETAT_SINISTRES_PERIODIQUE_TRAITE // [PR24 p.13]
+  // [OPEN] The quarterly / half-yearly claims accounts of PR24 p.12-13 are RECEIVED from the cédantes
+  // for FACULTATIVE claims. No PDF says ARS must GENERATE a periodic TREATY claims statement
+  // (docx 6.3 / Document 7 is the senior dev's reading). Keep only if ARS confirms; otherwise remove.
+  // Treaty claims: proportional = forward the avis immediately, non-proportional = ETAT_SAP_ANNUEL_TRAITE.
+  ETAT_SINISTRES_PERIODIQUE_TRAITE
   ETAT_SAP_ANNUEL_TRAITE // non-proportional, year-end [CDC p.11]
 }
 
@@ -445,6 +467,7 @@ enum WorkflowTaskType {
   RENOUVELLEMENT_TRAITE
   SAP_ANNUEL_31_DEC
   AVIS_SINISTRE_REASSUREUR
+  SINISTRE_TRANSFERT_FONDS // finance -> chargé: funds received, order the transfer to the cédante [PR24 p.13]
   SITUATION_A_COMPILER
   INTER_DEPARTEMENT_HANDOFF
   PRIME_ENCAISSEE_NOTIFIER // finance -> chargé de dossier [PR24 p.11]
@@ -707,32 +730,35 @@ model User {
   affairesEnCharge    Affaire[]            @relation("affaireChargeDossier")
 
   // Actor back-relations (every actor column is a real FK, v3)
-  affaireValidations         AffaireValidation[]      @relation("validationDecider")
-  negotiationsCreated        AffaireNegotiation[]     @relation("negotiationCreator")
-  treatyVersionsCreated      TreatyParameterVersion[] @relation("tpvCreator")
-  liquidationsCreated        TraiteLiquidation[]      @relation("liqCreator")
-  liquidationsValidated      TraiteLiquidation[]      @relation("liqValidator")
-  sinistresValidated         Sinistre[]               @relation("sinistreValidator")
-  sinistresReglementVerified Sinistre[]               @relation("sinistreReglementChecker")
-  sinistreAudits             SinistreAudit[]          @relation("sinistreAuditUser")
-  encaissementsValidated     Encaissement[]           @relation("encValidator")
-  decaissementsApproved      Decaissement[]           @relation("decApprover")
-  settlementsValidated       Settlement[]             @relation("settlementValidator")
-  ordresValidated            OrdrePaiement[]          @relation("ordreValidator")
-  fiscalPeriodsClosed        FiscalPeriod[]           @relation("fiscalCloser")
-  journalEntriesValidated    JournalEntry[]           @relation("jeValidator")
-  exportBatches              ExportBatch[]            @relation("batchExporter")
-  integrationExports         IntegrationExport[]      @relation("integExporter")
-  bordereauxCreated          Bordereau[]              @relation("bordCreator")
-  bordereauxValidated        Bordereau[]              @relation("bordValidator")
-  bordereauxAnnulled         Bordereau[]              @relation("bordAnnuler")
-  bordereauPaymentsRecorded  BordereauPayment[]       @relation("bpRecorder")
-  documentsUploaded          Document[]               @relation("docUploader")
-  documentVersionsUploaded   DocumentVersion[]        @relation("docVersionUploader")
-  documentSharesReceived     DocumentShare[]          @relation("docShareUser")
-  documentAccessLogs         DocumentAccessLog[]      @relation("docAccessUser")
-  dataTransferJobs           DataTransferJob[]        @relation("dtjCreator")
-  backupJobs                 BackupJob[]              @relation("backupCreator")
+  affaireValidations          AffaireValidation[]      @relation("validationDecider")
+  negotiationsCreated         AffaireNegotiation[]     @relation("negotiationCreator")
+  treatyVersionsCreated       TreatyParameterVersion[] @relation("tpvCreator")
+  liquidationsCreated         TraiteLiquidation[]      @relation("liqCreator")
+  liquidationsValidated       TraiteLiquidation[]      @relation("liqValidator")
+  sinistresValidated          Sinistre[]               @relation("sinistreValidator")
+  sinistresReglementVerified  Sinistre[]               @relation("sinistreReglementChecker")
+  sinistreAudits              SinistreAudit[]          @relation("sinistreAuditUser")
+  sinistrePaymentsRecorded    SinistrePayment[]        @relation("sinistrePaymentRecorder")
+  sinistreRecoveriesCancelled SinistreRecovery[]       @relation("sinistreRecoveryCanceller")
+  lossEventsCreated           LossEvent[]              @relation("lossEventCreator")
+  encaissementsValidated      Encaissement[]           @relation("encValidator")
+  decaissementsApproved       Decaissement[]           @relation("decApprover")
+  settlementsValidated        Settlement[]             @relation("settlementValidator")
+  ordresValidated             OrdrePaiement[]          @relation("ordreValidator")
+  fiscalPeriodsClosed         FiscalPeriod[]           @relation("fiscalCloser")
+  journalEntriesValidated     JournalEntry[]           @relation("jeValidator")
+  exportBatches               ExportBatch[]            @relation("batchExporter")
+  integrationExports          IntegrationExport[]      @relation("integExporter")
+  bordereauxCreated           Bordereau[]              @relation("bordCreator")
+  bordereauxValidated         Bordereau[]              @relation("bordValidator")
+  bordereauxAnnulled          Bordereau[]              @relation("bordAnnuler")
+  bordereauPaymentsRecorded   BordereauPayment[]       @relation("bpRecorder")
+  documentsUploaded           Document[]               @relation("docUploader")
+  documentVersionsUploaded    DocumentVersion[]        @relation("docVersionUploader")
+  documentSharesReceived      DocumentShare[]          @relation("docShareUser")
+  documentAccessLogs          DocumentAccessLog[]      @relation("docAccessUser")
+  dataTransferJobs            DataTransferJob[]        @relation("dtjCreator")
+  backupJobs                  BackupJob[]              @relation("backupCreator")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -960,6 +986,7 @@ model Reassureur {
   sinistrePaymentParticipations SinistrePaymentParticipation[]
   sinistreEvents                SinistreEvent[]
   recoveries                    SinistreRecovery[]
+  notificationOutbox            SinistreNotificationOutbox[]
   encaissements                 Encaissement[]
   decaissements                 Decaissement[]
   ordresPaiement                OrdrePaiement[]
@@ -1285,26 +1312,31 @@ model GuaranteeLine {
 // Client: "pas de XOL sans PMD" => pmd is REQUIRED. epi / tauxPrime are NOT confirmed as mandatory => optional (v4).
 // [CDC p.2] primeAnnuelle = tauxPrime x EPI when both are known; otherwise an explicitly agreed amount is required.
 model NonProportionalLine {
-  id                    String                     @id @default(uuid())
-  traiteId              String?
-  traite                TraiteAffaire?             @relation(fields: [traiteId], references: [id], onDelete: Cascade)
-  facultativeId         String?
-  facultative           FacultativeAffaire?        @relation(fields: [facultativeId], references: [id], onDelete: Cascade)
-  ordre                 Int                        @default(0)
-  priorite              Decimal                    @db.Decimal(20, 3)
-  pmd                   Decimal                    @db.Decimal(20, 3)
-  portee                Decimal                    @db.Decimal(20, 3)
-  epi                   Decimal?                   @db.Decimal(20, 3)
-  tauxPrime             Decimal?                   @db.Decimal(7, 4)
-  tauxCommissionCedante Decimal                    @default(0) @db.Decimal(7, 4) // default for placements; placement rate is authoritative
-  tauxCommissionArs     Decimal                    @default(0) @db.Decimal(7, 4)
-  primeAnnuelle         Decimal                    @db.Decimal(20, 3)
-  commissionCedante     Decimal                    @default(0) @db.Decimal(20, 3)
-  commissionArs         Decimal                    @default(0) @db.Decimal(20, 3)
-  primeNette            Decimal                    @db.Decimal(20, 3)
-  placements            NonProportionalPlacement[]
-  createdAt             DateTime                   @default(now())
-  updatedAt             DateTime                   @updatedAt
+  id                            String                         @id @default(uuid())
+  traiteId                      String?
+  traite                        TraiteAffaire?                 @relation(fields: [traiteId], references: [id], onDelete: Cascade)
+  facultativeId                 String?
+  facultative                   FacultativeAffaire?            @relation(fields: [facultativeId], references: [id], onDelete: Cascade)
+  ordre                         Int                            @default(0)
+  priorite                      Decimal                        @db.Decimal(20, 3)
+  pmd                           Decimal                        @db.Decimal(20, 3)
+  portee                        Decimal                        @db.Decimal(20, 3)
+  epi                           Decimal?                       @db.Decimal(20, 3)
+  tauxPrime                     Decimal?                       @db.Decimal(7, 4)
+  tauxCommissionCedante         Decimal                        @default(0) @db.Decimal(7, 4) // default for placements; placement rate is authoritative
+  tauxCommissionArs             Decimal                        @default(0) @db.Decimal(7, 4)
+  primeAnnuelle                 Decimal                        @db.Decimal(20, 3)
+  commissionCedante             Decimal                        @default(0) @db.Decimal(20, 3)
+  commissionArs                 Decimal                        @default(0) @db.Decimal(20, 3)
+  primeNette                    Decimal                        @db.Decimal(20, 3)
+  placements                    NonProportionalPlacement[]
+  // v5: claims are computed and recorded per layer
+  sinistreParticipations        SinistreParticipation[]
+  sinistrePaymentParticipations SinistrePaymentParticipation[]
+  sinistreRecoveries            SinistreRecovery[]
+  bordereauLines                BordereauLine[]
+  createdAt                     DateTime                       @default(now())
+  updatedAt                     DateTime                       @updatedAt
 
   @@index([traiteId, ordre])
   @@index([facultativeId, ordre])
@@ -1405,27 +1437,27 @@ model TraiteAffaire {
 // [DB-RULE] rubrique must belong to the same traité; sinistres / situation lines pointing here must belong
 // to the same affaire (sql/04)
 model TraiteSection {
-  id                String                   @id @default(uuid())
-  traiteId          String
-  traite            TraiteAffaire            @relation(fields: [traiteId], references: [id], onDelete: Cascade)
-  libelle           String // "1st Surplus", "Engineering"
-  formeCouverture   FormeCouverture
-  branche           String?
-  anneeSouscription Int
+  id                  String                   @id @default(uuid())
+  traiteId            String
+  traite              TraiteAffaire            @relation(fields: [traiteId], references: [id], onDelete: Cascade)
+  libelle             String // "1st Surplus", "Engineering"
+  formeCouverture     FormeCouverture
+  branche             String?
+  anneeSouscription   Int
   // Expected premium at 100% for this section; required for financial Bordereau generation.
-  primePrevisionnelle Decimal? @db.Decimal(20, 3)
+  primePrevisionnelle Decimal?                 @db.Decimal(20, 3)
   // [PR24 p.8] negotiated treaty terms "rétention compagnie, capacité traitée par forme de traité".
   // Both optional: stored as the agreed figures of this line / form / underwriting year.
-  retention         Decimal?                 @db.Decimal(20, 3)
-  capacite          Decimal?                 @db.Decimal(20, 3)
-  rubriqueId        String?
-  rubrique          TreatyAccountRubrique?   @relation(fields: [rubriqueId], references: [id])
-  ordre             Int                      @default(0)
-  placements        TraiteSectionPlacement[]
-  sinistres         Sinistre[]
-  situationLines    SituationLine[]
-  bordereauLines    BordereauLine[]
-  createdAt         DateTime                 @default(now())
+  retention           Decimal?                 @db.Decimal(20, 3)
+  capacite            Decimal?                 @db.Decimal(20, 3)
+  rubriqueId          String?
+  rubrique            TreatyAccountRubrique?   @relation(fields: [rubriqueId], references: [id])
+  ordre               Int                      @default(0)
+  placements          TraiteSectionPlacement[]
+  sinistres           Sinistre[]
+  situationLines      SituationLine[]
+  bordereauLines      BordereauLine[]
+  createdAt           DateTime                 @default(now())
 
   @@index([traiteId, ordre])
   @@index([rubriqueId])
@@ -1457,20 +1489,23 @@ model TreatyParameterVersion {
   dateDebut DateTime
   dateFin   DateTime
 
-  tauxCommissionCedante  Decimal  @db.Decimal(7, 4)
-  tauxCommissionCourtage Decimal  @db.Decimal(7, 4)
+  tauxCommissionCedante          Decimal  @db.Decimal(7, 4)
+  tauxCommissionCourtage         Decimal  @db.Decimal(7, 4)
   // [PR24 p.8] "participation aux bénéfices (PB)" is one of the negotiated treaty conditions
   tauxParticipationBeneficiaires Decimal? @db.Decimal(7, 4)
-  seuilNotification      Decimal? @db.Decimal(20, 3) // mandatory-avis threshold for this period
-  plafondGarantie        Decimal? @db.Decimal(20, 3)
-  franchiseAbsolue       Decimal? @db.Decimal(20, 3)
-  franchiseRelative      Decimal? @db.Decimal(7, 4)
-  clauseParticuliere     String?
+  // Mandatory-avis threshold for this period [CDC p.11]. Claims snapshot the version they were
+  // evaluated against (Sinistre.seuilVersionId). [OPEN] the amount it is compared with is not defined.
+  seuilNotification              Decimal? @db.Decimal(20, 3)
+  plafondGarantie                Decimal? @db.Decimal(20, 3)
+  franchiseAbsolue               Decimal? @db.Decimal(20, 3)
+  franchiseRelative              Decimal? @db.Decimal(7, 4)
+  clauseParticuliere             String?
 
   motifModification String?
-  isActive          Boolean @default(true)
+  isActive          Boolean    @default(true)
   createdByUserId   String?
-  createdByUser     User?   @relation("tpvCreator", fields: [createdByUserId], references: [id])
+  createdByUser     User?      @relation("tpvCreator", fields: [createdByUserId], references: [id])
+  sinistres         Sinistre[]
 
   createdAt DateTime @default(now())
 
@@ -1555,20 +1590,53 @@ model PmdInstalment {
 // MODULE 4 — SINISTRES
 // ============================================================
 
+// [PR24 p.12] "Réception d'un avis de sinistre de la part de la cédante et/ou du client"
+// (defined in the enum section: enum SinistreSource { CEDANTE CLIENT })
+
+// [OPEN] CDC p.2: non-proportional cover is "basée sur le sinistre ou l'évènement".
+// Optional container for event-level association. No automatic event-level recovery calculation.
+model LossEvent {
+  id          String    @id @default(uuid())
+  reference   String    @unique
+  libelle     String
+  dateDebut   DateTime
+  dateFin     DateTime?
+  description String?
+
+  createdByUserId String?
+  createdByUser   User?      @relation("lossEventCreator", fields: [createdByUserId], references: [id])
+  sinistres       Sinistre[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([dateDebut])
+  @@index([createdByUserId])
+}
+
 // [DB-RULE] sectionId (treaty / FAC_OB claims) must belong to the same affaire as the claim (sql/04)
 model Sinistre {
-  id        String         @id @default(uuid())
-  numero    String         @unique
-  affaireId String
-  affaire   Affaire        @relation(fields: [affaireId], references: [id])
-  statut    SinistreStatut @default(DECLARE)
+  id                String         @id @default(uuid())
+  numero            String         @unique
+  affaireId         String
+  affaire           Affaire        @relation(fields: [affaireId], references: [id])
+  statut            SinistreStatut @default(DECLARE)
+  sourceDeclaration SinistreSource @default(CEDANTE)
+
+  lossEventId String?
+  lossEvent   LossEvent? @relation(fields: [lossEventId], references: [id], onDelete: SetNull)
 
   // Treaty claims (netted in treaty accounts) [CDC p.11]. FAC_OB claims use the same fields (handled like a Traité).
-  sectionId         String?
-  section           TraiteSection? @relation(fields: [sectionId], references: [id])
-  anneeSouscription Int?
-  avisObligatoire   Boolean        @default(false) // amount >= active seuilNotification [SERVICE-RULE computes]
-  avisTransmisAt    DateTime? // forwarded to reinsurers (proportional)
+  sectionId                 String?
+  section                   TraiteSection?          @relation(fields: [sectionId], references: [id])
+  anneeSouscription         Int?
+  avisObligatoire           Boolean                 @default(false)
+  avisTransmisAt            DateTime?
+  seuilVersionId            String?
+  seuilVersion              TreatyParameterVersion? @relation(fields: [seuilVersionId], references: [id], onDelete: Restrict)
+  seuilNotificationApplique Decimal?                @db.Decimal(20, 3)
+  avisMontantEvalue         Decimal?                @db.Decimal(20, 3)
+  avisEvaluatedAt           DateTime?
 
   numeroPolice           String?   @map("numerPolice") // typo fixed, column name kept
   numeroSinistreCedante  String?
@@ -1594,8 +1662,8 @@ model Sinistre {
   reserves                 Decimal? @db.Decimal(20, 3)
   partReassureurs          Decimal? @db.Decimal(20, 3)
 
-  appelAuComptant Boolean   @default(false)
-  cashCall        CashCall?
+  appelAuComptant Boolean    @default(false)
+  cashCalls       CashCall[]
 
   description String?
   cause       String?
@@ -1605,10 +1673,14 @@ model Sinistre {
   recoveryMethod RecoveryMethod?
   recoveredAt    DateTime?
 
+  // Immutable snapshot of XOL layer priority/limit used for later claim payments.
+  xolTermsSnapshot Json?
+
   events         SinistreEvent[]
   participations SinistreParticipation[]
   payments       SinistrePayment[]
   saps           SinistreSap[]
+  reserveSnapshots SinistreReserveSnapshot[]
   recoveries     SinistreRecovery[]
   encaissements  Encaissement[]
   decaissements  Decaissement[]
@@ -1618,7 +1690,8 @@ model Sinistre {
 
   journalEntries JournalEntry[]
   auditRecords   SinistreAudit[]
-  documents      DocumentLink[] @relation("sinistreDocuments")
+  notificationOutbox SinistreNotificationOutbox[]
+  documents      DocumentLink[]  @relation("sinistreDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1627,13 +1700,17 @@ model Sinistre {
   @@index([sectionId])
   @@index([validatedByUserId])
   @@index([reglementCedanteVerifieParId])
+  @@index([lossEventId])
+  @@index([seuilVersionId])
+  @@index([numeroSinistreCedante])
 }
 
-// SAP "au 31-12 de chaque exercice" [CDC p.10]: one row per year, nothing overwritten
+// SAP "au 31-12 de chaque exercice" [CDC p.10]: one current snapshot per claim and exercise.
+// Corrections must retain before/after values in SinistreAudit; SAP is not inferred from reserves.
 model SinistreSap {
   id         String    @id @default(uuid())
   sinistreId String
-  sinistre   Sinistre  @relation(fields: [sinistreId], references: [id], onDelete: Cascade)
+  sinistre   Sinistre  @relation(fields: [sinistreId], references: [id], onDelete: Restrict)
   exercice   Int
   dateArrete DateTime
   reserves   Decimal   @db.Decimal(20, 3)
@@ -1641,6 +1718,19 @@ model SinistreSap {
   declaredAt DateTime?
 
   @@unique([sinistreId, exercice])
+}
+
+model SinistreReserveSnapshot {
+  id         String   @id @default(uuid())
+  sinistreId String
+  sinistre   Sinistre @relation(fields: [sinistreId], references: [id], onDelete: Restrict)
+  exercice   Int
+  dateArrete DateTime
+  reserves   Decimal  @db.Decimal(20, 3)
+  createdAt  DateTime @default(now())
+
+  @@unique([sinistreId, exercice])
+  @@index([sinistreId, exercice])
 }
 
 model SinistreEvent {
@@ -1666,63 +1756,80 @@ model SinistreEvent {
   @@index([actorId])
 }
 
-// [DB-RULE] 0 < partPct <= 100
+// [DB-RULE] 0 < partPct <= 100; one claim uses either layered or unlayered rows, never both.
+// Layer-aware uniqueness and mode consistency are enforced by the SQL contract.
 model SinistreParticipation {
-  id                   String     @id @default(uuid())
+  id                   String               @id @default(uuid())
   sinistreId           String
-  sinistre             Sinistre   @relation(fields: [sinistreId], references: [id])
+  sinistre             Sinistre             @relation(fields: [sinistreId], references: [id])
   reassureurId         String
-  reassureur           Reassureur @relation(fields: [reassureurId], references: [id])
-  partPct              Decimal    @db.Decimal(7, 4)
-  montantPart          Decimal?   @db.Decimal(20, 3)
-  isNotified           Boolean    @default(false)
+  reassureur           Reassureur           @relation(fields: [reassureurId], references: [id])
+  layerId              String?
+  layer                NonProportionalLine? @relation(fields: [layerId], references: [id], onDelete: Restrict)
+  partPct              Decimal              @db.Decimal(7, 4)
+  montantPart          Decimal?             @db.Decimal(20, 3)
+  isNotified           Boolean              @default(false)
   notifiedAt           DateTime?
   bordereauSigneRecuAt DateTime? // [PR24 p.13] reinsurer's signed claim bordereau
   reglementApprouveAt  DateTime? // approval then demande de règlement [PR24 p.13]
 
-  @@unique([sinistreId, reassureurId])
+  @@index([sinistreId])
   @@index([reassureurId])
+  @@index([layerId])
 }
 
 model SinistrePayment {
-  id             String                         @id @default(uuid())
-  sinistreId     String
-  sinistre       Sinistre                       @relation(fields: [sinistreId], references: [id], onDelete: Cascade)
-  montant100     Decimal                        @db.Decimal(20, 3)
-  datePaiement   DateTime
-  exercice       Int
-  notes          String?
-  createdAt      DateTime                       @default(now())
-  participations SinistrePaymentParticipation[]
-  bordereauLines BordereauLine[]
+  id              String                         @id @default(uuid())
+  sinistreId      String
+  sinistre        Sinistre                       @relation(fields: [sinistreId], references: [id], onDelete: Restrict)
+  montant100      Decimal                        @db.Decimal(20, 3)
+  datePaiement    DateTime
+  exercice        Int
+  notes           String?
+  createdAt       DateTime                       @default(now())
+  createdByUserId String?
+  createdByUser   User?                          @relation("sinistrePaymentRecorder", fields: [createdByUserId], references: [id])
+  reversalOfId    String?
+  reversalOf      SinistrePayment?               @relation("SinistrePaymentReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversals       SinistrePayment[]              @relation("SinistrePaymentReversal")
+  reversalReason  String?
+  participations  SinistrePaymentParticipation[]
+  bordereauLines  BordereauLine[]
 
   @@index([sinistreId, datePaiement])
+  @@index([reversalOfId])
+  @@index([createdByUserId])
 }
 
 model SinistrePaymentParticipation {
-  id           String          @id @default(uuid())
+  id           String               @id @default(uuid())
   paymentId    String
-  payment      SinistrePayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  payment      SinistrePayment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   reassureurId String
-  reassureur   Reassureur      @relation(fields: [reassureurId], references: [id])
-  partPct      Decimal         @db.Decimal(7, 4)
-  montantPart  Decimal         @db.Decimal(20, 3)
+  reassureur   Reassureur           @relation(fields: [reassureurId], references: [id])
+  layerId      String?
+  layer        NonProportionalLine? @relation(fields: [layerId], references: [id], onDelete: Restrict)
+  partPct      Decimal              @db.Decimal(7, 4)
+  montantPart  Decimal              @db.Decimal(20, 3)
 
-  @@unique([paymentId, reassureurId])
+  @@index([paymentId])
   @@index([reassureurId])
+  @@index([layerId])
 }
 
 // Per reinsurer: owed (SinistrePaymentParticipation) - recovered (here) = outstanding
-// [DB-RULE] methode ENCAISSEMENT_DIRECT => encaissementId set and compensationDecaissementId null;
-//           methode COMPENSATION        => compensationDecaissementId set and encaissementId null
-// [DB-RULE] (sql/04, AUDIT-040) the linked encaissement / décaissement / cash call must concern the same
-//           sinistre (when they carry one) and the same réassureur as the recovery
+// [DB-RULE] The method and settlement link must agree; only unpaid recoveries may be cancelled.
+// [DB-RULE] direct receipts identify this sinistre; compensating disbursements match its affaire and
+//           réassureur; linked cash-call receipts match the recovery's sinistre, réassureur and currency.
+// [OPEN] Reversing a received or compensated recovery requires an approved accounting workflow.
 model SinistreRecovery {
   id           String                 @id @default(uuid())
   sinistreId   String
   sinistre     Sinistre               @relation(fields: [sinistreId], references: [id])
   reassureurId String
   reassureur   Reassureur             @relation(fields: [reassureurId], references: [id])
+  layerId      String?
+  layer        NonProportionalLine?   @relation(fields: [layerId], references: [id], onDelete: Restrict)
   methode      RecoveryMethod
   statut       SinistreRecoveryStatut @default(ATTENDU)
   montant      Decimal                @db.Decimal(20, 3)
@@ -1731,28 +1838,37 @@ model SinistreRecovery {
   dateRecovery DateTime?
 
   cashCallId String?
-  cashCall   CashCall? @relation(fields: [cashCallId], references: [id])
+  cashCall   CashCall? @relation(fields: [cashCallId], references: [id], onDelete: Restrict)
 
   // ENCAISSEMENT_DIRECT -> the receipt
-  encaissementId String?
-  encaissement   Encaissement? @relation(fields: [encaissementId], references: [id])
+  encaissementId             String?
+  encaissement               Encaissement? @relation(fields: [encaissementId], references: [id], onDelete: Restrict)
   // COMPENSATION -> the premium payment it was deducted from
   compensationDecaissementId String?
-  compensationDecaissement   Decaissement? @relation(fields: [compensationDecaissementId], references: [id])
+  compensationDecaissement   Decaissement? @relation(fields: [compensationDecaissementId], references: [id], onDelete: Restrict)
+
+  annuleAt       DateTime?
+  annuleReason   String?
+  annuleByUserId String?
+  annuleByUser   User?     @relation("sinistreRecoveryCanceller", fields: [annuleByUserId], references: [id])
 
   createdAt DateTime @default(now())
 
   @@index([sinistreId])
   @@index([reassureurId])
+  @@index([layerId])
+  @@index([sinistreId, reassureurId, layerId, statut])
   @@index([cashCallId])
   @@index([encaissementId])
   @@index([compensationDecaissementId])
+  @@index([annuleByUserId])
+  @@unique([cashCallId])
 }
 
 // Cash call launched by the CÉDANTE for a large claim [CDC p.10, PR24 p.13]
 model CashCall {
   id         String             @id @default(uuid())
-  sinistreId String             @unique
+  sinistreId String
   sinistre   Sinistre           @relation(fields: [sinistreId], references: [id])
   statut     CashCallStatut     @default(DECLENCHE)
   initiateur CashCallInitiateur @default(CEDANTE)
@@ -1764,12 +1880,14 @@ model CashCall {
   notes          String?
 
   encaissementId String?       @unique
-  encaissement   Encaissement? @relation(fields: [encaissementId], references: [id])
+  encaissement   Encaissement? @relation(fields: [encaissementId], references: [id], onDelete: Restrict)
 
   recoveries SinistreRecovery[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([sinistreId, statut])
 }
 
 model SinistreAudit {
@@ -1785,6 +1903,30 @@ model SinistreAudit {
 
   @@index([sinistreId])
   @@index([userId])
+}
+
+model SinistreNotificationOutbox {
+  id           String                   @id @default(uuid())
+  sinistreId   String
+  sinistre     Sinistre                 @relation(fields: [sinistreId], references: [id], onDelete: Restrict)
+  reassureurId String
+  reassureur   Reassureur               @relation(fields: [reassureurId], references: [id], onDelete: Restrict)
+  subject      String
+  body         String
+  recipients   Json
+  statut       NotificationOutboxStatut @default(PENDING)
+  attempts     Int                      @default(0)
+  lastError    String?
+  sentAt       DateTime?
+  claimedAt    DateTime?
+  leaseUntil   DateTime?
+  workerToken  String?
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  @@unique([sinistreId, reassureurId])
+  @@index([statut, createdAt])
+  @@index([reassureurId])
 }
 
 // ============================================================
@@ -1997,7 +2139,7 @@ model Situation {
   bordereaux     Bordereau[]
   workflowTasks  WorkflowTask[]
   journalEntries JournalEntry[]
-  documents      DocumentLink[] @relation("situationDocuments")
+  documents      DocumentLink[]  @relation("situationDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2037,11 +2179,11 @@ model SituationLine {
   taxes               Decimal? @db.Decimal(20, 3)
   brokerage           Decimal? @db.Decimal(20, 3)
   // CREDIT side
-  primesCedees Decimal? @db.Decimal(20, 3)
-  recLiberes   Decimal? @db.Decimal(20, 3)
-  sapLiberes   Decimal? @db.Decimal(20, 3)
-  interets     Decimal? @db.Decimal(20, 3)
-  recours      Decimal? @db.Decimal(20, 3) // "Recours" column of template F/PR24/005
+  primesCedees        Decimal? @db.Decimal(20, 3)
+  recLiberes          Decimal? @db.Decimal(20, 3)
+  sapLiberes          Decimal? @db.Decimal(20, 3)
+  interets            Decimal? @db.Decimal(20, 3)
+  recours             Decimal? @db.Decimal(20, 3) // "Recours" column of template F/PR24/005
 
   description String?
 
@@ -2077,12 +2219,12 @@ model OrdrePaiement {
   dateExecution      DateTime?
   signataires        String[]
 
-  swiftReceived     Boolean   @default(false)
+  swiftReceived     Boolean        @default(false)
   swiftDocumentId   String?
-  swiftDocument     Document? @relation("ordreSwift", fields: [swiftDocumentId], references: [id])
+  swiftDocument     Document?      @relation("ordreSwift", fields: [swiftDocumentId], references: [id])
   dateValidation    DateTime?
   validatedByUserId String?
-  validatedByUser   User?     @relation("ordreValidator", fields: [validatedByUserId], references: [id])
+  validatedByUser   User?          @relation("ordreValidator", fields: [validatedByUserId], references: [id])
   decaissements     Decaissement[]
   workflowTasks     WorkflowTask[]
   documents         DocumentLink[] @relation("ordrePaiementDocuments")
@@ -2455,10 +2597,10 @@ model Bordereau {
   sinistreId  String? // claim account per sinistre/reinsurer [CDC p.19]
   sinistre    Sinistre?  @relation(fields: [sinistreId], references: [id])
 
-  cedanteId    String?
-  cedante      Cedante?    @relation(fields: [cedanteId], references: [id])
-  reassureurId String? // CESSION_REASSUREUR: one per reinsurer
-  reassureur   Reassureur? @relation(fields: [reassureurId], references: [id])
+  cedanteId           String?
+  cedante             Cedante?    @relation(fields: [cedanteId], references: [id])
+  reassureurId        String? // CESSION_REASSUREUR: one per reinsurer
+  reassureur          Reassureur? @relation(fields: [reassureurId], references: [id])
   // anneeSurvenance = year the loss occurred. The "U/w Year" of the claim account is anneeSouscription (v4 fix:
   // the v3 comment wrongly called this field "U/w Year").
   anneeSurvenance     Int?
@@ -2470,6 +2612,7 @@ model Bordereau {
   numeroCompteExterne String? // claim account "Account N°"
   // Claim account header fields [CDC p.19] that had no home before (v4)
   dateInception       DateTime? // "Inception date"
+  dateSurvenance      DateTime? // "DOL" (date of loss) [CDC p.19 claim account header]
   businessLibelle     String? // "Business"
   classeLibelle       String? // "Class"
 
@@ -2477,12 +2620,12 @@ model Bordereau {
   datePeriodeDebut DateTime?
   datePeriodeFin   DateTime?
 
-  currency         String   @default("TND")
-  currencyRef      Currency @relation(fields: [currency], references: [code])
-  montantTotal     Decimal? @db.Decimal(20, 3)
-  montantTaxes     Decimal? @db.Decimal(20, 3) // prime nette de la taxe [PR24 p.8]
-  partTotalePlacee Decimal? @db.Decimal(7, 4) // [PR24 p.8]
-  montantEnLettres String?
+  currency                 String   @default("TND")
+  currencyRef              Currency @relation(fields: [currency], references: [code])
+  montantTotal             Decimal? @db.Decimal(20, 3)
+  montantTaxes             Decimal? @db.Decimal(20, 3) // prime nette de la taxe [PR24 p.8]
+  partTotalePlacee         Decimal? @db.Decimal(7, 4) // [PR24 p.8]
+  montantEnLettres         String?
   // Frozen header totals printed on the document [PR24 p.8-9: commission revenant à la cédante locale,
   // taux et montant de commission ARS, solde net]. Snapshots: a bordereau is a legal document.
   // [SERVICE-RULE] for cession bordereaux they must equal the sum of the lines at the moment of issue.
@@ -2511,7 +2654,7 @@ model Bordereau {
   lines          BordereauLine[]
   journalEntries JournalEntry[]
   lettrageItems  LettrageItem[]
-  documents      DocumentLink[] @relation("bordereauDocuments")
+  documents      DocumentLink[]  @relation("bordereauDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2573,13 +2716,15 @@ model BordereauLine {
   bordereau   Bordereau @relation(fields: [bordereauId], references: [id])
 
   sinistreId        String?
-  sinistre          Sinistre?      @relation(fields: [sinistreId], references: [id])
+  sinistre          Sinistre?            @relation(fields: [sinistreId], references: [id])
   sinistrePaymentId String?
-  sinistrePayment   SinistrePayment? @relation(fields: [sinistrePaymentId], references: [id], onDelete: Restrict)
+  sinistrePayment   SinistrePayment?     @relation(fields: [sinistrePaymentId], references: [id], onDelete: Restrict)
   sectionId         String?
-  section           TraiteSection? @relation(fields: [sectionId], references: [id])
+  section           TraiteSection?       @relation(fields: [sectionId], references: [id])
+  layerId           String?
+  layer             NonProportionalLine? @relation(fields: [layerId], references: [id], onDelete: Restrict)
   reassureurId      String?
-  reassureur        Reassureur?    @relation(fields: [reassureurId], references: [id])
+  reassureur        Reassureur?          @relation(fields: [reassureurId], references: [id])
   anneeSouscription Int?
 
   libelle        String
@@ -2626,13 +2771,14 @@ model BordereauLine {
   currency    String   @default("TND")
   currencyRef Currency @relation(fields: [currency], references: [code])
   ordre       Int      @default(0)
+  // Cancellation releases this link; replacement transfers it to the new line.
 
   @@index([bordereauId])
   @@index([sinistreId])
+  @@index([sinistrePaymentId])
   @@index([sectionId])
   @@index([reassureurId])
-  // Cancellation releases this link; replacement transfers it to the new line.
-  @@unique([sinistrePaymentId, reassureurId])
+  @@index([layerId])
 }
 
 // ============================================================

@@ -1,5 +1,9 @@
-import { IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsNumber, IsOptional, IsString, Min } from "class-validator";
+
 export class CreateCashCallDto {
-  @IsNumber() @Min(0) montantDemande: number;
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
+  montantDemande: number;
+
   @IsOptional() @IsString() notes?: string;
 }

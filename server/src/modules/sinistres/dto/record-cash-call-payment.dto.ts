@@ -1,5 +1,10 @@
-import { IsNumber, Min } from 'class-validator';
+import { IsNumber, IsOptional, IsString, Min } from "class-validator";
 
 export class RecordCashCallPaymentDto {
-  @IsNumber() @Min(0) montantRecu: number;
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
+  montantRecu: number;
+
+  @IsString()
+  encaissementId: string;
 }
