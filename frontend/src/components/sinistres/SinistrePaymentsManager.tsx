@@ -31,8 +31,10 @@ export default function SinistrePaymentsManager({
   const [reversalAmount, setReversalAmount] = useState("");
   const [reversalReason, setReversalReason] = useState("");
   const [error, setError] = useState("");
-  const refresh = () =>
+  const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["sinistre", sinistreId] });
+    queryClient.invalidateQueries({ queryKey: ["sinistre-payment-summary", sinistreId] });
+  };
 
   const savePayment = useMutation({
     mutationFn: () => {
@@ -130,8 +132,8 @@ export default function SinistrePaymentsManager({
                   <td className="p-3">
                     <div className="space-y-1">
                       {(payment.participations ?? []).map((part) => (
-                        <div key={part.reassureurCode}>
-                          {part.reassureurCode}: {part.partPct}% —{" "}
+                        <div key={`${part.reassureurId}:${part.layerId ?? "proportional"}`}>
+                          {part.reassureur?.code ?? part.reassureurCode ?? part.reassureurId}{part.layerId ? ` · Couche ${part.layerId.slice(0, 8)}` : ""}: {part.partPct}% —{" "}
                           {formatCurrency(part.montantPart, currency)}
                         </div>
                       ))}

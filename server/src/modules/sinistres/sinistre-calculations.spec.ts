@@ -24,6 +24,177 @@ describe("calculatePaymentExerciseSummary", () => {
 });
 
 describe("calculateIncrementalXolRecovery", () => {
+  it("allocates a partial reversal by the change in cumulative layer recovery, not pro rata", () => {
+    const layer = {
+      layerId: "layer-1",
+      priority: "500.000",
+      limit: "800.000",
+      placements: [{ reassureurId: "re-1", partPct: "100.0000" }],
+    };
+    const rows = calculateXolPaymentAllocations(
+      [
+        { paymentId: "original", montant100: "1000.000" },
+        { paymentId: "reversal", montant100: "-250.000" },
+      ],
+      [layer],
+    );
+    expect(rows.map((row) => row.montantPart)).toEqual(["500.000", "-250.000"]);
+    expect(rows.reduce((sum, row) => sum + Number(row.montantPart), 0)).toBe(
+      250,
+    );
+  });
+
+  it("reverses only the remaining layer recovery after later payments consume the limit", () => {
+    const rows = calculateXolPaymentAllocations(
+      [
+        { paymentId: "first", montant100: "1000.000" },
+        { paymentId: "second", montant100: "1000.000" },
+        { paymentId: "reversal", montant100: "-250.000" },
+      ],
+      [
+        {
+          layerId: "layer-1",
+          priority: "500.000",
+          limit: "800.000",
+          placements: [{ reassureurId: "re-1", partPct: "100.0000" }],
+        },
+      ],
+    );
+    expect(rows.map((row) => row.montantPart)).toEqual([
+      "500.000",
+      "300.000",
+      "0.000",
+    ]);
+  });
+
+  it("applies successive partial reversals cumulatively", () => {
+    const rows = calculateXolPaymentAllocations(
+      [
+        { paymentId: "original", montant100: "1000.000" },
+        { paymentId: "reversal-1", montant100: "-250.000" },
+        { paymentId: "reversal-2", montant100: "-250.000" },
+      ],
+      [
+        {
+          layerId: "layer-1",
+          priority: "500.000",
+          limit: "800.000",
+          placements: [{ reassureurId: "re-1", partPct: "100.0000" }],
+        },
+      ],
+    );
+    expect(rows.map((row) => row.montantPart)).toEqual([
+      "500.000",
+      "-250.000",
+      "-250.000",
+    ]);
+  });
+
+  it("full reversal removes the full incremental recovery", () => {
+    const rows = calculateXolPaymentAllocations(
+      [
+        { paymentId: "original", montant100: "1000.000" },
+        { paymentId: "full-reversal", montant100: "-1000.000" },
+      ],
+      [
+        {
+          layerId: "layer-1",
+          priority: "500.000",
+          limit: "800.000",
+          placements: [{ reassureurId: "re-1", partPct: "100.0000" }],
+        },
+      ],
+    );
+    expect(rows.map((row) => row.montantPart)).toEqual(["500.000", "-500.000"]);
+  });
+
+  it("keeps multiple reinsurers and multiple layers separate during reversal", () => {
+    const rows = calculateXolPaymentAllocations(
+      [
+        { paymentId: "original", montant100: "2000.000" },
+        { paymentId: "reversal", montant100: "-333.333" },
+      ],
+      [
+        {
+          layerId: "layer-a",
+          priority: "500.000",
+          limit: "800.000",
+          placements: [
+            { reassureurId: "shared", partPct: "40.0000" },
+            { reassureurId: "re-a", partPct: "60.0000" },
+          ],
+        },
+        {
+          layerId: "layer-b",
+          priority: "1500.000",
+          limit: "1000.000",
+          placements: [
+            { reassureurId: "shared", partPct: "25.0000" },
+            { reassureurId: "re-b", partPct: "75.0000" },
+          ],
+        },
+      ],
+    );
+    expect(rows.some((row) => row.layerId === "layer-a")).toBe(true);
+    expect(rows.some((row) => row.layerId === "layer-b")).toBe(true);
+    expect(
+      rows.find(
+        (row) =>
+          row.paymentId === "reversal" &&
+          row.reassureurId === "shared" &&
+          row.layerId === "layer-a",
+      )?.montantPart,
+    ).toBe("0.000");
+  });
+
+  it("handles millime rounding without floating-point drift", () => {
+    const rows = calculateXolPaymentAllocations(
+      [
+        { paymentId: "original", montant100: "951.282" },
+        { paymentId: "reversal", montant100: "-951.282" },
+      ],
+      [
+        {
+          layerId: "layer-1",
+          priority: "0.000",
+          limit: "100000.000",
+          placements: [{ reassureurId: "re-1", partPct: "6.0000" }],
+        },
+      ],
+    );
+    expect(rows.map((row) => row.montantPart)).toEqual(["57.077", "-57.077"]);
+  });
+
+  it("allocates a proportional reversal to the claim part percentage", () => {
+    const original = calculateProportionalClaimShare(951.282, 6);
+    const reversal = calculateProportionalClaimShare(-951.282, 6);
+    expect(original).toBe(57.077);
+    expect(reversal).toBe(-57.077);
+  });
+
+  it("uses payment array order for chronological XOL reversal recalculation", () => {
+    const rows = calculateXolPaymentAllocations(
+      [
+        { paymentId: "older", montant100: "1000.000" },
+        { paymentId: "reversal", montant100: "-250.000" },
+        { paymentId: "later", montant100: "1000.000" },
+      ],
+      [
+        {
+          layerId: "layer-1",
+          priority: "500.000",
+          limit: "800.000",
+          placements: [{ reassureurId: "re-1", partPct: "100.0000" }],
+        },
+      ],
+    );
+    expect(rows.map((row) => `${row.paymentId}:${row.montantPart}`)).toEqual([
+      "older:500.000",
+      "reversal:-250.000",
+      "later:550.000",
+    ]);
+  });
+
   it("applies priority and limit cumulatively across separate claim payments", () => {
     const priority = 500;
     const limit = 800;

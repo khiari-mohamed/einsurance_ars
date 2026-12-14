@@ -44,6 +44,16 @@ describe("CashCallService", () => {
         create: jest.fn().mockResolvedValue({ id: "recovery-1" }),
         update: jest.fn().mockResolvedValue({ id: "recovery-1" }),
       },
+      sinistreParticipation: {
+        findMany: jest.fn().mockImplementation((args: any) => {
+          if (args?.where?.layerId?.not === null) {
+            return Promise.resolve([]);
+          }
+          return Promise.resolve([{ layerId: null }]);
+        }),
+        findFirst: jest.fn().mockResolvedValue({ id: "participation-1" }),
+        count: jest.fn().mockResolvedValue(0),
+      },
     };
     const prisma = {
       $transaction: jest.fn(
@@ -155,6 +165,54 @@ describe("CashCallService", () => {
     });
     expect(tx.sinistreEvent.create).toHaveBeenCalledTimes(1);
     expect(tx.sinistre.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects an existing XOL CashCall recovery without a layer", async () => {
+    const { tx, service } = createService();
+    tx.sinistreRecovery.findUnique.mockResolvedValue({
+      id: "recovery-1",
+      montant: 125.5,
+      reassureurId: "re-1",
+      currency: "TND",
+      layerId: null,
+    });
+
+    await expect(
+      service.recordPayment(
+        "sinistre-1",
+        "older-cash-call",
+        125.5,
+        "user-1",
+        "receipt-1",
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(tx.sinistreRecovery.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects an existing recovery that belongs to another claim", async () => {
+    const { tx, service } = createService();
+    tx.sinistreRecovery.findUnique.mockResolvedValue({
+      id: "recovery-2",
+      sinistreId: "sinistre-b",
+      montant: 125.5,
+      reassureurId: "re-1",
+      currency: "TND",
+      layerId: null,
+    });
+
+    await expect(
+      service.recordPayment(
+        "sinistre-1",
+        "older-cash-call",
+        125.5,
+        "user-1",
+        "receipt-1",
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(tx.cashCall.updateMany).not.toHaveBeenCalled();
+    expect(tx.sinistreRecovery.update).not.toHaveBeenCalled();
   });
 
   it("rejects reconciliation when an existing recovery amount differs from the receipt", async () => {

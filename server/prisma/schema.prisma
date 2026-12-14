@@ -201,6 +201,7 @@ enum NotificationOutboxStatut {
   PROCESSING
   SENT
   FAILED
+  DEAD_LETTER
 }
 
 enum SinistreEventType {
@@ -1733,6 +1734,54 @@ model SinistreReserveSnapshot {
   @@index([sinistreId, exercice])
 }
 
+model SinistreReserveSnapshotBatch {
+  id           String   @id @default(uuid())
+  exercice     Int      @unique
+  cutoff       DateTime
+  startedAt    DateTime @default(now())
+  completedAt  DateTime?
+  claimCount   Int      @default(0)
+  successCount Int      @default(0)
+  failureCount Int      @default(0)
+  status       String   @default("RUNNING")
+  ownerToken   String?
+  leaseUntil   DateTime?
+  failureDetails Json?
+  taskStatus      String   @default("PENDING")
+  taskClaimCount  Int      @default(0)
+  taskSuccessCount Int     @default(0)
+  taskFailureCount Int     @default(0)
+  taskOwnerToken  String?
+  taskLeaseUntil  DateTime?
+  taskFailureDetails Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model SinistreMigrationAudit {
+  id                String   @id @default(uuid())
+  canonicalMigration String
+  duplicateMigration String
+  resolution        String
+  createdAt         DateTime @default(now())
+
+  @@unique([canonicalMigration, duplicateMigration])
+}
+
+model SapTaskNotification {
+  id         String   @id @default(uuid())
+  exercice   Int
+  affaireId  String
+  statut     String   @default("PENDING")
+  notifiedAt DateTime?
+  lastError  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([exercice, affaireId])
+  @@index([exercice, statut])
+}
+
 model SinistreEvent {
   id         String   @id @default(uuid())
   sinistreId String
@@ -1918,6 +1967,7 @@ model SinistreNotificationOutbox {
   attempts     Int                      @default(0)
   lastError    String?
   sentAt       DateTime?
+  providerMessageId String?
   claimedAt    DateTime?
   leaseUntil   DateTime?
   workerToken  String?

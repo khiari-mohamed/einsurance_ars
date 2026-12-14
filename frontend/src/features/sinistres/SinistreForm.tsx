@@ -4,16 +4,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { sinistresApi } from "../../api/sinistres.api";
 import type { CreateSinistreDto } from "../../types/sinistre.types";
+import { useAuthStore } from "../../lib/store";
 
 export default function SinistreForm() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const canCreate = useAuthStore((s) => s.hasPermission("sinistres:create"));
 
+  const today = new Date();
+  const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const [formData, setFormData] = useState<CreateSinistreDto>({
     affaireId: "",
     numerPolice: "",
-    periodeCouverture: "",
-    dateSurvenance: new Date().toISOString().split("T")[0],
+    dateSurvenance: localToday,
     reserves: undefined,
     appelAuComptant: false,
     description: "",
@@ -24,9 +27,10 @@ export default function SinistreForm() {
 
   // Only placed affaires can carry a claim — matches the real backend guard
   // in SinistresService.create().
-  const { data: affaires } = useQuery({
-    queryKey: ["sinistres-eligible-affaires"],
+  const { data: affaires, isLoading: affairesLoading, isError: affairesError } = useQuery({
+    queryKey: ["sinistres-eligible-affaires", formData.dateSurvenance],
     queryFn: () => sinistresApi.getEligibleAffaires(formData.dateSurvenance),
+    enabled: canCreate && !!formData.dateSurvenance,
   });
 
   const selectedAffaire = affaires?.data?.find(
@@ -34,23 +38,29 @@ export default function SinistreForm() {
   );
   const selectAffaire = (affaireId: string) => {
     const affaire = affaires?.data?.find((a) => a.id === affaireId);
-    const period = affaire?.facultativeData
-      ? `${affaire.facultativeData.dateEffet.slice(0, 10)} - ${affaire.facultativeData.dateEcheance.slice(0, 10)}`
-      : affaire?.traiteData
-        ? `${affaire.traiteData.dateEffet.slice(0, 10)} - ${affaire.traiteData.dateEcheance.slice(0, 10)}`
-        : "";
     setFormData({
       ...formData,
       affaireId,
+      sectionId: undefined,
+      anneeSouscription: undefined,
       numerPolice: affaire?.facultativeData?.numeroPoliceCedante ?? "",
-      periodeCouverture: period,
+      periodeCouvertureDebut:
+        affaire?.facultativeData?.dateEffet?.slice(0, 10) ??
+        affaire?.traiteData?.dateEffet?.slice(0, 10),
+      periodeCouvertureFin:
+        affaire?.facultativeData?.dateEcheance?.slice(0, 10) ??
+        affaire?.traiteData?.dateEcheance?.slice(0, 10),
     });
   };
+  const selectedTreatySection = selectedAffaire?.traiteData?.sections?.find(
+    (section) => section.id === formData.sectionId,
+  );
 
   const createMutation = useMutation({
     mutationFn: (data: CreateSinistreDto) => sinistresApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["sinistres"] });
+      queryClient.invalidateQueries({ queryKey: ["sinistres-kpis"] });
       navigate("/sinistres");
     },
   });
@@ -61,8 +71,30 @@ export default function SinistreForm() {
       alert("Veuillez sélectionner une affaire");
       return;
     }
+    if (
+      selectedAffaire &&
+      selectedAffaire.type !== "FACULTATIVE" &&
+      (selectedAffaire.traiteData?.sections?.length ?? 0) > 0 &&
+      !selectedTreatySection
+    ) {
+      alert("Veuillez sélectionner la section du traité concernée.");
+      return;
+    }
+    if (
+      formData.periodeCouvertureDebut &&
+      formData.periodeCouvertureFin &&
+      (formData.dateSurvenance < formData.periodeCouvertureDebut ||
+        formData.dateSurvenance > formData.periodeCouvertureFin)
+    ) {
+      alert("La date de survenance doit être comprise dans la période de couverture.");
+      return;
+    }
     createMutation.mutate(formData);
   };
+
+  if (!canCreate) {
+    return <div role="alert" className="m-8 rounded-2xl border p-6">Vous n’avez pas l’autorisation de déclarer un sinistre.</div>;
+  }
 
   return (
     <div className="p-8">
@@ -82,6 +114,13 @@ export default function SinistreForm() {
         onSubmit={handleSubmit}
         className="bg-card rounded-[var(--radius)] border border-border p-6 space-y-6"
       >
+        {affairesError && <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">Impossible de charger les affaires placées pour cette date. Vérifiez votre accès et réessayez.</p>}
+        {affairesLoading && <p className="text-sm text-muted-foreground">Chargement des affaires placées…</p>}
+        {createMutation.isError && (
+          <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
+            {(createMutation.error as any)?.response?.data?.message ?? "La déclaration du sinistre a échoué."}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-6">
           <div>
             <label className="block text-sm font-medium text-foreground mb-2">
@@ -116,6 +155,44 @@ export default function SinistreForm() {
             </div>
           )}
 
+          {selectedAffaire && selectedAffaire.type !== "FACULTATIVE" &&
+            (selectedAffaire.traiteData?.sections?.length ?? 0) > 0 && (
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-2">
+                  Section du traité *
+                </label>
+                <select
+                  required
+                  value={formData.sectionId ?? ""}
+                  onChange={(event) => {
+                    const section = selectedAffaire.traiteData?.sections?.find(
+                      (item) => item.id === event.target.value,
+                    );
+                    setFormData({
+                      ...formData,
+                      sectionId: section?.id,
+                      anneeSouscription: section?.anneeSouscription,
+                    });
+                  }}
+                  className="w-full border border-border bg-background rounded-2xl px-3 py-2"
+                >
+                  <option value="">Sélectionner une section</option>
+                  {selectedAffaire.traiteData?.sections?.map((section) => (
+                    <option key={section.id} value={section.id}>
+                      {section.libelle} · {section.formeCouverture}
+                      {section.branche ? ` · ${section.branche}` : ""}
+                      {` · ${section.anneeSouscription}`}
+                    </option>
+                  ))}
+                </select>
+                {selectedTreatySection && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    L’année de souscription {selectedTreatySection.anneeSouscription} est reprise automatiquement.
+                  </p>
+                )}
+              </div>
+            )}
+
           <div>
             <label className="block text-sm font-medium text-foreground mb-2">
               N° Police Cédante
@@ -132,6 +209,18 @@ export default function SinistreForm() {
 
           <div>
             <label className="block text-sm font-medium text-foreground mb-2">
+              N° de sinistre chez la cédante
+            </label>
+            <input
+              type="text"
+              value={formData.numeroSinistreCedante ?? ""}
+              onChange={(e) => setFormData({ ...formData, numeroSinistreCedante: e.target.value })}
+              className="w-full border border-border bg-background rounded-2xl px-3 py-2"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-2">
               Date Survenance *
             </label>
             <input
@@ -139,7 +228,10 @@ export default function SinistreForm() {
               type="date"
               value={formData.dateSurvenance}
               onChange={(e) =>
-                setFormData({ ...formData, dateSurvenance: e.target.value })
+                setFormData({
+                  ...formData,
+                  dateSurvenance: e.target.value,
+                })
               }
               className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
             />
@@ -149,15 +241,10 @@ export default function SinistreForm() {
             <label className="block text-sm font-medium text-foreground mb-2">
               Période de Couverture
             </label>
-            <input
-              type="text"
-              placeholder="ex. 01/01/2026 - 31/12/2026"
-              value={formData.periodeCouverture}
-              onChange={(e) =>
-                setFormData({ ...formData, periodeCouverture: e.target.value })
-              }
-              className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <input aria-label="Début de couverture" type="date" value={formData.periodeCouvertureDebut ?? ""} readOnly className="w-full border border-border bg-muted rounded-2xl px-3 py-2" />
+              <input aria-label="Fin de couverture" type="date" value={formData.periodeCouvertureFin ?? ""} readOnly className="w-full border border-border bg-muted rounded-2xl px-3 py-2" />
+            </div>
           </div>
 
           <div>
@@ -166,6 +253,7 @@ export default function SinistreForm() {
             </label>
             <input
               type="number"
+              min="0"
               step="0.001"
               value={formData.reserves ?? ""}
               onChange={(e) =>

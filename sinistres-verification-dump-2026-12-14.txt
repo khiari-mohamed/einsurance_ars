@@ -208,6 +208,108 @@ FIXES APPLIED
 31. V7 reserve snapshot cutoff
     Year-end reserve capture is timestamped at 08:00 on December 31, matching
     the scheduled capture time, instead of incorrectly using 23:59:59. This protects against concurrent recovery and
+
+32. V9 XOL CashCall recovery allocation
+    A CashCall direct recovery now requires exactly one identified XOL layer
+    when the claim has layered participation; otherwise a proportional claim
+    may retain a null layer. Existing XOL recoveries are checked against a
+    valid claim participation for their reinsurer and layer.
+
+33. V9 outbox stale-worker protection
+    Notification success and failure status changes are now guarded by the
+    worker token. Participation is marked notified only after the current
+    worker successfully changes the outbox row to SENT.
+
+34. V9 analytics currency totals
+    Mixed-currency nominal totals were removed from KPIs and aging output.
+    Evolution, cedante ranking and status distribution remain grouped by
+    currency. Cedante ranking is a cedante/currency combination, not a
+    cross-currency total.
+
+35. V9 reserve snapshot batch audit
+    Year-end reserve capture now creates/updates a snapshot batch with cutoff,
+    claim count, success count, failure count and completed status. Partial
+    capture failures are visible instead of being silent. This protects against concurrent recovery and
+
+36. V10 legacy XOL and retry-limit hardening
+    Existing CashCall recoveries on layered claims must now identify a valid
+    layer and cannot remain null-layer historical records. Notification
+    exhausted jobs are promoted to DEAD_LETTER and initial missing-email jobs
+    remain FAILED. Stale workers still cannot mark participation after losing
+    the token-guarded SENT update. This protects against concurrent recovery and
+
+37. V11 existing recovery claim ownership
+    CashCall reconciliation now rejects an existing SinistreRecovery whose
+    sinistreId differs from the requested claim. This closes historical
+    cross-claim link corruption.
+
+38. V11 snapshot rerun safety
+    Reserve snapshot batches stop after a completed batch. A new run cannot
+    silently mix completed snapshots with later reserve values. Snapshot
+    writes use repeatable-read claim reads and batch success/failure counts.
+
+39. V11 SAP treaty activity
+    Non-proportional treaty SAP selection now filters by active affaire,
+    consistent with facultative XOL selection. This protects against concurrent recovery and
+
+40. V13 review corrections
+    CashCall existing-recovery validation now happens before the CashCall
+    update. Legacy snapshot batch states COMLETED_WITH_ERRORS and FAILED are
+    not automatically resumed. Stale or expired RUNNING batches can only be
+    reclaimed through lease/lock rules. SMTP delivery uses a stable
+    delivery key and provider IDempotency data is not fabricated. This protects against concurrent recovery and
+
+41. V15 SAP task generation reliability
+   Task-generation workers now claim snapshot batches with an atomic
+   updateMany and increment taskClaimCount only on successful claim.
+   Final task completion/failure updates are guarded by taskOwnerToken.
+   Eligible affairs are retried independently; existing tasks are treated as
+   confirmed present rather than duplicated. SAP task notifications use an
+   idempotent SapTaskNotification record and are not sent repeatedly. This protects against concurrent recovery and
+
+41. V14 reliability and data-integrity hardening
+    The reserve snapshot advisory lock now passes a complete lock-key string
+    as a Prisma parameter. Legacy RUNNING batches with existing snapshots are
+    moved to REQUIRES_RECONCILIATION and not automatically resumed.
+    SAP task-generation state is persisted separately from snapshot completion.
+    Email delivery accepts detailed provider result metadata and uses a stable
+    delivery key/header; provider response IDs are stored only when the
+    provider returns an actual identifier.
+    The duplicate V12 migration audit is retained and documented. This protects against concurrent recovery and
+
+42. V18 XOL reversal test coverage
+   No Sinistres service or database implementation logic was changed.
+   V18 adds focused test coverage only in:
+   - server/src/modules/sinistres/sinistre-calculations.spec.ts
+   - server/src/modules/sinistres/sinistre-payment-ledger.service.spec.ts
+
+   Added test blocks:
+   - successive partial reversals;
+   - full reversal after partial reversal;
+   - multiple reinsurers and multiple XOL layers;
+   - same reinsurer across multiple layers;
+   - millime rounding;
+   - proportional layerless reversal;
+   - chronological XOL recalculation;
+   - concurrent reversal attempts.
+
+   The service-level ledger fixture was corrected to represent a real XOL
+   line with priority, limit and reinsurer placement. The old XOL test
+   expectation was corrected from "-50.000" to "-100.000" for the
+   1000.000 payment / 40.0000% placement fixture.
+
+40. V12 reserve snapshot batch hardening
+    Reserve snapshot work uses a PostgreSQL advisory lock per exercise,
+    terminal completed/error/reconciliation batch states, explicit owner
+    lease fields, and no silent rerun of completed or reconciliatory batches.
+    Early reserve-manual SAP adjustment no longer creates/updates the
+    official year-end reserve snapshot.
+
+41. V12 notification delivery-key hardening
+    Outbox sends now carry a provider delivery key and message ID. The worker
+    only marks participation notified after a token-guarded SENT update
+    succeeds. This improves reconciliation but does not claim exactly-once
+    delivery without provider support. This protects against concurrent recovery and
    reversal ceiling breaches.
 
 LATEST CHANGESET FILE MAP
@@ -338,32 +440,54 @@ Disposable PostgreSQL integration test:
 
 CURRENT VERIFICATION
 
-- Focused Sinistres Jest after the V7 corrections:
-  exit code 0; 5 suites passed; 32 tests passed.
-- Full backend Jest after the latest code changes: exit code 0; 34 suites
-  passed, 3 skipped; 289 tests passed, 14 skipped.
-- No build command was run in this pass, as requested. Backend and frontend
-  source was not compiled in this final verification.
+- Focused Sinistres Jest after V18:
+  exit code 0; 6 suites passed; 48 tests passed.
+- Full backend Jest after V18:
+  exit code 0; 35 suites passed, 3 skipped; 305 passed, 14 skipped.
+  Command: npm test -- --runInBand
+- V18 focused Sinistres command:
+  node .\\node_modules\\jest\\bin\\jest.js --no-cache --runInBand
+  --runTestsByPath
+  src\\modules\\sinistres\\cash-call.service.spec.ts
+  src\\modules\\sinistres\\sinistre-cron.service.spec.ts
+  src\\modules\\sinistres\\sinistre-workflow.service.spec.ts
+  src\\modules\\sinistres\\sinistre-payment-ledger.service.spec.ts
+  src\\modules\\sinistres\\sinistre-calculations.spec.ts
+  src\\modules\\sinistres\\sinistre-sap-audit.service.spec.ts
+- Backend build: exit code 0; nest build passed.
 - Prisma schema validation: exit code 0.
 - git diff --check: exit code 0.
 - PostgreSQL integration tests: skipped; required disposable database URL and
   fixture IDs are not configured. The suite reports the exact missing
   environment variables at test startup.
+- Docker daemon: unavailable and Docker Desktop executable was not found;
+  no disposable PostgreSQL container or migration replay was started.
 - Full migration replay was not run in this latest verification. A prior
   supplied report claimed a 48-migration replay on PostgreSQL 16.1, but that
   run was not repeated or independently verified in this checkout session.
-- Prisma migration status found 55 migrations. The V3, V4, V6 and V7 migrations,
+- 63 migration files are present. V15 migrations
+  `20261215100000_sinistres_v15_task_generation` and
+  `20261215110000_sinistres_v15_notification_reliability` were deployed
+  successfully before the local PostgreSQL server stopped.
+  The V3 through V14 migration set was previously applied with
+  `prisma migrate deploy`.
   `20261214120000_sinistres_v3_blocker_fixes`,
   `20261214130000_sinistres_v4_release_hardening`,
-  `20261214140000_sinistres_v6_outbox_and_reconciliation`, and
-  `20261214150000_sinistres_v7_release_hardening`, were applied with
-  `prisma migrate deploy`.
-- Deployment verification: `prisma migrate status` reports
-  "Database schema is up to date"; 55 migrations are found and zero remain
-  pending.
+  `20261214140000_sinistres_v6_outbox_and_reconciliation`,
+  `20261214150000_sinistres_v7_release_hardening`, and
+  `20261214160000_sinistres_v9_hardening`,
+  `20261214170000_sinistres_v10_hardening`,
+  `20261214180000_sinistres_v12_hardening`,
+  `20261214190000_sinistres_v12_hardening`, and
+  `20261214191000_sinistres_v13_duplicate_migration_audit`,
+-  `20261215090000_sinistres_v14_hardening`.
+- The local PostgreSQL server stopped before a final post-V15
+  `prisma migrate status` could be completed. No migration status claim is
+  made for the stopped database beyond the successful V15 deploy output.
 - No production database was migrated. The applied database is the configured
   local application database `ars_reinsurance`.
-- No frontend file was edited and no build command was run in this pass.
+- No frontend file was edited. The backend build ran and passed; no frontend
+  build was run.
 
 REVIEW STATUS: NOT READY TO FREEZE
 
@@ -392,8 +516,8 @@ The following work or evidence is still outstanding:
   integration run remain unverified.
 - The configured local application database `ars_reinsurance` was migrated.
   No production database was migrated.
-- No frontend file was edited and no frontend or backend build was run in the
-  final pass.
+- No frontend file was edited. The backend build ran successfully; no
+  frontend build was run.
 
 The source-level tests and builds pass, but the Sinistres database-integrity
 work is not fully validated or production-ready. Do not freeze or apply these

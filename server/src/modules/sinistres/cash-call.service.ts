@@ -198,6 +198,64 @@ export class CashCallService {
         }
       }
 
+      const existingRecovery = encaissementId
+        ? await tx.sinistreRecovery.findUnique({
+            where: { cashCallId },
+          })
+        : null;
+      if (encaissementId && existingRecovery) {
+        if (existingRecovery.sinistreId !== sinistreId) {
+          throw new BadRequestException(
+            "La récupération liée au CashCall appartient à un autre sinistre.",
+          );
+        }
+        const sinistre = await tx.sinistre.findUnique({
+          where: { id: sinistreId },
+          include: { affaire: true },
+        });
+        const receipt = await tx.encaissement.findUnique({
+          where: { id: encaissementId },
+        });
+        if (!sinistre || !receipt) {
+          throw new BadRequestException(
+            "L’encaissement du CashCall est introuvable.",
+          );
+        }
+        const claimIsLayered =
+          (await tx.sinistreParticipation.count({
+            where: { sinistreId, layerId: { not: null } },
+          })) > 0;
+        if (claimIsLayered && !existingRecovery.layerId) {
+          throw new BadRequestException(
+            "Une récupération CashCall XOL historique doit identifier une couche.",
+          );
+        }
+        if (
+          existingRecovery.layerId &&
+          !(await tx.sinistreParticipation.findFirst({
+            where: {
+              sinistreId,
+              reassureurId: receipt.reassureurId!,
+              layerId: existingRecovery.layerId,
+            },
+            select: { id: true },
+          }))
+        ) {
+          throw new BadRequestException(
+            "La récupération CashCall ne correspond pas à une participation de couche valide.",
+          );
+        }
+        if (
+          Number(existingRecovery.montant) !== Number(montantRecu) ||
+          existingRecovery.reassureurId !== receipt.reassureurId ||
+          existingRecovery.currency !== receipt.currency
+        ) {
+          throw new BadRequestException(
+            "Le montant, le réassureur ou la devise du CashCall ne correspond pas à la récupération existante.",
+          );
+        }
+      }
+
       const update = await tx.cashCall.updateMany({
         where: {
           id: cashCallId,
@@ -230,15 +288,6 @@ export class CashCallService {
           where: { cashCallId },
         });
         if (existingRecovery) {
-          if (
-            Number(existingRecovery.montant) !== Number(montantRecu) ||
-            existingRecovery.reassureurId !== receipt.reassureurId ||
-            existingRecovery.currency !== receipt.currency
-          ) {
-            throw new BadRequestException(
-              "Le montant, le réassureur ou la devise du CashCall ne correspond pas à la récupération existante.",
-            );
-          }
           await tx.sinistreRecovery.update({
             where: { id: existingRecovery.id },
             data: {
@@ -248,10 +297,44 @@ export class CashCallService {
             },
           });
         } else {
+          const claimLayerParticipations =
+            await tx.sinistreParticipation.findMany({
+              where: {
+                sinistreId,
+                layerId: { not: null },
+              },
+              select: { layerId: true, reassureurId: true },
+              distinct: ["layerId", "reassureurId"],
+            });
+          const reinsurerLayers = await tx.sinistreParticipation.findMany({
+            where: {
+              sinistreId,
+              reassureurId: receipt.reassureurId,
+              layerId: { not: null },
+            },
+            select: { layerId: true },
+            distinct: ["layerId"],
+          });
+          const distinctLayerIds = [
+            ...new Set(
+              reinsurerLayers
+                .map((participation) => participation.layerId)
+                .filter((value): value is string => Boolean(value)),
+            ),
+          ];
+          if (
+            claimLayerParticipations.length > 0 &&
+            distinctLayerIds.length !== 1
+          ) {
+            throw new BadRequestException(
+              "Une récupération CashCall XOL exige exactement une couche identifiable.",
+            );
+          }
           await tx.sinistreRecovery.create({
             data: {
               sinistreId,
               reassureurId: receipt.reassureurId,
+              layerId: distinctLayerIds[0] ?? null,
               methode: "ENCAISSEMENT_DIRECT",
               statut: "RECU",
               montant: montantRecu,

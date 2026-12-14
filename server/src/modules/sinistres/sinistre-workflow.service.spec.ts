@@ -279,7 +279,12 @@ describe("Sinistre workflow transitions", () => {
   });
 
   it("claims and sends an exact notification outbox payload only once", async () => {
-    const email = { send: jest.fn().mockResolvedValue(undefined) };
+    const email = {
+      sendDetailed: jest.fn().mockResolvedValue({
+        success: true,
+        messageId: "provider-real-id",
+      }),
+    };
     const prisma = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: "outbox-1" }]),
       sinistreNotificationOutbox: {
@@ -311,10 +316,12 @@ describe("Sinistre workflow transitions", () => {
       processed: 1,
       failed: 0,
     });
-    expect(email.send).toHaveBeenCalledWith(
+    expect(email.sendDetailed).toHaveBeenCalledWith(
       ["reassurer@example.test"],
       "Avis exact",
       "<h2>Avis exact</h2>",
+      undefined,
+      "outbox-1",
     );
   });
 

@@ -13,6 +13,8 @@ import type {
   SinistreEvent,
   SinistreStatut,
   SinistrePayment,
+  SinistreRecovery,
+  RecoveryMethod,
   CreateSinistrePaymentDto,
   UpdateSinistrePaymentDto,
   ReverseSinistrePaymentDto,
@@ -38,6 +40,15 @@ export interface SinistresListResponse {
   page: number;
   limit: number;
   totalPages: number;
+}
+
+export interface CreateSinistreRecoveryDto {
+  reassureurId: string;
+  layerId?: string;
+  methode: RecoveryMethod;
+  montant: number;
+  encaissementId?: string;
+  compensationDecaissementId?: string;
 }
 
 export const sinistresApi = {
@@ -73,6 +84,26 @@ export const sinistresApi = {
     api.patch<Sinistre>(`/sinistres/${id}/declare-reassureurs`, { note }),
   markRecovery: (id: string, note?: string) =>
     api.patch<Sinistre>(`/sinistres/${id}/recovery`, { note }),
+  comptabilize: (id: string, note?: string) =>
+    api.patch<Sinistre>(`/sinistres/${id}/comptabilise`, { note }),
+  createRecovery: (id: string, data: CreateSinistreRecoveryDto) =>
+    api.post<SinistreRecovery>(`/sinistres/${id}/recoveries`, data),
+  settleRecovery: (
+    id: string,
+    recoveryId: string,
+    data: { encaissementId?: string; compensationDecaissementId?: string },
+  ) =>
+    api.patch<SinistreRecovery>(
+      `/sinistres/${id}/recoveries/${recoveryId}/settle`,
+      data,
+    ),
+  cancelRecovery: (id: string, recoveryId: string, reason: string) =>
+    api.patch<SinistreRecovery>(
+      `/sinistres/${id}/recoveries/${recoveryId}/cancel`,
+      { reason },
+    ),
+  finalizeRecovery: (id: string, note?: string) =>
+    api.patch<Sinistre>(`/sinistres/${id}/recoveries/finalize`, { note }),
   close: (id: string, note?: string) =>
     api.patch<Sinistre>(`/sinistres/${id}/close`, { note }),
 

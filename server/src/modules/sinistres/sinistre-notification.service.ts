@@ -276,6 +276,16 @@ export class SinistreNotificationService {
     failed: number;
   }> {
     const workerToken = randomUUID();
+    await this.prisma.sinistreNotificationOutbox.updateMany({
+      where: {
+        attempts: { gte: 5 },
+        statut: { in: ["PENDING", "PROCESSING", "FAILED"] },
+      },
+      data: {
+        statut: "DEAD_LETTER",
+        lastError: "Retry limit reached",
+      },
+    });
     const claimed = await this.prisma.$queryRaw<Array<{ id: string }>>`
       UPDATE "SinistreNotificationOutbox"
       SET "statut" = 'PROCESSING'::"NotificationOutboxStatut",
@@ -331,12 +341,17 @@ export class SinistreNotificationService {
         continue;
       }
       try {
-        await this.email.send(
+        const sendResult = await this.email.sendDetailed(
           recipients,
           job.subject,
           job.body || `[ARS] Avis de sinistre ${job.sinistre.numero}`,
+          undefined,
+          job.id,
         );
-        await this.prisma.sinistreNotificationOutbox.updateMany({
+        if (!sendResult.success) {
+          throw new Error("SMTP provider rejected or failed the delivery");
+        }
+        const sent = await this.prisma.sinistreNotificationOutbox.updateMany({
           where: {
             id: job.id,
             workerToken: { equals: workerToken },
@@ -344,29 +359,40 @@ export class SinistreNotificationService {
           data: {
             statut: "SENT",
             sentAt: new Date(),
+            providerMessageId: sendResult.messageId ?? null,
             lastError: null,
           },
         });
-        await this.prisma.sinistreParticipation.updateMany({
-          where: {
-            sinistreId: job.sinistreId,
-            reassureurId: job.reassureurId,
-          },
-          data: { isNotified: true, notifiedAt: new Date() },
-        });
+        if (sent.count === 1) {
+          await this.prisma.sinistreParticipation.updateMany({
+            where: {
+              sinistreId: job.sinistreId,
+              reassureurId: job.reassureurId,
+            },
+            data: { isNotified: true, notifiedAt: new Date() },
+          });
+        } else {
+          failed++;
+          continue;
+        }
         processed++;
       } catch (error) {
-        await this.prisma.sinistreNotificationOutbox.updateMany({
-          where: {
-            id: job.id,
-            workerToken: { equals: workerToken },
-          },
-          data: {
-            statut: "FAILED",
-            lastError:
-              error instanceof Error ? error.message : "Erreur d’envoi email",
-          },
-        });
+        const failedUpdate =
+          await this.prisma.sinistreNotificationOutbox.updateMany({
+            where: {
+              id: job.id,
+              workerToken: { equals: workerToken },
+            },
+            data: {
+              statut: job.attempts >= 5 ? "DEAD_LETTER" : "FAILED",
+              lastError:
+                error instanceof Error ? error.message : "Erreur d’envoi email",
+            },
+          });
+        if (failedUpdate.count === 0) {
+          failed++;
+          continue;
+        }
         failed++;
       }
     }

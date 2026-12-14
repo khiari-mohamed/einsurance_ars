@@ -8,6 +8,7 @@ import {
   Clock,
   XCircle,
   ShieldCheck,
+  Calculator,
   Undo2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -15,6 +16,7 @@ import { sinistresApi } from "../../api/sinistres.api";
 import type { Sinistre, SinistreStatut } from "../../types/sinistre.types";
 import { STATUT_LABELS, STATUT_COLORS } from "../../types/sinistre.types";
 import { formatCurrency } from "../../lib/currency";
+import { useAuthStore } from "../../lib/store";
 
 const STATUT_ICONS: Record<SinistreStatut, any> = {
   DECLARE: AlertCircle,
@@ -23,19 +25,22 @@ const STATUT_ICONS: Record<SinistreStatut, any> = {
   VALIDE: CheckCircle,
   REJETE: XCircle,
   DECLARE_REASSUREURS: ShieldCheck,
+  COMPTABILISE: Calculator,
   EN_RECUPERATION: Clock,
   RECUPERE: Undo2,
+  FLUX_COMPTABILISES: Calculator,
   CLOS: CheckCircle,
 };
 
 export default function SinistresList() {
   const navigate = useNavigate();
+  const canCreate = useAuthStore((s) => s.hasPermission("sinistres:create"));
   const [filters, setFilters] = useState<{
     statut?: SinistreStatut;
     cedanteId?: string;
   }>({});
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["sinistres", filters],
     queryFn: () => sinistresApi.getAll({ ...filters, limit: 50 }),
   });
@@ -53,13 +58,13 @@ export default function SinistresList() {
         <h1 className="font-display text-3xl font-bold text-foreground">
           Sinistres
         </h1>
-        <button
+        {canCreate && <button
           onClick={() => navigate("/sinistres/new")}
           className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-full hover:bg-primary/90"
         >
           <Plus size={20} />
           Nouveau Sinistre
-        </button>
+        </button>}
       </div>
 
       {kpis?.data && (
@@ -122,6 +127,11 @@ export default function SinistresList() {
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
         </div>
       ) : (
+        isError ? (
+          <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-sm text-destructive">
+            {(error as any)?.response?.data?.message ?? "Impossible de charger les sinistres. Vérifiez votre accès et réessayez."}
+          </div>
+        ) : (
         <div className="bg-card rounded-[var(--radius)] border border-border overflow-hidden">
           <table className="w-full">
             <thead className="bg-muted">
@@ -200,6 +210,7 @@ export default function SinistresList() {
             </div>
           )}
         </div>
+        )
       )}
     </div>
   );

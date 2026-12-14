@@ -7,6 +7,7 @@ import {
   CheckCircle,
   XCircle,
   ShieldCheck,
+  Calculator,
   Undo2,
   Lock,
   Clock,
@@ -23,6 +24,7 @@ import SinistreSAP from "./SinistreSAP";
 import CashCallManager from "./CashCallManager";
 import SinistreCommunication from "./SinistreCommunication";
 import SinistrePaymentsManager from "../../components/sinistres/SinistrePaymentsManager";
+import SinistreRecoveryManager from "../../components/sinistres/SinistreRecoveryManager";
 
 const STATUT_ICON: Record<SinistreStatut, any> = {
   DECLARE: AlertCircle,
@@ -31,8 +33,10 @@ const STATUT_ICON: Record<SinistreStatut, any> = {
   VALIDE: CheckCircle,
   REJETE: XCircle,
   DECLARE_REASSUREURS: ShieldCheck,
+  COMPTABILISE: Calculator,
   EN_RECUPERATION: Clock,
   RECUPERE: Undo2,
+  FLUX_COMPTABILISES: Calculator,
   CLOS: Lock,
 };
 
@@ -48,6 +52,7 @@ export default function SinistreDetail() {
     | "participations"
     | "sap"
     | "cashcall"
+    | "recoveries"
     | "communication"
     | "documents"
     | "timeline"
@@ -55,6 +60,11 @@ export default function SinistreDetail() {
   const [rejectNote, setRejectNote] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [settlementNote, setSettlementNote] = useState("");
+  const [workflowError, setWorkflowError] = useState("");
+  const handleWorkflowError = (error: any) =>
+    setWorkflowError(
+      error.response?.data?.message || "L’action a échoué. Rechargez le dossier et réessayez.",
+    );
 
   const { data, isLoading } = useQuery({
     queryKey: ["sinistre", id],
@@ -84,15 +94,19 @@ export default function SinistreDetail() {
     onSuccess: () => {
       invalidate();
       setSettlementNote("");
+      setWorkflowError("");
     },
+    onError: handleWorkflowError,
   });
   const submitMutation = useMutation({
     mutationFn: () => sinistresApi.submitValidation(id!),
-    onSuccess: invalidate,
+    onSuccess: () => { setWorkflowError(""); invalidate(); },
+    onError: handleWorkflowError,
   });
   const approveMutation = useMutation({
     mutationFn: () => sinistresApi.approve(id!),
-    onSuccess: invalidate,
+    onSuccess: () => { setWorkflowError(""); invalidate(); },
+    onError: handleWorkflowError,
   });
   const rejectMutation = useMutation({
     mutationFn: () => sinistresApi.reject(id!, rejectNote),
@@ -100,19 +114,29 @@ export default function SinistreDetail() {
       invalidate();
       setShowRejectForm(false);
       setRejectNote("");
+      setWorkflowError("");
     },
+    onError: handleWorkflowError,
   });
   const declareMutation = useMutation({
     mutationFn: () => sinistresApi.declareToReassureurs(id!),
-    onSuccess: invalidate,
+    onSuccess: () => { setWorkflowError(""); invalidate(); },
+    onError: handleWorkflowError,
   });
   const recoveryMutation = useMutation({
     mutationFn: () => sinistresApi.markRecovery(id!),
-    onSuccess: invalidate,
+    onSuccess: () => { setWorkflowError(""); invalidate(); },
+    onError: handleWorkflowError,
+  });
+  const comptabilizeMutation = useMutation({
+    mutationFn: () => sinistresApi.comptabilize(id!),
+    onSuccess: () => { setWorkflowError(""); invalidate(); },
+    onError: handleWorkflowError,
   });
   const closeMutation = useMutation({
     mutationFn: () => sinistresApi.close(id!),
-    onSuccess: invalidate,
+    onSuccess: () => { setWorkflowError(""); invalidate(); },
+    onError: handleWorkflowError,
   });
 
   if (isLoading) {
@@ -134,6 +158,7 @@ export default function SinistreDetail() {
     { key: "participations", label: "Participations Réassureurs" },
     { key: "sap", label: "SAP & Réserves" },
     { key: "cashcall", label: "Cash Call" },
+    { key: "recoveries", label: "Récupérations" },
     { key: "communication", label: "Communication" },
     { key: "documents", label: "Documents" },
     { key: "timeline", label: "Timeline" },
@@ -226,9 +251,11 @@ export default function SinistreDetail() {
           </div>
         </div>
         <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
-          <div className="text-sm text-gray-600">SAP Actuel</div>
+          <div className="text-sm text-gray-600">SAP au 31/12/{referenceYear}</div>
           <div className="text-2xl font-bold text-orange-600">
-            {formatCurrency(sinistre.sap ?? 0)}
+            {sinistre.saps?.some((entry) => entry.exercice === referenceYear)
+              ? formatCurrency(Number(sinistre.saps.find((entry) => entry.exercice === referenceYear)?.sap ?? 0))
+              : "Non déclaré"}
           </div>
         </div>
       </div>
@@ -267,6 +294,16 @@ export default function SinistreDetail() {
             {activeTab === "fiche" && (
               <div className="space-y-6">
                 <div className="grid grid-cols-2 gap-6">
+                  {sinistre.section && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Section du traité
+                      </label>
+                      <div className="text-lg">
+                        {sinistre.section.libelle} · {sinistre.section.formeCouverture} · {sinistre.section.anneeSouscription}
+                      </div>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       N° Police Cédante
@@ -275,10 +312,19 @@ export default function SinistreDetail() {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
+                      N° de sinistre cédante
+                    </label>
+                    <div className="text-lg">{sinistre.numeroSinistreCedante || "—"}</div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
                       Période de Couverture
                     </label>
                     <div className="text-lg">
-                      {sinistre.periodeCouverture || "—"}
+                      {sinistre.periodeCouverture ||
+                        (sinistre.periodeCouvertureDebut && sinistre.periodeCouvertureFin
+                          ? `${new Date(sinistre.periodeCouvertureDebut).toLocaleDateString("fr-FR")} – ${new Date(sinistre.periodeCouvertureFin).toLocaleDateString("fr-FR")}`
+                          : "—")}
                     </div>
                   </div>
                   <div>
@@ -384,7 +430,7 @@ export default function SinistreDetail() {
                       {sinistre.participations?.map((p) => (
                         <tr key={p.id}>
                           <td className="px-4 py-3 text-sm font-medium">
-                            {p.reassureurCode}
+                            {p.reassureur?.raisonSociale ?? p.reassureur?.code ?? p.reassureurCode ?? p.reassureurId}
                           </td>
                           <td className="px-4 py-3 text-sm">{p.partPct}%</td>
                           <td className="px-4 py-3 text-sm font-semibold">
@@ -425,11 +471,29 @@ export default function SinistreDetail() {
                 }
               />
             )}
-            {activeTab === "sap" && <SinistreSAP sinistre={sinistre} />}
+            {activeTab === "sap" && (
+              <SinistreSAP sinistre={sinistre} editable={hasPermission("sinistres:update")} />
+            )}
             {activeTab === "cashcall" && (
               <CashCallManager
                 sinistreId={sinistre.id}
                 cashCalls={sinistre.cashCalls ?? []}
+                currency={sinistre.affaire?.currency ?? "TND"}
+                appelAuComptant={sinistre.appelAuComptant}
+                editable={
+                  hasPermission("sinistres:update") &&
+                  !["CLOS", "REJETE"].includes(sinistre.statut)
+                }
+              />
+            )}
+            {activeTab === "recoveries" && (
+              <SinistreRecoveryManager
+                sinistre={sinistre}
+                editable={
+                  hasPermission("sinistres:update") &&
+                  sinistre.statut === "EN_RECUPERATION"
+                }
+                onChanged={invalidate}
               />
             )}
             {activeTab === "communication" && (
@@ -479,6 +543,7 @@ export default function SinistreDetail() {
         <div className="space-y-4">
           <div className="bg-white rounded-2xl shadow p-6">
             <h3 className="font-semibold text-lg mb-4">Actions</h3>
+            {workflowError && <p role="alert" className="mb-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{workflowError}</p>}
             <div className="space-y-2">
               {sinistre.statut === "DECLARE" &&
                 hasPermission("sinistres:update") && (
@@ -584,6 +649,17 @@ export default function SinistreDetail() {
               {sinistre.statut === "DECLARE_REASSUREURS" &&
                 hasPermission("sinistres:update") && (
                   <button
+                    onClick={() => comptabilizeMutation.mutate()}
+                    disabled={comptabilizeMutation.isPending}
+                    className="w-full flex items-center justify-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-full hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    <Calculator size={16} /> Enregistrer en comptabilité
+                  </button>
+                )}
+
+              {sinistre.statut === "COMPTABILISE" &&
+                hasPermission("sinistres:update") && (
+                  <button
                     onClick={() => recoveryMutation.mutate()}
                     disabled={recoveryMutation.isPending}
                     className="w-full flex items-center justify-center gap-2 bg-orange-600 text-white px-4 py-2 rounded-full hover:bg-orange-700 disabled:opacity-50"
@@ -592,9 +668,7 @@ export default function SinistreDetail() {
                   </button>
                 )}
 
-              {(sinistre.statut === "EN_RECUPERATION" ||
-                sinistre.statut === "RECUPERE" ||
-                sinistre.statut === "DECLARE_REASSUREURS") &&
+              {sinistre.statut === "RECUPERE" &&
                 hasPermission("sinistres:close") && (
                   <button
                     onClick={() => {

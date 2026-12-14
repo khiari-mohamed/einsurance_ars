@@ -71,15 +71,6 @@ export class SinistreAnalyticsService {
       sapByCurrency: Object.fromEntries(
         sapByCurrency.map((row) => [row.currency, Number(row.sap)]),
       ),
-      reservesTotales: reservesByCurrency.reduce(
-        (sum, row) => sum + Number(row.reserves),
-        0,
-      ),
-      partReassureursTotale: reservesByCurrency.reduce(
-        (sum, row) => sum + Number(row.partReassureurs),
-        0,
-      ),
-      sapTotal: sapByCurrency.reduce((sum, row) => sum + Number(row.sap), 0),
       year: targetYear,
     };
   }
@@ -189,16 +180,25 @@ export class SinistreAnalyticsService {
         amount: Prisma.Decimal | null;
       }>
     >`
-      SELECT c."raisonSociale" as cedante,
-             a."currency" as currency,
-             count(s.id)::bigint as count,
-             COALESCE(sum(s."partReassureurs"), 0) as amount
-      FROM "Sinistre" s
-      JOIN "Affaire" a ON a.id = s."affaireId"
-      JOIN "Cedante" c ON c.id = a."cedanteId"
-      GROUP BY c."raisonSociale", a."currency"
-      ORDER BY amount DESC
-      LIMIT ${limit}
+      WITH ranked AS (
+        SELECT c."raisonSociale" as cedante,
+               a."currency" as currency,
+               count(s.id)::bigint as count,
+               COALESCE(sum(s."partReassureurs"), 0) as amount,
+               row_number() OVER (
+                 PARTITION BY a."currency"
+                 ORDER BY COALESCE(sum(s."partReassureurs"), 0) DESC,
+                          c."raisonSociale" ASC
+               ) as rank
+        FROM "Sinistre" s
+        JOIN "Affaire" a ON a.id = s."affaireId"
+        JOIN "Cedante" c ON c.id = a."cedanteId"
+        GROUP BY c."raisonSociale", a."currency"
+      )
+      SELECT cedante, currency, count, amount
+      FROM ranked
+      WHERE rank <= ${limit}
+      ORDER BY currency ASC, amount DESC
     `;
 
     return rows.map((r) => ({
@@ -256,22 +256,18 @@ export class SinistreAnalyticsService {
     const buckets = {
       "0-30 jours": {
         count: 0,
-        amount: 0,
         byCurrency: {} as Record<string, number>,
       },
       "31-60 jours": {
         count: 0,
-        amount: 0,
         byCurrency: {} as Record<string, number>,
       },
       "61-90 jours": {
         count: 0,
-        amount: 0,
         byCurrency: {} as Record<string, number>,
       },
       "+90 jours": {
         count: 0,
-        amount: 0,
         byCurrency: {} as Record<string, number>,
       },
     };
@@ -284,7 +280,6 @@ export class SinistreAnalyticsService {
       else if (days > 60) bucket = "61-90 jours";
       else if (days > 30) bucket = "31-60 jours";
       buckets[bucket].count += 1;
-      buckets[bucket].amount += amount;
       const currency = s.affaire.currency;
       buckets[bucket].byCurrency[currency] =
         (buckets[bucket].byCurrency[currency] ?? 0) + amount;

@@ -17,7 +17,6 @@ import { SequenceService } from "../../shared/services/sequence.service";
 import {
   millimesToString,
   percentOf,
-  roundDiv,
   sumMillimes,
   toMillimes,
 } from "../../utils/money.util";
@@ -474,25 +473,6 @@ export class SinistresService {
         );
       }
 
-      const existingReversalRows = await tx.sinistrePayment.findMany({
-        where: { reversalOfId: original.id },
-        include: { participations: true },
-      });
-      const reversedShares = new Map<string, bigint>();
-      for (const reversalRow of existingReversalRows) {
-        for (const participation of reversalRow.participations) {
-          const key = JSON.stringify([
-            participation.reassureurId,
-            participation.layerId,
-          ]);
-          reversedShares.set(
-            key,
-            (reversedShares.get(key) ?? 0n) +
-              toMillimes(participation.montantPart),
-          );
-        }
-      }
-
       const reversalDate = new Date();
       const reversal = await tx.sinistrePayment.create({
         data: {
@@ -506,39 +486,11 @@ export class SinistresService {
         },
       });
 
-      const cumulativeReversedMillimes =
-        -existingReversedMillimes + amountToReverseMillimes;
-      const reversalParticipations = original.participations.flatMap(
-        (participation) => {
-          const key = JSON.stringify([
-            participation.reassureurId,
-            participation.layerId,
-          ]);
-          const previouslyReversed = -(reversedShares.get(key) ?? 0n);
-          const targetReversed = roundDiv(
-            toMillimes(participation.montantPart) * cumulativeReversedMillimes,
-            originalAmountMillimes,
-          );
-          const shareToReverse = targetReversed - previouslyReversed;
-          if (shareToReverse <= 0n) return [];
-          return [
-            {
-              paymentId: reversal.id,
-              reassureurId: participation.reassureurId,
-              layerId: participation.layerId,
-              partPct: participation.partPct,
-              montantPart: millimesToString(-shareToReverse),
-            },
-          ];
-        },
-      );
-      if (reversalParticipations.length > 0) {
-        await tx.sinistrePaymentParticipation.createMany({
-          data: reversalParticipations,
-        });
-      }
-
-      await this.recalculatePaymentTotals(tx, sinistreId);
+      // A reversal is a negative loss event at its own effective date. Re-run
+      // the cumulative layer formula against all dated payments so the XOL
+      // priority and limit are respected; prorating the original recovery is
+      // only valid for a linear proportional placement.
+      await this.recalculatePaymentTotals(tx, sinistreId, reversal.id);
       const [allocations, recoveries] = await Promise.all([
         tx.sinistrePaymentParticipation.findMany({
           where: {
@@ -999,6 +951,16 @@ export class SinistresService {
             dateEcheance: true,
             branche: true,
             referenceTraite: true,
+            sections: {
+              select: {
+                id: true,
+                libelle: true,
+                formeCouverture: true,
+                branche: true,
+                anneeSouscription: true,
+              },
+              orderBy: { ordre: "asc" },
+            },
           },
         },
       },
@@ -1026,12 +988,39 @@ export class SinistresService {
           include: {
             cedante: true,
             reassureurs: { include: { reassureur: true } },
-            traiteData: true,
-            facultativeData: true,
+            traiteData: {
+              include: {
+                nonProportionalLines: {
+                  select: { id: true, ordre: true, priorite: true, pmd: true, portee: true },
+                },
+              },
+            },
+            facultativeData: {
+              include: {
+                nonProportionalLines: {
+                  select: { id: true, ordre: true, priorite: true, pmd: true, portee: true },
+                },
+              },
+            },
+          },
+        },
+        section: {
+          select: {
+            id: true,
+            libelle: true,
+            formeCouverture: true,
+            branche: true,
+            anneeSouscription: true,
           },
         },
         events: { orderBy: { date: "asc" } },
         cashCalls: true,
+        recoveries: {
+          include: {
+            reassureur: { select: { id: true, code: true, raisonSociale: true } },
+          },
+          orderBy: { createdAt: "asc" },
+        },
         participations: {
           include: {
             reassureur: { select: { code: true, raisonSociale: true } },
@@ -1405,12 +1394,7 @@ export class SinistresService {
                 `Aucun snapshot de réserves n’est disponible pour l’exercice ${exercice}`,
               );
             })();
-    await this.prisma.$transaction([
-      this.prisma.sinistreReserveSnapshot.upsert({
-        where: { sinistreId_exercice: { sinistreId: id, exercice } },
-        update: { reserves, dateArrete },
-        create: { sinistreId: id, exercice, dateArrete, reserves },
-      }),
+    const operations: Prisma.PrismaPromise<unknown>[] = [
       this.prisma.sinistreSap.upsert({
         where: { sinistreId_exercice: { sinistreId: id, exercice } },
         update: { sap: dto.sap, reserves, dateArrete, declaredAt: new Date() },
@@ -1446,7 +1430,17 @@ export class SinistresService {
           userId,
         },
       }),
-    ]);
+    ];
+    if (dto.exercice !== undefined) {
+      operations.unshift(
+        this.prisma.sinistreReserveSnapshot.upsert({
+          where: { sinistreId_exercice: { sinistreId: id, exercice } },
+          update: { reserves, dateArrete },
+          create: { sinistreId: id, exercice, dateArrete, reserves },
+        }),
+      );
+    }
+    await this.prisma.$transaction(operations);
     return this.findOne(id);
   }
 

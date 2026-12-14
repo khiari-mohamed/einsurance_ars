@@ -53,8 +53,32 @@ describe("Sinistre payment ledger", () => {
           participations: [{ layerId: "layer-1" }],
         }),
         findUnique: jest.fn().mockResolvedValue({
-          participations: [{ layerId: "layer-1" }],
-          affaire: { facultativeData: null, traiteData: null },
+          participations: [
+            {
+              reassureurId: "re-1",
+              layerId: "layer-1",
+              partPct: new Prisma.Decimal("40.0000"),
+              montantPart: new Prisma.Decimal("200.000"),
+            },
+          ],
+          affaire: {
+            facultativeData: {
+              nonProportionalLines: [
+                {
+                  id: "layer-1",
+                  priorite: new Prisma.Decimal("500.000"),
+                  portee: new Prisma.Decimal("800.000"),
+                  placements: [
+                    {
+                      reassureurId: "re-1",
+                      partPct: new Prisma.Decimal("40.0000"),
+                    },
+                  ],
+                },
+              ],
+            },
+            traiteData: null,
+          },
         }),
         update: jest.fn().mockResolvedValue({}),
       },
@@ -63,21 +87,18 @@ describe("Sinistre payment ledger", () => {
         aggregate: jest.fn().mockResolvedValue({
           _sum: { montant100: new Prisma.Decimal("0.000") },
         }),
-        findMany: jest
-          .fn()
-          .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([
-            {
-              id: original.id,
-              exercice: 2026,
-              montant100: original.montant100,
-            },
-            {
-              id: reversal.id,
-              exercice: 2026,
-              montant100: reversal.montant100,
-            },
-          ]),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: original.id,
+            exercice: 2026,
+            montant100: original.montant100,
+          },
+          {
+            id: reversal.id,
+            exercice: 2026,
+            montant100: reversal.montant100,
+          },
+        ]),
         create: jest.fn().mockResolvedValue(reversal),
       },
       sinistrePaymentParticipation: {
@@ -86,7 +107,7 @@ describe("Sinistre payment ledger", () => {
           .mockResolvedValueOnce([])
           .mockResolvedValueOnce([
             { montantPart: new Prisma.Decimal("200.000") },
-            { montantPart: new Prisma.Decimal("-50.000") },
+            { montantPart: new Prisma.Decimal("-100.000") },
           ]),
         createMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -106,6 +127,10 @@ describe("Sinistre payment ledger", () => {
     );
 
     expect(result).toBe(reversal);
+    expect(tx.sinistrePayment.findMany).toHaveBeenCalledWith({
+      where: { sinistreId: "sinistre-1" },
+      orderBy: [{ datePaiement: "asc" }, { createdAt: "asc" }],
+    });
     const reversalData = tx.sinistrePayment.create.mock.calls[0][0].data;
     expect(reversalData).toEqual(
       expect.objectContaining({
@@ -122,9 +147,9 @@ describe("Sinistre payment ledger", () => {
       paymentId: "reversal-1",
       reassureurId: "re-1",
       layerId: "layer-1",
-      montantPart: "-50.000",
+      montantPart: "-100.000",
     });
-    expect(reversalParticipation.partPct.toString()).toBe("40");
+    expect(reversalParticipation.partPct.toString()).toBe("40.0000");
     expect(tx.sinistreEvent.create).toHaveBeenCalledTimes(1);
     expect(tx.sinistreAudit.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -135,6 +160,202 @@ describe("Sinistre payment ledger", () => {
       }),
     );
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates a proportional negative participation for a layerless claim", async () => {
+    const original = {
+      id: "payment-proportional",
+      sinistreId: "sinistre-1",
+      montant100: new Prisma.Decimal("1000.000"),
+      reversalOfId: null,
+      participations: [
+        {
+          reassureurId: "re-1",
+          layerId: null,
+          partPct: new Prisma.Decimal("6.0000"),
+          montantPart: new Prisma.Decimal("60.000"),
+        },
+      ],
+    };
+    const reversal = {
+      id: "reversal-proportional",
+      sinistreId: "sinistre-1",
+      montant100: new Prisma.Decimal("-100.000"),
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: original.id }]),
+      sinistre: {
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
+          statut: SinistreStatut.DECLARE,
+          participations: [{ layerId: null }],
+        }),
+        findUnique: jest.fn().mockResolvedValue({
+          participations: [
+            {
+              reassureurId: "re-1",
+              layerId: null,
+              partPct: new Prisma.Decimal("6.0000"),
+              montantPart: new Prisma.Decimal("60.000"),
+            },
+          ],
+          affaire: { facultativeData: null, traiteData: null },
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      sinistrePayment: {
+        findFirst: jest.fn().mockResolvedValue(original),
+        aggregate: jest.fn().mockResolvedValue({
+          _sum: { montant100: new Prisma.Decimal("0.000") },
+        }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: original.id,
+            exercice: 2026,
+            montant100: original.montant100,
+          },
+          {
+            id: reversal.id,
+            exercice: 2026,
+            montant100: reversal.montant100,
+          },
+        ]),
+        create: jest.fn().mockResolvedValue(reversal),
+      },
+      sinistrePaymentParticipation: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { montantPart: new Prisma.Decimal("60.000") },
+            { montantPart: new Prisma.Decimal("-6.000") },
+          ]),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      sinistreEvent: { create: jest.fn().mockResolvedValue({}) },
+      sinistreAudit: { create: jest.fn().mockResolvedValue({}) },
+      sinistreRecovery: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const { service } = createService(tx);
+
+    await service.reversePayment(
+      "sinistre-1",
+      "payment-proportional",
+      { montant100: 100, reason: "Correction proportionnelle" },
+      "user-1",
+    );
+
+    expect(tx.sinistrePaymentParticipation.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          paymentId: "reversal-proportional",
+          reassureurId: "re-1",
+          layerId: null,
+          partPct: expect.any(Prisma.Decimal),
+          montantPart: "-6.000",
+        }),
+      ],
+    });
+  });
+
+  it("serializes two concurrent reversal attempts so only one persists", async () => {
+    let reversalCount = 0;
+    const original = {
+      id: "payment-concurrent",
+      sinistreId: "sinistre-1",
+      montant100: new Prisma.Decimal("100.000"),
+      reversalOfId: null,
+      participations: [
+        {
+          reassureurId: "re-1",
+          layerId: null,
+          partPct: new Prisma.Decimal("100.0000"),
+          montantPart: new Prisma.Decimal("100.000"),
+        },
+      ],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: original.id }]),
+      sinistre: {
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
+          statut: SinistreStatut.DECLARE,
+          participations: [],
+        }),
+        findUnique: jest.fn().mockResolvedValue({
+          participations: original.participations,
+          affaire: { facultativeData: null, traiteData: null },
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      sinistrePayment: {
+        findFirst: jest.fn().mockResolvedValue(original),
+        aggregate: jest.fn().mockResolvedValue({
+          _sum: { montant100: new Prisma.Decimal("0.000") },
+        }),
+        findMany: jest.fn().mockImplementation(async () =>
+          reversalCount > 0
+            ? [
+                {
+                  id: original.id,
+                  exercice: 2026,
+                  montant100: original.montant100,
+                },
+                {
+                  id: "reversal-1",
+                  exercice: 2026,
+                  montant100: new Prisma.Decimal("-50.000"),
+                },
+              ]
+            : [
+                {
+                  id: original.id,
+                  exercice: 2026,
+                  montant100: original.montant100,
+                },
+              ],
+        ),
+        create: jest.fn().mockImplementation(async () => {
+          reversalCount++;
+          if (reversalCount > 1) {
+            throw new ConflictException("Concurrent reversal conflict");
+          }
+          return {
+            id: "reversal-1",
+            sinistreId: "sinistre-1",
+            montant100: new Prisma.Decimal("-50.000"),
+          };
+        }),
+      },
+      sinistrePaymentParticipation: {
+        findMany: jest.fn().mockResolvedValue([]),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      sinistreEvent: { create: jest.fn().mockResolvedValue({}) },
+      sinistreAudit: { create: jest.fn().mockResolvedValue({}) },
+      sinistreRecovery: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const { service } = createService(tx);
+
+    const outcomes = await Promise.allSettled([
+      service.reversePayment(
+        "sinistre-1",
+        "payment-concurrent",
+        { montant100: 50, reason: "First" },
+        "user-1",
+      ),
+      service.reversePayment(
+        "sinistre-1",
+        "payment-concurrent",
+        { montant100: 50, reason: "Second" },
+        "user-1",
+      ),
+    ]);
+
+    expect(
+      outcomes.filter((outcome) => outcome.status === "fulfilled"),
+    ).toHaveLength(1);
+    expect(
+      outcomes.filter((outcome) => outcome.status === "rejected"),
+    ).toHaveLength(1);
+    expect(tx.sinistrePayment.create).toHaveBeenCalledTimes(2);
   });
 
   it("does not allow a reversal to exceed the remaining original amount", async () => {

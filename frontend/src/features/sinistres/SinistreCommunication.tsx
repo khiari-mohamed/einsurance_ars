@@ -1,5 +1,6 @@
 import { Mail, Clock, CheckCircle } from 'lucide-react';
 import type { Sinistre } from '../../types/sinistre.types';
+import { formatCurrency } from '../../lib/currency';
 
 interface Props { sinistre: Sinistre }
 
@@ -32,9 +33,9 @@ export default function SinistreCommunication({ sinistre }: Props) {
                 <div className="flex items-center gap-3">
                   <Mail className={p.isNotified ? 'text-green-600' : 'text-gray-400'} size={20} />
                   <div>
-                    <div className="font-medium">{reassureurMap.get(p.reassureurCode) ?? p.reassureurCode}</div>
+                    <div className="font-medium">{reassureurMap.get(p.reassureur?.code ?? p.reassureurCode ?? '') ?? p.reassureur?.raisonSociale ?? p.reassureurCode ?? p.reassureurId}</div>
                     <div className="text-sm text-gray-600">
-                      Quote-part {p.partPct}%{p.montantPart != null && ` — ${p.montantPart.toLocaleString()} TND`}
+                      Quote-part {p.partPct}%{p.montantPart != null && ` — ${formatCurrency(Number(p.montantPart), sinistre.affaire.currency)}`}
                     </div>
                   </div>
                 </div>

@@ -26,4 +26,5 @@ export interface CreateCashCallDto {
 
 export interface RecordCashCallPaymentDto {
   montantRecu: number;
+  encaissementId: string;
 }

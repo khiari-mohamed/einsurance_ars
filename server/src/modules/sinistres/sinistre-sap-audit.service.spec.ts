@@ -58,7 +58,7 @@ describe("SinistresService.adjustSap", () => {
       },
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.$transaction.mock.calls[0][0]).toHaveLength(4);
+    expect(prisma.$transaction.mock.calls[0][0]).toHaveLength(3);
   });
 
   it("allows an explicit historical exercise instead of always using the current year", async () => {

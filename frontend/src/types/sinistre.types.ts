@@ -10,16 +10,38 @@ export type SinistreStatut =
   | "VALIDE"
   | "REJETE"
   | "DECLARE_REASSUREURS"
+  | "COMPTABILISE"
   | "EN_RECUPERATION"
   | "RECUPERE"
+  | "FLUX_COMPTABILISES"
   | "CLOS";
 
 export type RecoveryMethod = "ENCAISSEMENT_DIRECT" | "COMPENSATION";
+export type SinistreRecoveryStatut = "ATTENDU" | "RECU" | "COMPENSE" | "ANNULE";
+
+export interface SinistreRecovery {
+  id: string;
+  sinistreId: string;
+  reassureurId: string;
+  reassureur?: { id: string; code: string; raisonSociale: string };
+  layerId?: string | null;
+  methode: RecoveryMethod;
+  statut: SinistreRecoveryStatut;
+  montant: number;
+  currency: string;
+  dateRecovery?: string | null;
+  encaissementId?: string | null;
+  compensationDecaissementId?: string | null;
+  annuleReason?: string | null;
+}
 
 export interface SinistreParticipation {
   id: string;
   sinistreId: string;
-  reassureurCode: string;
+  reassureurId: string;
+  layerId?: string | null;
+  reassureurCode?: string;
+  reassureur?: { id: string; code: string; raisonSociale: string };
   partPct: number;
   montantPart?: number | null;
   isNotified: boolean;
@@ -35,7 +57,10 @@ export interface SinistrePayment {
   reversalOfId?: string | null;
   reversalReason?: string | null;
   participations?: Array<{
-    reassureurCode: string;
+    reassureurId: string;
+    layerId?: string | null;
+    reassureurCode?: string;
+    reassureur?: { code: string };
     partPct: number;
     montantPart: number;
   }>;
@@ -66,7 +91,7 @@ export interface SinistreAudit {
 export interface SinistreAffaireRef {
   id: string;
   numero: string;
-  type: "FACULTATIVE" | "TRAITE";
+  type: "FACULTATIVE" | "TRAITE" | "FAC_OB";
   currency: string;
   cedante: { id: string; code: string; raisonSociale: string };
   reassureurs?: Array<{
@@ -81,13 +106,32 @@ export interface SinistreAffaireRef {
     branche?: string;
     produit?: string;
     garantie?: string;
+    nonProportionalLines?: SinistreLayerRef[];
   } | null;
   traiteData?: {
     dateEffet: string;
     dateEcheance: string;
     branche?: string;
     referenceTraite?: string;
+    sections?: SinistreTreatySectionRef[];
+    nonProportionalLines?: SinistreLayerRef[];
   } | null;
+}
+
+export interface SinistreTreatySectionRef {
+  id: string;
+  libelle: string;
+  formeCouverture: string;
+  branche?: string | null;
+  anneeSouscription: number;
+}
+
+export interface SinistreLayerRef {
+  id: string;
+  ordre: number;
+  priorite: number;
+  pmd: number;
+  portee: number;
 }
 
 export interface Sinistre {
@@ -96,8 +140,14 @@ export interface Sinistre {
   affaireId: string;
   affaire: SinistreAffaireRef;
   statut: SinistreStatut;
+  section?: SinistreTreatySectionRef | null;
 
   numerPolice?: string | null;
+  numeroSinistreCedante?: string | null;
+  sectionId?: string | null;
+  anneeSouscription?: number | null;
+  periodeCouvertureDebut?: string | null;
+  periodeCouvertureFin?: string | null;
   periodeCouverture?: string | null;
   dateDeclaration: string;
   dateSurvenance: string;
@@ -107,9 +157,12 @@ export interface Sinistre {
   reserves?: number | null;
   partReassureurs?: number | null;
   sap?: number | null;
+  saps?: Array<{ exercice: number; sap: number; reserves: number; dateArrete: string; declaredAt: string }>;
+  reserveSnapshots?: Array<{ exercice: number; reserves: number; dateArrete: string }>;
 
   appelAuComptant: boolean;
   cashCalls?: import("./cash-call.types").CashCall[];
+  recoveries?: SinistreRecovery[];
 
   recoveryMethod?: RecoveryMethod | null;
   recoveredAt?: string | null;
@@ -130,8 +183,12 @@ export interface Sinistre {
 
 export interface CreateSinistreDto {
   affaireId: string;
+  sectionId?: string;
+  anneeSouscription?: number;
   numerPolice?: string;
-  periodeCouverture?: string;
+  numeroSinistreCedante?: string;
+  periodeCouvertureDebut?: string;
+  periodeCouvertureFin?: string;
   dateSurvenance: string;
   reglementExerciceN?: number;
   cumulReglementAnterieurs?: number;
@@ -165,6 +222,7 @@ export type UpdateSinistreDto = Partial<
 
 export interface AdjustSapDto {
   sap: number;
+  exercice?: number;
   note?: string;
 }
 
@@ -219,8 +277,10 @@ export const STATUT_LABELS: Record<SinistreStatut, string> = {
   VALIDE: "Validé",
   REJETE: "Rejeté",
   DECLARE_REASSUREURS: "Déclaré Réassureurs",
+  COMPTABILISE: "Comptabilisé",
   EN_RECUPERATION: "En Récupération",
   RECUPERE: "Récupéré",
+  FLUX_COMPTABILISES: "Flux comptabilisés",
   CLOS: "Clos",
 };
 
@@ -231,7 +291,9 @@ export const STATUT_COLORS: Record<SinistreStatut, string> = {
   VALIDE: "bg-green-100 text-green-800",
   REJETE: "bg-red-100 text-red-800",
   DECLARE_REASSUREURS: "bg-purple-100 text-purple-800",
+  COMPTABILISE: "bg-indigo-100 text-indigo-800",
   EN_RECUPERATION: "bg-orange-100 text-orange-800",
   RECUPERE: "bg-teal-100 text-teal-800",
+  FLUX_COMPTABILISES: "bg-teal-200 text-teal-900",
   CLOS: "bg-gray-100 text-gray-800",
 };
