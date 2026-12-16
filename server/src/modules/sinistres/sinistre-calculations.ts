@@ -58,6 +58,16 @@ export function calculateIncrementalXolRecovery(
   return Number(millimesToString(incremental));
 }
 
+export function calculateXolRecoverable(
+  paid: MoneyInput,
+  priority: MoneyInput,
+  limit: MoneyInput,
+): string {
+  return millimesToString(
+    recoverableAt(toMillimes(paid), toMillimes(priority), toMillimes(limit)),
+  );
+}
+
 export function calculateProportionalClaimShare(
   amount: number,
   partPct: number,
@@ -106,23 +116,27 @@ export function calculateXolPaymentAllocations(
 export function calculatePaymentExerciseSummary(
   payments: Array<{ exercice: number; montant100: MoneyInput }>,
   referenceYear: number,
+  openingBalance: { montant: MoneyInput; jusquaExercice: number | null } = {
+    montant: 0,
+    jusquaExercice: null,
+  },
 ): { reglementExerciceN: number; cumulReglementAnterieurs: number } {
-  const amountFor = (predicate: (year: number) => boolean) =>
-    Number(
-      millimesToString(
-        sumMillimes(
-          payments
-            .filter((payment) => predicate(payment.exercice))
-            .map((payment) => toMillimes(payment.montant100)),
-        ),
-      ),
+  const amountForMillimes = (predicate: (year: number) => boolean) =>
+    sumMillimes(
+      payments
+        .filter((payment) => predicate(payment.exercice))
+        .map((payment) => toMillimes(payment.montant100)),
     );
+  const openingApplies =
+    openingBalance.jusquaExercice !== null &&
+    referenceYear > openingBalance.jusquaExercice;
+  const current = amountForMillimes((year) => year === referenceYear);
+  const prior =
+    amountForMillimes((year) => year < referenceYear) +
+    (openingApplies ? toMillimes(openingBalance.montant) : 0n);
 
   return {
-    reglementExerciceN: amountFor((year) => year === referenceYear),
-    // The ARS Q11 working convention uses the cumulative prior column as
-    // all payments outside the selected reference exercise. The selected
-    // exercise remains isolated in reglementExerciceN.
-    cumulReglementAnterieurs: amountFor((year) => year !== referenceYear),
+    reglementExerciceN: Number(millimesToString(current)),
+    cumulReglementAnterieurs: Number(millimesToString(prior)),
   };
 }

@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { sinistresApi } from "../../api/sinistres.api";
 import type { CreateSinistreDto } from "../../types/sinistre.types";
 import { useAuthStore } from "../../lib/store";
+import { formatCurrency } from "../../lib/currency";
 
 export default function SinistreForm() {
   const navigate = useNavigate();
@@ -12,12 +13,16 @@ export default function SinistreForm() {
   const canCreate = useAuthStore((s) => s.hasPermission("sinistres:create"));
 
   const today = new Date();
+  const currentExercise = today.getUTCFullYear();
   const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const [formData, setFormData] = useState<CreateSinistreDto>({
     affaireId: "",
     numerPolice: "",
     dateSurvenance: localToday,
+    reglementExerciceN: 0,
+    cumulReglementAnterieurs: 0,
     reserves: undefined,
+    sap: undefined,
     appelAuComptant: false,
     description: "",
     cause: "",
@@ -55,13 +60,60 @@ export default function SinistreForm() {
   const selectedTreatySection = selectedAffaire?.traiteData?.sections?.find(
     (section) => section.id === formData.sectionId,
   );
+  const selectedTreatmentType =
+    selectedAffaire?.facultativeData?.reassuranceType ??
+    selectedAffaire?.traiteData?.reassuranceType;
+  const selectedReinsurerShares = selectedAffaire
+    ? selectedTreatmentType === "NON_PROPORTIONNEL"
+      ? (selectedAffaire.facultativeData?.nonProportionalLines ?? selectedAffaire.traiteData?.nonProportionalLines ?? []).flatMap((layer) =>
+          (layer.placements ?? []).map((placement) => ({
+            id: `${layer.id}:${placement.reassureurId}`,
+            name: placement.reassureur.raisonSociale,
+            code: placement.reassureur.code,
+            partPct: Number(placement.partPct),
+            layer: `Couche ${layer.ordre + 1} · priorité ${formatCurrency(Number(layer.priorite), selectedAffaire.currency)} · portée ${formatCurrency(Number(layer.portee), selectedAffaire.currency)}`,
+          })),
+        )
+      : selectedTreatySection?.placements?.length
+        ? selectedTreatySection.placements.map((placement) => ({
+            id: placement.reassureurId,
+            name: placement.reassureur.raisonSociale,
+            code: placement.reassureur.code,
+            partPct: Number(placement.partPct),
+            layer: undefined,
+          }))
+        : (selectedAffaire.reassureurs ?? []).map((placement) => ({
+            id: placement.reassureurId,
+            name: placement.reassureur.raisonSociale,
+            code: placement.reassureur.code,
+            partPct: Number(placement.partPct),
+            layer: undefined,
+          }))
+    : [];
+  const treatyThreshold = selectedAffaire?.traiteData?.parameterVersions?.[0]?.seuilNotification;
+  const totalPaidForSharePreview =
+    Number(formData.cumulReglementAnterieurs ?? 0) +
+    Number(formData.reglementExerciceN ?? 0);
+  const xolLayers = selectedAffaire
+    ? selectedAffaire.facultativeData?.nonProportionalLines ?? selectedAffaire.traiteData?.nonProportionalLines ?? []
+    : [];
+  const estimatedReinsurerShare =
+    selectedTreatmentType === "NON_PROPORTIONNEL"
+      ? xolLayers.reduce((total, layer) => {
+          const recoverable = Math.min(
+            Math.max(0, totalPaidForSharePreview - Number(layer.priorite)),
+            Number(layer.portee),
+          );
+          return total + recoverable * (layer.placements ?? []).reduce((share, placement) => share + Number(placement.partPct), 0) / 100;
+        }, 0)
+      : totalPaidForSharePreview * selectedReinsurerShares.reduce((share, placement) => share + placement.partPct, 0) / 100;
 
   const createMutation = useMutation({
     mutationFn: (data: CreateSinistreDto) => sinistresApi.create(data),
-    onSuccess: () => {
+    onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: ["sinistres"] });
       queryClient.invalidateQueries({ queryKey: ["sinistres-kpis"] });
-      navigate("/sinistres");
+      navigate(`/sinistres/${response.data.id}`);
     },
   });
 
@@ -83,10 +135,11 @@ export default function SinistreForm() {
     if (
       formData.periodeCouvertureDebut &&
       formData.periodeCouvertureFin &&
-      (formData.dateSurvenance < formData.periodeCouvertureDebut ||
+      (formData.periodeCouvertureDebut > formData.periodeCouvertureFin ||
+        formData.dateSurvenance < formData.periodeCouvertureDebut ||
         formData.dateSurvenance > formData.periodeCouvertureFin)
     ) {
-      alert("La date de survenance doit être comprise dans la période de couverture.");
+      alert("Vérifiez les dates de couverture et la date de survenance.");
       return;
     }
     createMutation.mutate(formData);
@@ -121,7 +174,7 @@ export default function SinistreForm() {
             {(createMutation.error as any)?.response?.data?.message ?? "La déclaration du sinistre a échoué."}
           </p>
         )}
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <label className="block text-sm font-medium text-foreground mb-2">
               Affaire (placée) *
@@ -146,11 +199,34 @@ export default function SinistreForm() {
               <strong>Affaire extraite :</strong> {selectedAffaire.numero} ·{" "}
               {selectedAffaire.currency} ·{" "}
               {selectedAffaire.cedante.raisonSociale}
+              <div className="mt-1">
+                <strong>Type :</strong>{" "}
+                {selectedAffaire.type === "FACULTATIVE"
+                  ? "Facultative"
+                  : selectedAffaire.type === "FAC_OB"
+                    ? "Fac/Ob"
+                    : "Traité"}
+                {selectedAffaire.facultativeData?.assure && (
+                  <span> · <strong>Assuré :</strong> {selectedAffaire.facultativeData.assure.raisonSociale} ({selectedAffaire.facultativeData.assure.code})</span>
+                )}
+                {selectedTreatmentType && (
+                  <span> · <strong>Traitement :</strong> {selectedTreatmentType === "PROPORTIONNEL" ? "Proportionnel" : "Non proportionnel"}</span>
+                )}
+              </div>
               {selectedAffaire.facultativeData?.garantie && (
                 <span>
                   {" "}
                   · Couverture : {selectedAffaire.facultativeData.garantie}
                 </span>
+              )}
+              {selectedAffaire.type !== "FACULTATIVE" && (
+                <div className="mt-1">
+                  <strong>Seuil de notification :</strong>{" "}
+                  {treatyThreshold != null
+                    ? formatCurrency(Number(treatyThreshold), selectedAffaire.currency)
+                    : "Non paramétré pour la date du sinistre"}
+                  <span className="ml-1 text-xs text-muted-foreground">(seuil du traité applicable à la date de survenance)</span>
+                </div>
               )}
             </div>
           )}
@@ -198,6 +274,7 @@ export default function SinistreForm() {
               N° Police Cédante
             </label>
             <input
+              required
               type="text"
               value={formData.numerPolice}
               onChange={(e) =>
@@ -212,6 +289,7 @@ export default function SinistreForm() {
               N° de sinistre chez la cédante
             </label>
             <input
+              required
               type="text"
               value={formData.numeroSinistreCedante ?? ""}
               onChange={(e) => setFormData({ ...formData, numeroSinistreCedante: e.target.value })}
@@ -242,28 +320,13 @@ export default function SinistreForm() {
               Période de Couverture
             </label>
             <div className="grid grid-cols-2 gap-2">
-              <input aria-label="Début de couverture" type="date" value={formData.periodeCouvertureDebut ?? ""} readOnly className="w-full border border-border bg-muted rounded-2xl px-3 py-2" />
-              <input aria-label="Fin de couverture" type="date" value={formData.periodeCouvertureFin ?? ""} readOnly className="w-full border border-border bg-muted rounded-2xl px-3 py-2" />
+              <label className="text-xs text-muted-foreground">Du
+                <input required aria-label="Début de couverture" type="date" value={formData.periodeCouvertureDebut ?? ""} onChange={(e) => setFormData({ ...formData, periodeCouvertureDebut: e.target.value })} className="mt-1 w-full border border-border bg-background rounded-2xl px-3 py-2" />
+              </label>
+              <label className="text-xs text-muted-foreground">Au
+                <input required aria-label="Fin de couverture" type="date" value={formData.periodeCouvertureFin ?? ""} onChange={(e) => setFormData({ ...formData, periodeCouvertureFin: e.target.value })} className="mt-1 w-full border border-border bg-background rounded-2xl px-3 py-2" />
+              </label>
             </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-2">
-              Réserves
-            </label>
-            <input
-              type="number"
-              min="0"
-              step="0.001"
-              value={formData.reserves ?? ""}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  reserves: e.target.value ? Number(e.target.value) : undefined,
-                })
-              }
-              className="w-full border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
-            />
           </div>
 
           <div>
@@ -314,6 +377,44 @@ export default function SinistreForm() {
           </div>
         </div>
 
+        <section className="rounded-2xl border border-border bg-muted/30 p-5 space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Données financières du sinistre</h2>
+            <p className="text-sm text-muted-foreground">
+              Le règlement initial est enregistré dans le ledger. Le cumul antérieur est conservé comme solde d’ouverture jusqu’à l’exercice {currentExercise - 1}; les nouveaux paiements restent détaillés par exercice.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <label className="text-sm font-medium">
+              Règlement cédante — exercice N ({currentExercise}) · {selectedAffaire?.currency ?? "devise de l’affaire"}
+              <input type="number" min="0" step="0.001" value={formData.reglementExerciceN ?? 0} onChange={(e) => setFormData({ ...formData, reglementExerciceN: Number(e.target.value) })} className="mt-1 w-full border border-border bg-background rounded-xl px-3 py-2" />
+            </label>
+            <label className="text-sm font-medium">
+              Cumul des règlements des exercices antérieurs · {selectedAffaire?.currency ?? "devise de l’affaire"}
+              <input type="number" min="0" step="0.001" value={formData.cumulReglementAnterieurs ?? 0} onChange={(e) => setFormData({ ...formData, cumulReglementAnterieurs: Number(e.target.value) })} className="mt-1 w-full border border-border bg-background rounded-xl px-3 py-2" />
+            </label>
+            <label className="text-sm font-medium">
+              Réserves · {selectedAffaire?.currency ?? "devise de l’affaire"}
+              <input type="number" min="0" step="0.001" value={formData.reserves ?? ""} onChange={(e) => setFormData({ ...formData, reserves: e.target.value === "" ? undefined : Number(e.target.value) })} className="mt-1 w-full border border-border bg-background rounded-xl px-3 py-2" />
+            </label>
+            <label className="text-sm font-medium">
+              SAP à déclarer au 31/12/{currentExercise} · {selectedAffaire?.currency ?? "devise de l’affaire"}
+              <input type="number" min="0" step="0.001" value={formData.sap ?? ""} onChange={(e) => setFormData({ ...formData, sap: e.target.value === "" ? undefined : Number(e.target.value) })} className="mt-1 w-full border border-border bg-background rounded-xl px-3 py-2" placeholder="À renseigner si disponible" />
+            </label>
+          </div>
+          <div className="rounded-xl border bg-background p-3">
+            <div className="text-sm font-medium">Part des réassureurs · {selectedAffaire?.currency ?? "devise de l’affaire"}</div>
+            <div className="mt-1 text-lg font-semibold">
+              {selectedReinsurerShares.length > 0
+                ? formatCurrency(estimatedReinsurerShare, selectedAffaire?.currency ?? "TND")
+                : "Aucun placement disponible"}
+            </div>
+            <div className="text-sm text-muted-foreground">
+              Estimation calculée à partir du cumul antérieur, du règlement de l’exercice N et des parts de l’affaire, de la section ou des couches. Le montant définitif est recalculé par le backend.
+            </div>
+          </div>
+        </section>
+
         <div>
           <label className="block text-sm font-medium text-foreground mb-2">
             Description
@@ -337,7 +438,7 @@ export default function SinistreForm() {
             }
             className="rounded-2xl"
           />
-          <span className="text-sm">Appel au comptant anticipé</span>
+          <span className="text-sm">Appel au comptant (si sinistre important)</span>
         </label>
 
         {selectedAffaire && (
@@ -347,13 +448,12 @@ export default function SinistreForm() {
               {selectedAffaire.reassureurs?.length ?? 0})
             </p>
             <p className="text-xs text-foreground/80 mb-2">
-              La répartition par réassureur sera créée automatiquement lors de
-              la déclaration aux réassureurs, une fois le sinistre validé.
+              Les parts affichées viennent du placement (ou de la section/couche sélectionnée). Le montant de la part sera calculé par le backend à partir du règlement saisi et des conditions de la couverture.
             </p>
             <ul className="text-sm text-foreground space-y-1">
-              {selectedAffaire.reassureurs?.map((r) => (
-                <li key={r.reassureurId}>
-                  {r.reassureur.raisonSociale} — {r.partPct}%
+              {selectedReinsurerShares.map((r) => (
+                <li key={r.id}>
+                  {r.name} ({r.code}) — {r.partPct}%{r.layer ? ` · ${r.layer}` : ""}
                 </li>
               ))}
             </ul>

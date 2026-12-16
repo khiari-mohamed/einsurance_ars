@@ -1660,6 +1660,9 @@ model Sinistre {
   // sap per year lives in SinistreSap. Kept as cache only.
   reglementExerciceN       Decimal? @db.Decimal(20, 3)
   cumulReglementAnterieurs Decimal? @db.Decimal(20, 3)
+  // Aggregate cedante-paid amount supplied at claim intake, through the exercise before creation.
+  cumulReglementAnterieursInitial        Decimal   @default(0) @db.Decimal(20, 3)
+  cumulReglementAnterieursJusquaExercice Int?
   reserves                 Decimal? @db.Decimal(20, 3)
   partReassureurs          Decimal? @db.Decimal(20, 3)
 

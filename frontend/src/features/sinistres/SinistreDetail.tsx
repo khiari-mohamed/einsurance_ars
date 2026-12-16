@@ -15,6 +15,7 @@ import {
   FileText,
 } from "lucide-react";
 import { sinistresApi } from "../../api/sinistres.api";
+import { comptabiliteApi } from "../../api/comptabilite.api";
 import { useAuthStore } from "../../lib/store";
 import { formatCurrency } from "../../lib/currency";
 import { STATUT_LABELS, STATUT_COLORS } from "../../types/sinistre.types";
@@ -45,7 +46,7 @@ export default function SinistreDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const hasPermission = useAuthStore((s) => s.hasPermission);
-  const [referenceYear, setReferenceYear] = useState(new Date().getFullYear());
+  const [referenceYear, setReferenceYear] = useState(new Date().getUTCFullYear());
   const [activeTab, setActiveTab] = useState<
     | "fiche"
     | "payments"
@@ -133,6 +134,11 @@ export default function SinistreDetail() {
     onSuccess: () => { setWorkflowError(""); invalidate(); },
     onError: handleWorkflowError,
   });
+  const generateAccountingMutation = useMutation({
+    mutationFn: () => comptabiliteApi.generateSinistrePaiement(id!),
+    onSuccess: () => { setWorkflowError(""); invalidate(); },
+    onError: handleWorkflowError,
+  });
   const closeMutation = useMutation({
     mutationFn: () => sinistresApi.close(id!),
     onSuccess: () => { setWorkflowError(""); invalidate(); },
@@ -207,8 +213,7 @@ export default function SinistreDetail() {
           />
         </label>
         <p className="text-xs text-muted-foreground">
-          Les règlements des autres exercices, y compris les exercices
-          postérieurs à N, sont inclus dans le cumul antérieur.
+          Seuls les paiements des exercices antérieurs à N sont inclus dans ce cumul.
         </p>
         {!validReferenceYear && (
           <p role="alert" className="w-full text-sm text-destructive">
@@ -227,13 +232,13 @@ export default function SinistreDetail() {
         <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
           <div className="text-sm text-gray-600">Réserves</div>
           <div className="text-2xl font-bold">
-            {formatCurrency(sinistre.reserves ?? 0)}
+            {formatCurrency(sinistre.reserves ?? 0, sinistre.affaire?.currency ?? "TND")}
           </div>
         </div>
         <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
           <div className="text-sm text-gray-600">Part Réassureurs</div>
           <div className="text-2xl font-bold text-blue-600">
-            {formatCurrency(sinistre.partReassureurs ?? 0)}
+            {formatCurrency(sinistre.partReassureurs ?? 0, sinistre.affaire?.currency ?? "TND")}
           </div>
         </div>
         <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
@@ -247,6 +252,7 @@ export default function SinistreDetail() {
                 ? "…"
                 : formatCurrency(
                     paymentSummaryQuery.data?.reglementExerciceN ?? 0,
+                    sinistre.affaire?.currency ?? "TND",
                   )}
           </div>
         </div>
@@ -254,7 +260,7 @@ export default function SinistreDetail() {
           <div className="text-sm text-gray-600">SAP au 31/12/{referenceYear}</div>
           <div className="text-2xl font-bold text-orange-600">
             {sinistre.saps?.some((entry) => entry.exercice === referenceYear)
-              ? formatCurrency(Number(sinistre.saps.find((entry) => entry.exercice === referenceYear)?.sap ?? 0))
+              ? formatCurrency(Number(sinistre.saps.find((entry) => entry.exercice === referenceYear)?.sap ?? 0), sinistre.affaire?.currency ?? "TND")
               : "Non déclaré"}
           </div>
         </div>
@@ -366,11 +372,12 @@ export default function SinistreDetail() {
                   {paymentSummaryQuery.data && (
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Cumul des autres exercices
+                        Cumul des exercices antérieurs à N
                       </label>
                       <div className="text-lg">
                         {formatCurrency(
                           paymentSummaryQuery.data.cumulReglementAnterieurs,
+                          sinistre.affaire?.currency ?? "TND",
                         )}
                       </div>
                     </div>
@@ -388,6 +395,11 @@ export default function SinistreDetail() {
                     </div>
                   )}
                 </div>
+                {sinistre.journalEntries?.filter((entry) => entry.type === "SAP_RECONSTITUTION").map((entry) => (
+                  <div key={entry.id} className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm">
+                    <strong>Écriture comptable liée :</strong> {entry.numero} · {entry.statut}
+                  </div>
+                ))}
                 {sinistre.description && (
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -435,7 +447,7 @@ export default function SinistreDetail() {
                           <td className="px-4 py-3 text-sm">{p.partPct}%</td>
                           <td className="px-4 py-3 text-sm font-semibold">
                             {p.montantPart != null
-                              ? formatCurrency(p.montantPart)
+                              ? formatCurrency(p.montantPart, sinistre.affaire?.currency ?? "TND")
                               : "—"}
                           </td>
                           <td className="px-4 py-3 text-sm">
@@ -647,10 +659,23 @@ export default function SinistreDetail() {
                 )}
 
               {sinistre.statut === "DECLARE_REASSUREURS" &&
+                Number(sinistre.reglementExerciceN ?? 0) > 0 &&
+                hasPermission("comptabilite:create") &&
+                !sinistre.journalEntries?.some((entry) => entry.type === "SAP_RECONSTITUTION") && (
+                  <button
+                    onClick={() => generateAccountingMutation.mutate()}
+                    disabled={generateAccountingMutation.isPending}
+                    className="w-full flex items-center justify-center gap-2 border border-indigo-600 text-indigo-700 px-4 py-2 rounded-full hover:bg-indigo-50 disabled:opacity-50"
+                  >
+                    <Calculator size={16} /> {generateAccountingMutation.isPending ? "Génération…" : "Générer l’écriture comptable liée"}
+                  </button>
+                )}
+
+              {sinistre.statut === "DECLARE_REASSUREURS" &&
                 hasPermission("sinistres:update") && (
                   <button
                     onClick={() => comptabilizeMutation.mutate()}
-                    disabled={comptabilizeMutation.isPending}
+                    disabled={comptabilizeMutation.isPending || (Number(sinistre.reglementExerciceN ?? 0) > 0 && !sinistre.journalEntries?.some((entry) => entry.type === "SAP_RECONSTITUTION"))}
                     className="w-full flex items-center justify-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-full hover:bg-indigo-700 disabled:opacity-50"
                   >
                     <Calculator size={16} /> Enregistrer en comptabilité

@@ -6,7 +6,7 @@ import {
 } from "./sinistre-calculations";
 
 describe("calculatePaymentExerciseSummary", () => {
-  it("uses the selected reference year and includes both prior and later exercises in the cumulative prior column", () => {
+  it("uses the selected reference year and includes only earlier exercises in the cumulative prior column", () => {
     expect(
       calculatePaymentExerciseSummary(
         [
@@ -18,7 +18,7 @@ describe("calculatePaymentExerciseSummary", () => {
       ),
     ).toEqual({
       reglementExerciceN: 250.5,
-      cumulReglementAnterieurs: 110.5,
+      cumulReglementAnterieurs: 100.125,
     });
   });
 });

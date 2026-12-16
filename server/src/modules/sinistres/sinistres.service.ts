@@ -39,6 +39,7 @@ import {
 } from "./dto/sinistre-recovery.dto";
 import {
   calculatePaymentExerciseSummary,
+  calculateXolRecoverable,
   calculateXolPaymentAllocations,
 } from "./sinistre-calculations";
 import { CashCallStatut } from "@prisma/client";
@@ -172,7 +173,10 @@ export class SinistresService {
     const sinistre = await this.findOne(sinistreId);
     return {
       referenceYear,
-      ...calculatePaymentExerciseSummary(sinistre.payments, referenceYear),
+      ...calculatePaymentExerciseSummary(sinistre.payments, referenceYear, {
+        montant: sinistre.cumulReglementAnterieursInitial,
+        jusquaExercice: sinistre.cumulReglementAnterieursJusquaExercice,
+      }),
     };
   }
 
@@ -185,8 +189,6 @@ export class SinistresService {
       where: { sinistreId },
       orderBy: [{ datePaiement: "asc" }, { createdAt: "asc" }],
     });
-    const { reglementExerciceN: current, cumulReglementAnterieurs: prior } =
-      calculatePaymentExerciseSummary(payments, new Date().getFullYear());
     const sinistre = await tx.sinistre.findUnique({
       where: { id: sinistreId },
       include: {
@@ -208,6 +210,12 @@ export class SinistresService {
       },
     });
     if (!sinistre) throw new NotFoundException("Sinistre introuvable");
+
+    const { reglementExerciceN: current, cumulReglementAnterieurs: prior } =
+      calculatePaymentExerciseSummary(payments, new Date().getUTCFullYear(), {
+        montant: sinistre.cumulReglementAnterieursInitial,
+        jusquaExercice: sinistre.cumulReglementAnterieursJusquaExercice,
+      });
 
     await tx.sinistre.update({
       where: { id: sinistreId },
@@ -302,13 +310,51 @@ export class SinistresService {
         ? []
         : await tx.sinistrePaymentParticipation.findMany({
             where: { paymentId: { in: paymentIds } },
-            select: { montantPart: true },
+            select: { reassureurId: true, layerId: true, montantPart: true },
           });
-    const totalRecoverable = sumMillimes(
-      paymentParticipations.map((participation) =>
+    const openingAmount = toMillimes(sinistre.cumulReglementAnterieursInitial);
+    const openingParticipationAmounts = sinistre.participations.map((row) => {
+      const layer = row.layerId
+        ? nonProportionalLines.find((candidate) => candidate.id === row.layerId)
+        : null;
+      const recoverable = layer
+        ? toMillimes(
+            calculateXolRecoverable(
+              millimesToString(openingAmount),
+              snapshotTerms?.find((term) => term.layerId === layer.id)?.priority ?? layer.priorite,
+              snapshotTerms?.find((term) => term.layerId === layer.id)?.limit ?? layer.portee,
+            ),
+          )
+        : row.layerId
+          ? 0n
+          : openingAmount;
+      return {
+        reassureurId: row.reassureurId,
+        layerId: row.layerId,
+        montantPart: percentOf(recoverable, row.partPct),
+      };
+    });
+    const participationTotals = new Map<string, bigint>();
+    for (const participation of [...paymentParticipations, ...openingParticipationAmounts]) {
+      const key = `${participation.reassureurId}:${participation.layerId ?? "proportional"}`;
+      participationTotals.set(
+        key,
+        (participationTotals.get(key) ?? 0n) + toMillimes(participation.montantPart),
+      );
+    }
+    for (const row of sinistre.participations) {
+      const key = `${row.reassureurId}:${row.layerId ?? "proportional"}`;
+      await tx.sinistreParticipation.update({
+        where: { id: row.id },
+        data: { montantPart: millimesToString(participationTotals.get(key) ?? 0n) },
+      });
+    }
+    const totalRecoverable = sumMillimes([
+      ...paymentParticipations.map((participation) =>
         toMillimes(participation.montantPart),
       ),
-    );
+      ...openingParticipationAmounts.map((participation) => participation.montantPart),
+    ]);
     await tx.sinistre.update({
       where: { id: sinistreId },
       data: { partReassureurs: millimesToString(totalRecoverable) },
@@ -936,17 +982,36 @@ export class SinistresService {
         },
         facultativeData: {
           select: {
+            reassuranceType: true,
             numeroPoliceCedante: true,
             dateEffet: true,
             dateEcheance: true,
             branche: true,
             produit: true,
             garantie: true,
-            assure: { select: { raisonSociale: true } },
+            assure: { select: { id: true, code: true, raisonSociale: true } },
+            nonProportionalLines: {
+              select: {
+                id: true,
+                ordre: true,
+                priorite: true,
+                pmd: true,
+                portee: true,
+                placements: {
+                  select: {
+                    reassureurId: true,
+                    partPct: true,
+                    reassureur: { select: { code: true, raisonSociale: true } },
+                  },
+                },
+              },
+              orderBy: { ordre: "asc" },
+            },
           },
         },
         traiteData: {
           select: {
+            reassuranceType: true,
             dateEffet: true,
             dateEcheance: true,
             branche: true,
@@ -958,8 +1023,41 @@ export class SinistresService {
                 formeCouverture: true,
                 branche: true,
                 anneeSouscription: true,
+                placements: {
+                  select: {
+                    reassureurId: true,
+                    partPct: true,
+                    reassureur: { select: { code: true, raisonSociale: true } },
+                  },
+                },
               },
               orderBy: { ordre: "asc" },
+            },
+            nonProportionalLines: {
+              select: {
+                id: true,
+                ordre: true,
+                priorite: true,
+                pmd: true,
+                portee: true,
+                placements: {
+                  select: {
+                    reassureurId: true,
+                    partPct: true,
+                    reassureur: { select: { code: true, raisonSociale: true } },
+                  },
+                },
+              },
+              orderBy: { ordre: "asc" },
+            },
+            parameterVersions: {
+              where: {
+                dateDebut: { lte: lossDate ?? new Date() },
+                dateFin: { gte: lossDate ?? new Date() },
+              },
+              select: { id: true, version: true, seuilNotification: true },
+              take: 1,
+              orderBy: { version: "desc" },
             },
           },
         },
@@ -1036,7 +1134,10 @@ export class SinistresService {
             },
           },
         },
-        journalEntries: { orderBy: { createdAt: "desc" }, take: 5 },
+        journalEntries: {
+          where: { type: "SAP_RECONSTITUTION" },
+          orderBy: { createdAt: "desc" },
+        },
         documents: { include: { document: true } },
         auditRecords: { orderBy: { createdAt: "desc" }, take: 10 },
         reserveSnapshots: {
@@ -1049,13 +1150,14 @@ export class SinistresService {
   }
 
   async create(dto: CreateSinistreDto, userId: string) {
-    if (
-      Number(dto.reglementExerciceN ?? 0) !== 0 ||
-      Number(dto.cumulReglementAnterieurs ?? 0) !== 0 ||
-      Number(dto.partReassureurs ?? 0) !== 0
-    ) {
+    if (!dto.numerPolice?.trim() || !dto.numeroSinistreCedante?.trim()) {
       throw new BadRequestException(
-        "Les règlements et leurs parts doivent être enregistrés dans l’onglet Règlements après création du sinistre",
+        "Le numéro de police et le numéro de sinistre de la cédante sont obligatoires",
+      );
+    }
+    if (Number(dto.partReassureurs ?? 0) !== 0) {
+      throw new BadRequestException(
+        "La part des réassureurs est calculée à partir des participations et des règlements enregistrés",
       );
     }
     const affaire = await this.prisma.affaire.findUnique({
@@ -1094,15 +1196,26 @@ export class SinistresService {
             select: { dateEffet: true, dateEcheance: true },
           });
     const lossDate = new Date(dto.dateSurvenance);
+    const requestedCoverageStart = dto.periodeCouvertureDebut
+      ? new Date(dto.periodeCouvertureDebut)
+      : coverage?.dateEffet;
+    const requestedCoverageEnd = dto.periodeCouvertureFin
+      ? new Date(dto.periodeCouvertureFin)
+      : coverage?.dateEcheance;
     if (
-      coverage &&
-      (lossDate < coverage.dateEffet || lossDate > coverage.dateEcheance)
+      requestedCoverageStart &&
+      requestedCoverageEnd &&
+      (requestedCoverageStart > requestedCoverageEnd ||
+        (coverage &&
+          (requestedCoverageStart < coverage.dateEffet ||
+            requestedCoverageEnd > coverage.dateEcheance)) ||
+        lossDate < requestedCoverageStart ||
+        lossDate > requestedCoverageEnd)
     ) {
       throw new BadRequestException(
-        "La date du sinistre doit être comprise dans la période de couverture",
+        "La période de couverture doit être valide, comprise dans celle de l’affaire et inclure la date de survenance",
       );
     }
-
     const nonProportionalLines =
       affaire.facultativeData?.nonProportionalLines ??
       affaire.traiteData?.nonProportionalLines ??
@@ -1170,7 +1283,8 @@ export class SinistresService {
       : null;
 
     const numero = await this.sequence.next("SINISTRE");
-    return this.prisma.$transaction(async (tx) => {
+    const currentExercise = new Date().getUTCFullYear();
+    const created = await this.prisma.$transaction(async (tx) => {
       const sinistre = await tx.sinistre.create({
         data: {
           numero,
@@ -1190,6 +1304,8 @@ export class SinistresService {
           dateSurvenance: new Date(dto.dateSurvenance),
           reglementExerciceN: 0,
           cumulReglementAnterieurs: 0,
+          cumulReglementAnterieursInitial: dto.cumulReglementAnterieurs ?? 0,
+          cumulReglementAnterieursJusquaExercice: currentExercise - 1,
           reserves: dto.reserves,
           partReassureurs: 0,
           appelAuComptant: dto.appelAuComptant ?? false,
@@ -1210,6 +1326,67 @@ export class SinistresService {
           })),
         });
       }
+
+      let initialPaymentId: string | undefined;
+      if (Number(dto.reglementExerciceN ?? 0) > 0) {
+        const initialPayment = await tx.sinistrePayment.create({
+          data: {
+            sinistreId: sinistre.id,
+            datePaiement: new Date(),
+            exercice: currentExercise,
+            montant100: dto.reglementExerciceN!,
+            notes: "Règlement initial déclaré à la création du sinistre",
+            createdByUserId: userId,
+          },
+        });
+        initialPaymentId = initialPayment.id;
+        await tx.sinistreEvent.create({
+          data: {
+            sinistreId: sinistre.id,
+            actorId: userId,
+            actorLabel: "Direction Réassurance",
+            type: SinistreEventType.MISE_A_JOUR,
+            action: `Règlement de l'exercice ${currentExercise} saisi à la déclaration`,
+            note: String(dto.reglementExerciceN),
+          },
+        });
+        await tx.sinistreAudit.create({
+          data: {
+            sinistreId: sinistre.id,
+            action: "INITIAL_PAYMENT_CREATED",
+            before: null,
+            after: {
+              paymentId: initialPayment.id,
+              exercice: currentExercise,
+              montant100: String(dto.reglementExerciceN),
+            },
+            userId,
+          },
+        });
+      }
+
+      if (dto.sap !== undefined) {
+        const dateArrete = new Date(Date.UTC(currentExercise, 11, 31));
+        await tx.sinistreReserveSnapshot.create({
+          data: {
+            sinistreId: sinistre.id,
+            exercice: currentExercise,
+            dateArrete,
+            reserves: dto.reserves ?? 0,
+          },
+        });
+        await tx.sinistreSap.create({
+          data: {
+            sinistreId: sinistre.id,
+            exercice: currentExercise,
+            dateArrete,
+            reserves: dto.reserves ?? 0,
+            sap: dto.sap,
+            declaredAt: new Date(),
+          },
+        });
+      }
+      await this.recalculatePaymentTotals(tx, sinistre.id, initialPaymentId);
 
       await tx.sinistreEvent.create({
         data: {
@@ -1234,6 +1411,10 @@ export class SinistresService {
             numero,
             statut: SinistreStatut.DECLARE,
             sourceDeclaration: dto.sourceDeclaration ?? SinistreSource.CEDANTE,
+            exerciceInitial: currentExercise,
+            reglementExerciceN: String(dto.reglementExerciceN ?? 0),
+            cumulReglementAnterieursInitial: String(dto.cumulReglementAnterieurs ?? 0),
+            sapInitial: dto.sap === undefined ? null : String(dto.sap),
           },
           userId,
         },
@@ -1252,6 +1433,7 @@ export class SinistresService {
 
       return sinistre;
     });
+    return this.findOne(created.id);
   }
 
   async update(id: string, dto: UpdateSinistreDto, userId: string) {

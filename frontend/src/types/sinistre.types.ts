@@ -17,6 +17,7 @@ export type SinistreStatut =
   | "CLOS";
 
 export type RecoveryMethod = "ENCAISSEMENT_DIRECT" | "COMPENSATION";
+export type ReassuranceType = "PROPORTIONNEL" | "NON_PROPORTIONNEL";
 export type SinistreRecoveryStatut = "ATTENDU" | "RECU" | "COMPENSE" | "ANNULE";
 
 export interface SinistreRecovery {
@@ -99,22 +100,31 @@ export interface SinistreAffaireRef {
     partPct: number;
     reassureur: { id: string; code: string; raisonSociale: string };
   }>;
+  assure?: { id: string; code: string; raisonSociale: string } | null;
   facultativeData?: {
+    reassuranceType?: ReassuranceType;
     numeroPoliceCedante?: string | null;
     dateEffet: string;
     dateEcheance: string;
     branche?: string;
     produit?: string;
     garantie?: string;
+    assure?: { id: string; code: string; raisonSociale: string };
     nonProportionalLines?: SinistreLayerRef[];
   } | null;
   traiteData?: {
+    reassuranceType?: ReassuranceType;
     dateEffet: string;
     dateEcheance: string;
     branche?: string;
     referenceTraite?: string;
     sections?: SinistreTreatySectionRef[];
     nonProportionalLines?: SinistreLayerRef[];
+    parameterVersions?: Array<{
+      id: string;
+      version: number;
+      seuilNotification?: number | null;
+    }>;
   } | null;
 }
 
@@ -124,6 +134,11 @@ export interface SinistreTreatySectionRef {
   formeCouverture: string;
   branche?: string | null;
   anneeSouscription: number;
+  placements?: Array<{
+    reassureurId: string;
+    partPct: number;
+    reassureur: { code: string; raisonSociale: string };
+  }>;
 }
 
 export interface SinistreLayerRef {
@@ -132,6 +147,11 @@ export interface SinistreLayerRef {
   priorite: number;
   pmd: number;
   portee: number;
+  placements?: Array<{
+    reassureurId: string;
+    partPct: number;
+    reassureur: { code: string; raisonSociale: string };
+  }>;
 }
 
 export interface Sinistre {
@@ -175,6 +195,14 @@ export interface Sinistre {
   participations?: SinistreParticipation[];
   payments?: SinistrePayment[];
   auditRecords?: SinistreAudit[];
+  journalEntries?: Array<{
+    id: string;
+    numero: string;
+    type: string;
+    statut: string;
+    description?: string | null;
+    createdAt: string;
+  }>;
   documents?: unknown[];
 
   createdAt: string;
@@ -193,6 +221,7 @@ export interface CreateSinistreDto {
   reglementExerciceN?: number;
   cumulReglementAnterieurs?: number;
   reserves?: number;
+  sap?: number;
   partReassureurs?: number;
   appelAuComptant?: boolean;
   description?: string;

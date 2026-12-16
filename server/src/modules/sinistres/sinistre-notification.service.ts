@@ -179,7 +179,10 @@ export class SinistreNotificationService {
       }
     }
 
-    const avisTransmisAt = new Date();
+    const annualStatementOnly =
+      sinistre.affaire.type !== "FACULTATIVE" &&
+      sinistre.affaire.traiteData?.reassuranceType === "NON_PROPORTIONNEL";
+    const avisTransmisAt = annualStatementOnly ? null : new Date();
     await this.prisma.$transaction(async (tx) => {
       const changed = await tx.sinistre.updateMany({
         where: { id: sinistreId, statut: SinistreStatut.VALIDE },
@@ -203,42 +206,62 @@ export class SinistreNotificationService {
           sinistreId,
           actorId: userId,
           actorLabel: "Direction Réassurance",
-          type: SinistreEventType.DECLARE_REASSUREUR,
-          action: "Déclaré aux réassureurs",
+          type: annualStatementOnly
+            ? SinistreEventType.MISE_A_JOUR
+            : SinistreEventType.DECLARE_REASSUREUR,
+          action: annualStatementOnly
+            ? "Ajouté à l’état détaillé annuel des sinistres (SAP)"
+            : "Déclaré aux réassureurs",
           note,
         },
       });
       await tx.sinistreAudit.create({
         data: {
           sinistreId,
-          action: "DECLARED_TO_REINSURERS",
+          action: annualStatementOnly
+            ? "QUEUED_FOR_ANNUAL_SINISTRE_STATEMENT"
+            : "DECLARED_TO_REINSURERS",
           before: { statut: SinistreStatut.VALIDE },
           after: {
             statut: SinistreStatut.DECLARE_REASSUREURS,
-            avisTransmisAt: avisTransmisAt.toISOString(),
+            avisTransmisAt: avisTransmisAt?.toISOString() ?? null,
+            annualStatementOnly,
             participationCount: participations.length,
           },
           userId,
         },
       });
-      await tx.sinistreNotificationOutbox.createMany({
-        data: [...notificationTargets.entries()].map(
-          ([reassureurId, target]) => ({
-            sinistreId,
-            reassureurId,
-            subject: `[ARS] Avis de sinistre — Affaire ${sinistre.affaire.numero}`,
-            body: this.buildReassureurNotificationEmail(sinistre, {
-              partPct: target.partPct,
+      if (!annualStatementOnly) {
+        await tx.sinistreNotificationOutbox.createMany({
+          data: [...notificationTargets.entries()].map(
+            ([reassureurId, target]) => ({
+              sinistreId,
+              reassureurId,
+              subject: `[ARS] Avis de sinistre — Affaire ${sinistre.affaire.numero}`,
+              body: this.buildReassureurNotificationEmail(sinistre, {
+                partPct: target.partPct,
+              }),
+              recipients: target.reassureur.contacts
+                .filter((contact) => Boolean(contact.email))
+                .map((contact) => contact.email as string),
+              statut: "PENDING",
             }),
-            recipients: target.reassureur.contacts
-              .filter((contact) => Boolean(contact.email))
-              .map((contact) => contact.email as string),
-            statut: "PENDING",
-          }),
-        ),
-        skipDuplicates: true,
-      });
+          ),
+          skipDuplicates: true,
+        });
+      }
     });
+
+    if (annualStatementOnly) {
+      this.notification.notifyRole(
+        "SERVICE_IRDS",
+        "SINISTRE_ANNUAL_STATEMENT_PENDING",
+        `Sinistre à inclure dans l’état annuel: ${sinistre.numero}`,
+        `Le sinistre est enregistré pour l’état détaillé annuel SAP du traité ${sinistre.affaire.numero}. Aucun avis individuel n’a été envoyé.`,
+        { sinistreId },
+      );
+      return;
+    }
 
     for (const [reassureurId, target] of notificationTargets) {
       if (
@@ -473,6 +496,20 @@ export class SinistreNotificationService {
       throw new BadRequestException(
         "Validation technique absente avant comptabilisation",
       );
+    }
+    if (Number(sinistre.reglementExerciceN ?? 0) > 0) {
+      const accountingEntry = await this.prisma.journalEntry.findFirst({
+        where: {
+          sinistreId,
+          type: "SAP_RECONSTITUTION",
+        },
+        select: { id: true },
+      });
+      if (!accountingEntry) {
+        throw new BadRequestException(
+          "Générez l’écriture comptable liée au règlement avant de confirmer la comptabilisation du sinistre",
+        );
+      }
     }
     const comptabiliseAt = new Date();
     await this.prisma.$transaction(async (tx) => {

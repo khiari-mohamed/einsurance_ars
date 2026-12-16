@@ -31,6 +31,7 @@ export class CreateSinistreDto {
   @Min(0)
   cumulReglementAnterieurs?: number;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) reserves?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) sap?: number;
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)

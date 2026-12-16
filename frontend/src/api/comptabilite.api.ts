@@ -24,6 +24,7 @@ export const comptabiliteApi = {
   generateTraite: (situationId: string) => api.post<JournalEntry>(`/comptabilite/generate/traite-situation/${situationId}`),
   generateEncaissement: (encaissementId: string) => api.post<JournalEntry>(`/comptabilite/generate/encaissement/${encaissementId}`),
   generateDecaissement: (decaissementId: string) => api.post<JournalEntry>(`/comptabilite/generate/decaissement/${decaissementId}`),
+  generateSinistrePaiement: (sinistreId: string) => api.post<JournalEntry>(`/comptabilite/generate/sinistre-paiement/${sinistreId}`),
 
   // ── Ledger / reports ─────────────────────────────────────────────
   getLedger: (params: { compte?: string; cedanteId?: string; reassureurId?: string; year?: number }) =>
