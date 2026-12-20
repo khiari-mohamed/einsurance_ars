@@ -274,6 +274,7 @@ export class SinistresService {
                     partPct: participation.partPct,
                   })),
               })),
+              sinistre.cumulReglementAnterieursInitial,
             )
               .filter(
                 (allocation) => allocation.paymentId === paymentIdToAllocate,
@@ -1595,7 +1596,7 @@ export class SinistresService {
           actorId: userId,
           actorLabel: "SERVICE_IRDS",
           type: SinistreEventType.SAP_DECLARE,
-          action: `SAP ajusté: ${dto.sap} TND`,
+          action: `SAP ajusté: ${dto.sap} ${s.affaire.currency}`,
           note: dto.note,
         },
       }),

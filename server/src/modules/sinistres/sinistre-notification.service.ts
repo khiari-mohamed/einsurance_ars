@@ -584,27 +584,13 @@ export class SinistreNotificationService {
       }
 
       const owedByKey = new Map<string, bigint>();
-      const paymentAllocations = await tx.sinistrePaymentParticipation.findMany(
-        {
-          where: {
-            payment: { sinistreId },
-          },
-          select: {
-            reassureurId: true,
-            layerId: true,
-            montantPart: true,
-          },
-        },
-      );
-      for (const allocation of paymentAllocations) {
+      for (const participation of sinistre.participations) {
         const key = JSON.stringify([
-          allocation.reassureurId,
-          allocation.layerId,
+          participation.reassureurId,
+          participation.layerId,
         ]);
-        owedByKey.set(
-          key,
-          (owedByKey.get(key) ?? 0n) + toMillimes(allocation.montantPart),
-        );
+        const amount = toMillimes(participation.montantPart ?? 0);
+        if (amount > 0n) owedByKey.set(key, amount);
       }
       if (owedByKey.size === 0) {
         throw new BadRequestException(

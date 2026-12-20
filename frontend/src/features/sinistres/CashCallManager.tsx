@@ -134,7 +134,7 @@ export default function CashCallManager({ sinistreId, cashCalls, currency, edita
                 {' — '}
                 {STATUT_CONFIG[item.statut].label}
                 {' — '}
-                {formatCurrency(item.montantDemande)}
+                {formatCurrency(item.montantDemande, currency)}
                 {' — '}
                 #{item.id.slice(0, 8)}
               </option>

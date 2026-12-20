@@ -82,6 +82,9 @@ describe("Sinistre payment ledger", () => {
         }),
         update: jest.fn().mockResolvedValue({}),
       },
+      sinistreParticipation: {
+        update: jest.fn().mockResolvedValue({}),
+      },
       sinistrePayment: {
         findFirst: jest.fn().mockResolvedValue(original),
         aggregate: jest.fn().mockResolvedValue({
@@ -202,6 +205,9 @@ describe("Sinistre payment ledger", () => {
         }),
         update: jest.fn().mockResolvedValue({}),
       },
+      sinistreParticipation: {
+        update: jest.fn().mockResolvedValue({}),
+      },
       sinistrePayment: {
         findFirst: jest.fn().mockResolvedValue(original),
         aggregate: jest.fn().mockResolvedValue({
@@ -283,6 +289,9 @@ describe("Sinistre payment ledger", () => {
           participations: original.participations,
           affaire: { facultativeData: null, traiteData: null },
         }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      sinistreParticipation: {
         update: jest.fn().mockResolvedValue({}),
       },
       sinistrePayment: {
@@ -392,6 +401,131 @@ describe("Sinistre payment ledger", () => {
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(tx.sinistrePaymentParticipation.findMany).not.toHaveBeenCalled();
+  });
+
+  it("records a valid XOL payment when the opening-balance cutoff is unknown", async () => {
+    const currentExercise = new Date().getUTCFullYear();
+    const paymentDate = new Date(Date.UTC(currentExercise, 5, 15));
+    const previousDate = new Date(Date.UTC(currentExercise, 4, 15));
+    const targetPayment = {
+      id: "payment-new",
+      sinistreId: "sinistre-1",
+      datePaiement: paymentDate,
+      montant100: new Prisma.Decimal("500.000"),
+      exercice: currentExercise,
+      notes: null,
+      createdByUserId: "user-1",
+    };
+    const existingPayment = {
+      id: "payment-old",
+      sinistreId: "sinistre-1",
+      datePaiement: previousDate,
+      createdAt: previousDate,
+      montant100: new Prisma.Decimal("250.000"),
+      exercice: currentExercise,
+    };
+    const participation = {
+      id: "participation-1",
+      reassureurId: "re-1",
+      layerId: "layer-1",
+      partPct: new Prisma.Decimal("100.0000"),
+      montantPart: new Prisma.Decimal("0.000"),
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: "sinistre-1" }]),
+      sinistre: {
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
+          statut: SinistreStatut.DECLARE,
+          participations: [{ layerId: "layer-1" }],
+        }),
+        findUnique: jest.fn().mockResolvedValue({
+          participations: [participation],
+          cumulReglementAnterieursInitial: new Prisma.Decimal("400.000"),
+          cumulReglementAnterieursJusquaExercice: null,
+          xolTermsSnapshot: null,
+          affaire: {
+            facultativeData: {
+              nonProportionalLines: [
+                {
+                  id: "layer-1",
+                  priorite: new Prisma.Decimal("500.000"),
+                  portee: new Prisma.Decimal("800.000"),
+                  placements: [
+                    {
+                      reassureurId: "re-1",
+                      partPct: new Prisma.Decimal("100.0000"),
+                    },
+                  ],
+                },
+              ],
+            },
+            traiteData: null,
+          },
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      sinistrePayment: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue(targetPayment),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([existingPayment, targetPayment]),
+      },
+      sinistrePaymentParticipation: {
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            reassureurId: "re-1",
+            layerId: "layer-1",
+            montantPart: new Prisma.Decimal("150.000"),
+          },
+          {
+            reassureurId: "re-1",
+            layerId: "layer-1",
+            montantPart: new Prisma.Decimal("500.000"),
+          },
+        ]),
+      },
+      sinistreParticipation: {
+        update: jest.fn().mockResolvedValue({}),
+      },
+      sinistreEvent: { create: jest.fn().mockResolvedValue({}) },
+      sinistreAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service } = createService(tx);
+
+    await service.addPayment(
+      "sinistre-1",
+      {
+        datePaiement: paymentDate.toISOString(),
+        montant100: 500,
+        exercice: currentExercise,
+      },
+      "user-1",
+    );
+
+    expect(tx.sinistrePayment.create).toHaveBeenCalledTimes(1);
+    expect(tx.sinistre.update).toHaveBeenNthCalledWith(1, {
+      where: { id: "sinistre-1" },
+      data: {
+        reglementExerciceN: 750,
+        cumulReglementAnterieurs: null,
+      },
+    });
+    expect(tx.sinistrePaymentParticipation.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          paymentId: "payment-new",
+          layerId: "layer-1",
+          reassureurId: "re-1",
+          montantPart: "500.000",
+        }),
+      ],
+    });
+    expect(tx.sinistreParticipation.update).toHaveBeenCalledWith({
+      where: { id: "participation-1" },
+      data: { montantPart: "650.000" },
+    });
   });
 
   it("rejects a backdated XOL payment after later payment rows exist", async () => {

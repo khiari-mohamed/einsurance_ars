@@ -260,37 +260,45 @@ export interface AdjustSapDto {
 export interface SinistreKpis {
   totalSinistres: number;
   parStatut: Record<string, number>;
-  reservesTotales: number;
-  partReassureursTotale: number;
-  sapTotal: number;
+  reservesByCurrency: Record<
+    string,
+    { reserves: number; partReassureurs: number }
+  >;
+  sapByCurrency: Record<string, number>;
   year: number;
 }
 
 export interface LossRatio {
   primes: number;
   sinistres: number;
-  lossRatioPct: number;
+  lossRatioPct: number | null;
+  primesByCurrency: Record<string, number>;
+  sinistresByCurrency: Record<string, number>;
+  currency: string | null;
   year: number;
 }
 
 export interface EvolutionPoint {
   period: string;
+  currency: string;
   count: number;
   amount: number;
 }
 export interface ByCedantePoint {
   cedante: string;
+  currency: string;
   count: number;
   amount: number;
 }
 export interface ByStatusPoint {
   status: string;
+  currency: string;
   count: number;
   amount: number;
 }
 export interface AgingBucket {
   count: number;
-  amount: number;
+  byCurrency: Record<string, number>;
 }
 export interface AgingReport {
   "0-30 jours": AgingBucket;

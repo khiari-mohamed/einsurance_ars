@@ -6,7 +6,7 @@ import {
 } from "./sinistre-calculations";
 
 describe("calculatePaymentExerciseSummary", () => {
-  it("uses the selected reference year and includes only earlier exercises in the cumulative prior column", () => {
+  it("uses all exercises outside the selected exercise in the cumulative column", () => {
     expect(
       calculatePaymentExerciseSummary(
         [
@@ -18,8 +18,44 @@ describe("calculatePaymentExerciseSummary", () => {
       ),
     ).toEqual({
       reglementExerciceN: 250.5,
-      cumulReglementAnterieurs: 100.125,
+      cumulReglementAnterieurs: 110.5,
     });
+  });
+
+  it("adds an aggregate opening balance only after its recorded cutoff exercise", () => {
+    expect(
+      calculatePaymentExerciseSummary(
+        [{ exercice: 2027, montant100: "10.000" }],
+        2025,
+        { montant: "20.000", jusquaExercice: 2024 },
+      ),
+    ).toEqual({
+      reglementExerciceN: 0,
+      cumulReglementAnterieurs: 30,
+    });
+  });
+
+  it("marks a historical cumulative amount unavailable at or before an opening-balance cutoff", () => {
+    expect(
+      calculatePaymentExerciseSummary(
+        [{ exercice: 2027, montant100: "10.000" }],
+        2025,
+        { montant: "20000.000", jusquaExercice: 2025 },
+      ),
+    ).toEqual({
+      reglementExerciceN: 0,
+      cumulReglementAnterieurs: null,
+    });
+  });
+
+  it("marks an opening balance without a known cutoff as unavailable", () => {
+    expect(
+      calculatePaymentExerciseSummary(
+        [{ exercice: 2027, montant100: "10.000" }],
+        2025,
+        { montant: "20000.000", jusquaExercice: null },
+      ).cumulReglementAnterieurs,
+    ).toBeNull();
   });
 });
 
@@ -204,6 +240,56 @@ describe("calculateIncrementalXolRecovery", () => {
 
     expect([first, second, third]).toEqual([500, 300, 0]);
     expect(first + second + third).toBe(800);
+  });
+
+  it("starts XOL layer accumulation from opening cumulative losses", () => {
+    const layer = {
+      layerId: "layer-opening",
+      priority: "500.000",
+      limit: "800.000",
+      placements: [{ reassureurId: "re-1", partPct: "100.0000" }],
+    };
+
+    const aboveLimit = calculateXolPaymentAllocations(
+      [{ paymentId: "new", montant100: "1000.000" }],
+      [layer],
+      "1000.000",
+    );
+    expect(aboveLimit.map((row) => row.montantPart)).toEqual(["300.000"]);
+
+    const belowPriority = calculateXolPaymentAllocations(
+      [{ paymentId: "new", montant100: "200.000" }],
+      [layer],
+      "400.000",
+    );
+    expect(belowPriority.map((row) => row.montantPart)).toEqual(["100.000"]);
+  });
+
+  it("allocates successive payments incrementally from the opening balance", () => {
+    const allocations = calculateXolPaymentAllocations(
+      [
+        { paymentId: "first", montant100: "250.000" },
+        { paymentId: "second", montant100: "500.000" },
+        { paymentId: "third", montant100: "500.000" },
+      ],
+      [
+        {
+          layerId: "layer-opening-multiple",
+          priority: "500.000",
+          limit: "800.000",
+          placements: [{ reassureurId: "re-1", partPct: "100.0000" }],
+        },
+      ],
+      "400.000",
+    );
+    expect(allocations.map((row) => row.montantPart)).toEqual([
+      "150.000",
+      "500.000",
+      "150.000",
+    ]);
+    expect(
+      allocations.reduce((sum, row) => sum + Number(row.montantPart), 0),
+    ).toBe(800);
   });
 
   it("allocates payments by layer and retains shares for a reinsurer repeated across layers", () => {

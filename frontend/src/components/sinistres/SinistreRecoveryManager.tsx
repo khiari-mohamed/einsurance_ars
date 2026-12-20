@@ -88,17 +88,16 @@ export default function SinistreRecoveryManager({
 
   const participations = sinistre.participations ?? [];
   const dueByKey = new Map<string, { reassureurId: string; layerId?: string | null; montant: number }>();
-  for (const payment of sinistre.payments ?? []) {
-    for (const allocation of payment.participations ?? []) {
-      const key = JSON.stringify([allocation.reassureurId, allocation.layerId ?? null]);
-      const current = dueByKey.get(key) ?? {
-        reassureurId: allocation.reassureurId,
-        layerId: allocation.layerId,
-        montant: 0,
-      };
-      current.montant += Number(allocation.montantPart);
-      dueByKey.set(key, current);
-    }
+  for (const participation of participations) {
+    const key = JSON.stringify([
+      participation.reassureurId,
+      participation.layerId ?? null,
+    ]);
+    dueByKey.set(key, {
+      reassureurId: participation.reassureurId,
+      layerId: participation.layerId,
+      montant: Number(participation.montantPart ?? 0),
+    });
   }
   const recoveredByKey = new Map<string, number>();
   for (const recovery of recoveries) {

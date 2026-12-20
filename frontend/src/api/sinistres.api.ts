@@ -63,7 +63,7 @@ export const sinistresApi = {
     api.get<{
       referenceYear: number;
       reglementExerciceN: number;
-      cumulReglementAnterieurs: number;
+      cumulReglementAnterieurs: number | null;
     }>(`/sinistres/${id}/payment-summary`, { params: { referenceYear } }),
   create: (data: CreateSinistreDto) => api.post<Sinistre>("/sinistres", data),
   update: (id: string, data: UpdateSinistreDto) =>

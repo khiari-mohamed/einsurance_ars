@@ -78,9 +78,11 @@ export function calculateProportionalClaimShare(
 export function calculateXolPaymentAllocations(
   payments: XolPaymentAllocationInput[],
   layers: XolLayerAllocationInput[],
+  openingCumulativeLosses: MoneyInput = 0,
 ): XolPaymentAllocation[] {
   const cumulativeLayerLosses = new Map<string, bigint>();
   const allocations: XolPaymentAllocation[] = [];
+  const openingLosses = toMillimes(openingCumulativeLosses);
 
   for (const payment of payments) {
     const paymentAmount = toMillimes(payment.montant100);
@@ -89,7 +91,8 @@ export function calculateXolPaymentAllocations(
 
       const priority = toMillimes(layer.priority);
       const limit = toMillimes(layer.limit);
-      const paidBefore = cumulativeLayerLosses.get(layer.layerId) ?? 0n;
+      const paidBefore =
+        cumulativeLayerLosses.get(layer.layerId) ?? openingLosses;
       const paidAfter = paidBefore + paymentAmount;
       const incrementalRecoverable =
         recoverableAt(paidAfter, priority, limit) -
@@ -120,23 +123,27 @@ export function calculatePaymentExerciseSummary(
     montant: 0,
     jusquaExercice: null,
   },
-): { reglementExerciceN: number; cumulReglementAnterieurs: number } {
+): { reglementExerciceN: number; cumulReglementAnterieurs: number | null } {
   const amountForMillimes = (predicate: (year: number) => boolean) =>
     sumMillimes(
       payments
         .filter((payment) => predicate(payment.exercice))
         .map((payment) => toMillimes(payment.montant100)),
     );
+  const openingAmount = toMillimes(openingBalance.montant);
   const openingApplies =
     openingBalance.jusquaExercice !== null &&
     referenceYear > openingBalance.jusquaExercice;
+  const openingHistoryIsKnown = openingAmount === 0n || openingApplies;
   const current = amountForMillimes((year) => year === referenceYear);
   const prior =
-    amountForMillimes((year) => year < referenceYear) +
-    (openingApplies ? toMillimes(openingBalance.montant) : 0n);
+    amountForMillimes((year) => year !== referenceYear) +
+    (openingApplies ? openingAmount : 0n);
 
   return {
     reglementExerciceN: Number(millimesToString(current)),
-    cumulReglementAnterieurs: Number(millimesToString(prior)),
+    cumulReglementAnterieurs: openingHistoryIsKnown
+      ? Number(millimesToString(prior))
+      : null,
   };
 }

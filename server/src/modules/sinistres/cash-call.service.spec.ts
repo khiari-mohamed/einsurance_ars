@@ -74,7 +74,7 @@ describe("CashCallService", () => {
       id: "sinistre-1",
       affaireId: "affaire-1",
       numero: "SIN-1",
-      affaire: { cedante: {} },
+      affaire: { cedante: {}, currency: "TND" },
       cashCalls: [],
     };
     const cashCallRecord = { id: "cash-call-1", sinistreId: "sinistre-1" };
@@ -165,6 +165,38 @@ describe("CashCallService", () => {
     });
     expect(tx.sinistreEvent.create).toHaveBeenCalledTimes(1);
     expect(tx.sinistre.update).not.toHaveBeenCalled();
+  });
+
+  it("uses the claim currency in CashCall payment events", async () => {
+    const { tx, service } = createService();
+    tx.sinistre.findUnique.mockResolvedValue({
+      id: "sinistre-1",
+      affaireId: "affaire-1",
+      affaire: { currency: "EUR" },
+    });
+    tx.encaissement.findUnique.mockResolvedValue({
+      id: "receipt-eur",
+      sinistreId: "sinistre-1",
+      affaireId: "affaire-1",
+      partyType: "REASSUREUR",
+      reassureurId: "re-1",
+      currency: "EUR",
+      montant: 125.5,
+    });
+
+    await service.recordPayment(
+      "sinistre-1",
+      "older-cash-call",
+      125.5,
+      "user-1",
+      "receipt-eur",
+    );
+
+    expect(tx.sinistreEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: "Paiement cash call reçu: 125.5 EUR",
+      }),
+    });
   });
 
   it("rejects an existing XOL CashCall recovery without a layer", async () => {

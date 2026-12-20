@@ -48,7 +48,7 @@ export class CashCallService {
           actorId: userId,
           actorLabel: "Direction Réassurance",
           type: SinistreEventType.APPEL_COMPTANT_DECLENCHE,
-          action: `Cash call déclenché: ${dto.montantDemande} TND`,
+          action: `Cash call déclenché: ${dto.montantDemande} ${sinistre.affaire.currency}`,
           note: dto.notes,
         },
       }),
@@ -58,7 +58,7 @@ export class CashCallService {
           statut: "EN_ATTENTE",
           affaireId: sinistre.affaireId,
           sinistreId,
-          description: `Suivre le paiement du cash call sinistre ${sinistre.numero} — ${dto.montantDemande} TND`,
+          description: `Suivre le paiement du cash call sinistre ${sinistre.numero} — ${dto.montantDemande} ${sinistre.affaire.currency}`,
           createdById: userId,
         },
       }),
@@ -68,7 +68,7 @@ export class CashCallService {
       "SERVICE_IRDS",
       "CASH_CALL_DECLENCHE",
       `Cash call: sinistre ${sinistre.numero}`,
-      `Un cash call de ${dto.montantDemande} TND a été déclenché pour le sinistre ${sinistre.numero}.`,
+      `Un cash call de ${dto.montantDemande} ${sinistre.affaire.currency} a été déclenché pour le sinistre ${sinistre.numero}.`,
       { sinistreId },
     );
 
@@ -175,16 +175,18 @@ export class CashCallService {
         );
       }
 
+      const sinistre = await tx.sinistre.findUnique({
+        where: { id: sinistreId },
+        include: { affaire: true },
+      });
+      if (!sinistre) {
+        throw new BadRequestException("Sinistre introuvable");
+      }
       if (encaissementId) {
-        const sinistre = await tx.sinistre.findUnique({
-          where: { id: sinistreId },
-          include: { affaire: true },
-        });
         const receipt = await tx.encaissement.findUnique({
           where: { id: encaissementId },
         });
         if (
-          !sinistre ||
           !receipt ||
           receipt.sinistreId !== sinistreId ||
           receipt.affaireId !== sinistre.affaireId ||
@@ -209,14 +211,10 @@ export class CashCallService {
             "La récupération liée au CashCall appartient à un autre sinistre.",
           );
         }
-        const sinistre = await tx.sinistre.findUnique({
-          where: { id: sinistreId },
-          include: { affaire: true },
-        });
         const receipt = await tx.encaissement.findUnique({
           where: { id: encaissementId },
         });
-        if (!sinistre || !receipt) {
+        if (!receipt) {
           throw new BadRequestException(
             "L’encaissement du CashCall est introuvable.",
           );
@@ -353,7 +351,7 @@ export class CashCallService {
           actorId: userId,
           actorLabel: "SERVICE_IRDS",
           type: SinistreEventType.RECUPERATION_ENCAISSEE,
-          action: `Paiement cash call reçu: ${montantRecu} TND`,
+          action: `Paiement cash call reçu: ${montantRecu} ${sinistre.affaire.currency}`,
         },
       });
       return tx.cashCall.findUniqueOrThrow({ where: { id: cashCallId } });

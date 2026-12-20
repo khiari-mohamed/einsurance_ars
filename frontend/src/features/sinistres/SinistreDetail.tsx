@@ -67,7 +67,7 @@ export default function SinistreDetail() {
       error.response?.data?.message || "L’action a échoué. Rechargez le dossier et réessayez.",
     );
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["sinistre", id],
     queryFn: () => sinistresApi.getOne(id!),
     enabled: !!id,
@@ -154,7 +154,24 @@ export default function SinistreDetail() {
   }
 
   const sinistre = data?.data;
-  if (!sinistre) return null;
+  if (isError || !sinistre) {
+    return (
+      <div className="p-8">
+        <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-sm text-destructive">
+          {(error as any)?.response?.data?.message ??
+            "Impossible de charger ce sinistre. Vérifiez votre accès et réessayez."}
+        </div>
+      </div>
+    );
+  }
+
+  const annualStatementOnly =
+    (sinistre.events ?? []).some((event) =>
+      event.action === "Ajouté à l’état détaillé annuel des sinistres (SAP)" ||
+      event.action === "QUEUED_FOR_ANNUAL_SINISTRE_STATEMENT",
+    ) ||
+    (sinistre.affaire.type !== "FACULTATIVE" &&
+      sinistre.affaire.traiteData?.reassuranceType === "NON_PROPORTIONNEL");
 
   const StatusIcon = STATUT_ICON[sinistre.statut];
 
@@ -213,7 +230,7 @@ export default function SinistreDetail() {
           />
         </label>
         <p className="text-xs text-muted-foreground">
-          Seuls les paiements des exercices antérieurs à N sont inclus dans ce cumul.
+          Le cumul inclut les paiements des autres exercices, antérieurs ou postérieurs à N. Un solde d’ouverture agrégé sans ventilation annuelle n’est inclus qu’après son cutoff; sinon le cumul historique est signalé comme indisponible.
         </p>
         {!validReferenceYear && (
           <p role="alert" className="w-full text-sm text-destructive">
@@ -372,12 +389,19 @@ export default function SinistreDetail() {
                   {paymentSummaryQuery.data && (
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Cumul des exercices antérieurs à N
+                        Cumul hors exercice N
                       </label>
                       <div className="text-lg">
-                        {formatCurrency(
-                          paymentSummaryQuery.data.cumulReglementAnterieurs,
-                          sinistre.affaire?.currency ?? "TND",
+                        {paymentSummaryQuery.data.cumulReglementAnterieurs ===
+                        null ? (
+                          <span className="text-amber-700">
+                            Indisponible — solde d’ouverture non ventilé par exercice
+                          </span>
+                        ) : (
+                          formatCurrency(
+                            paymentSummaryQuery.data.cumulReglementAnterieurs,
+                            sinistre.affaire?.currency ?? "TND",
+                          )
                         )}
                       </div>
                     </div>
@@ -451,7 +475,9 @@ export default function SinistreDetail() {
                               : "—"}
                           </td>
                           <td className="px-4 py-3 text-sm">
-                            {p.isNotified ? (
+                            {annualStatementOnly ? (
+                              <span className="text-green-700">État annuel SAP</span>
+                            ) : p.isNotified ? (
                               <span className="text-green-700">
                                 Oui —{" "}
                                 {p.notifiedAt
@@ -654,7 +680,8 @@ export default function SinistreDetail() {
                     disabled={declareMutation.isPending}
                     className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-full hover:bg-blue-700 disabled:opacity-50"
                   >
-                    <ShieldCheck size={16} /> Déclarer aux Réassureurs
+                    <ShieldCheck size={16} />
+                    {annualStatementOnly ? "Inscrire à l’état annuel SAP" : "Déclarer aux Réassureurs"}
                   </button>
                 )}
 

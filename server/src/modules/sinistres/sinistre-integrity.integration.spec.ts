@@ -54,6 +54,8 @@ integrationDescribe("Sinistres PostgreSQL integrity", () => {
   let otherCurrency: string;
   let cedanteId: string;
   let partPct: number;
+  let layerPriority: number;
+  let layerLimit: number;
   let otherReassureurId: string;
   let otherAffaireSameCurrencyId: string;
   let workflowAffaireIds: string[];
@@ -95,6 +97,8 @@ integrationDescribe("Sinistres PostgreSQL integrity", () => {
       first.nonProportionalLine.findUnique({
         where: { id: layerId },
         select: {
+          priorite: true,
+          portee: true,
           traite: { select: { affaireId: true } },
           facultative: { select: { affaireId: true } },
           placements: {
@@ -120,6 +124,8 @@ integrationDescribe("Sinistres PostgreSQL integrity", () => {
     currency = affaire.currency;
     cedanteId = affaire.cedanteId;
     partPct = Number(layer.placements[0].partPct);
+    layerPriority = Number(layer.priorite);
+    layerLimit = Number(layer.portee);
     const [
       selectedOtherCurrency,
       otherReassureur,
@@ -216,12 +222,16 @@ integrationDescribe("Sinistres PostgreSQL integrity", () => {
   async function createClaim(
     client: Database,
     claimAffaireId: string = affaireId!,
+    openingBalance = 0,
   ): Promise<string> {
+    const currentExercise = new Date().getUTCFullYear();
     const claim = await client.sinistre.create({
       data: {
         numero: `SIN-IT-${randomUUID()}`,
         affaireId: claimAffaireId,
         dateSurvenance: new Date(),
+        cumulReglementAnterieursInitial: openingBalance,
+        cumulReglementAnterieursJusquaExercice: currentExercise - 1,
       },
       select: { id: true },
     });
@@ -231,6 +241,7 @@ integrationDescribe("Sinistres PostgreSQL integrity", () => {
   async function createClaimParticipation(
     client: Database,
     sinistreId: string,
+    montantPart = 0,
   ): Promise<void> {
     await client.sinistreParticipation.create({
       data: {
@@ -238,6 +249,7 @@ integrationDescribe("Sinistres PostgreSQL integrity", () => {
         reassureurId: reassureurId!,
         layerId: layerId!,
         partPct,
+        montantPart,
       },
     });
   }
@@ -268,6 +280,14 @@ integrationDescribe("Sinistres PostgreSQL integrity", () => {
         partPct,
         montantPart,
       },
+    });
+    await client.sinistreParticipation.updateMany({
+      where: {
+        sinistreId,
+        reassureurId: reassureurId!,
+        layerId: layerId!,
+      },
+      data: { montantPart },
     });
     return { sinistreId, paymentId: payment.id, montant100, montantPart };
   }
@@ -430,6 +450,117 @@ integrationDescribe("Sinistres PostgreSQL integrity", () => {
     expect(
       recoveries.reduce((sum, recovery) => sum + Number(recovery.montant), 0),
     ).toBeLessThanOrEqual(fixture.montantPart);
+  }, 30000);
+
+  it("allows recovery against an opening-only XOL participation and enforces its ceiling", async () => {
+    const openingBalance = layerPriority + 1_000_000;
+    const openingRecoverable = Math.min(
+      Math.max(openingBalance - layerPriority, 0),
+      layerLimit,
+    );
+    const openingShare = roundMillimes((openingRecoverable * partPct) / 100);
+    if (openingShare <= 0) {
+      throw new Error("The configured XOL placement must produce a positive opening share.");
+    }
+
+    const sinistreId = await createClaim(first, affaireId!, openingBalance);
+    await createClaimParticipation(first, sinistreId, openingShare);
+    expect(
+      await first.sinistrePayment.count({ where: { sinistreId } }),
+    ).toBe(0);
+
+    const partialRecovery = roundMillimes(openingShare / 2);
+    await first.sinistreRecovery.create({
+      data: {
+        sinistreId,
+        reassureurId: reassureurId!,
+        layerId: layerId!,
+        methode: RecoveryMethod.ENCAISSEMENT_DIRECT,
+        statut: SinistreRecoveryStatut.ATTENDU,
+        montant: partialRecovery,
+        currency,
+      },
+    });
+    await expect(
+      first.sinistreRecovery.create({
+        data: {
+          sinistreId,
+          reassureurId: reassureurId!,
+          layerId: layerId!,
+          methode: RecoveryMethod.ENCAISSEMENT_DIRECT,
+          statut: SinistreRecoveryStatut.ATTENDU,
+          montant: openingShare,
+          currency,
+        },
+      }),
+    ).rejects.toThrow();
+  }, 30000);
+
+  it("rejects a recovery when its reinsurer/layer participation is missing", async () => {
+    const sinistreId = await createClaim(first);
+    await expect(
+      first.sinistreRecovery.create({
+        data: {
+          sinistreId,
+          reassureurId: reassureurId!,
+          layerId: layerId!,
+          methode: RecoveryMethod.ENCAISSEMENT_DIRECT,
+          statut: SinistreRecoveryStatut.ATTENDU,
+          montant: 1,
+          currency,
+        },
+      }),
+    ).rejects.toThrow();
+  }, 30000);
+
+  it("rejects a payment reversal that would leave a settled recovery above the revised due", async () => {
+    const fixture = await createPaidClaim(first);
+    const receipt = await createReceipt(
+      first,
+      fixture.sinistreId,
+      FinancialPartyType.REASSUREUR,
+    );
+    await first.sinistreRecovery.create({
+      data: {
+        sinistreId: fixture.sinistreId,
+        reassureurId: reassureurId!,
+        layerId: layerId!,
+        methode: RecoveryMethod.ENCAISSEMENT_DIRECT,
+        statut: SinistreRecoveryStatut.RECU,
+        montant: fixture.montantPart,
+        currency,
+        encaissementId: receipt.id,
+        dateRecovery: new Date(),
+      },
+    });
+
+    const reversalAmount = roundMillimes(fixture.montant100 * 0.1);
+    const reversalShare = roundMillimes(fixture.montantPart * 0.1);
+    await expect(
+      first.$transaction(async (tx) => {
+        const reversal = await tx.sinistrePayment.create({
+          data: {
+            sinistreId: fixture.sinistreId,
+            montant100: -reversalAmount,
+            datePaiement: new Date(),
+            exercice: new Date().getUTCFullYear(),
+            createdByUserId: userId!,
+            reversalOfId: fixture.paymentId,
+            reversalReason: "Settled recovery reversal integrity test",
+          },
+          select: { id: true },
+        });
+        await tx.sinistrePaymentParticipation.create({
+          data: {
+            paymentId: reversal.id,
+            reassureurId: reassureurId!,
+            layerId: layerId!,
+            partPct,
+            montantPart: -reversalShare,
+          },
+        });
+      }),
+    ).rejects.toThrow();
   }, 30000);
 
   it("rejects recovery receipts from another claim, reinsurer, party or currency", async () => {

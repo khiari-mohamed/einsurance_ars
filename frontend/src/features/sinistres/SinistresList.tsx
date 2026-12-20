@@ -39,10 +39,11 @@ export default function SinistresList() {
     statut?: SinistreStatut;
     cedanteId?: string;
   }>({});
+  const [page, setPage] = useState(1);
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["sinistres", filters],
-    queryFn: () => sinistresApi.getAll({ ...filters, limit: 50 }),
+    queryKey: ["sinistres", filters, page],
+    queryFn: () => sinistresApi.getAll({ ...filters, page, limit: 50 }),
   });
 
   const { data: kpis } = useQuery({
@@ -51,6 +52,7 @@ export default function SinistresList() {
   });
 
   const sinistres = data?.data?.data ?? [];
+  const totalPages = Math.max(1, data?.data?.totalPages ?? 1);
 
   return (
     <div className="p-8">
@@ -79,22 +81,40 @@ export default function SinistresList() {
             <div className="text-sm text-muted-foreground">
               Réserves Totales
             </div>
-            <div className="text-2xl font-bold text-warning">
-              {formatCurrency(kpis.data.reservesTotales)}
+            <div className="mt-1 space-y-1 text-sm font-bold text-warning">
+              {Object.entries(kpis.data.reservesByCurrency ?? {}).map(
+                ([currency, values]) => (
+                  <div key={currency}>
+                    {formatCurrency(values.reserves, currency)} {currency}
+                  </div>
+                ),
+              )}
             </div>
           </div>
           <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
             <div className="text-sm text-muted-foreground">
               Part Réassureurs
             </div>
-            <div className="text-2xl font-bold text-primary">
-              {formatCurrency(kpis.data.partReassureursTotale)}
+            <div className="mt-1 space-y-1 text-sm font-bold text-primary">
+              {Object.entries(kpis.data.reservesByCurrency ?? {}).map(
+                ([currency, values]) => (
+                  <div key={currency}>
+                    {formatCurrency(values.partReassureurs, currency)} {currency}
+                  </div>
+                ),
+              )}
             </div>
           </div>
           <div className="bg-card p-4 rounded-[var(--radius)] border border-border">
             <div className="text-sm text-muted-foreground">SAP Total</div>
-            <div className="text-2xl font-bold">
-              {formatCurrency(kpis.data.sapTotal)}
+            <div className="mt-1 space-y-1 text-sm font-bold">
+              {Object.entries(kpis.data.sapByCurrency ?? {}).map(
+                ([currency, amount]) => (
+                  <div key={currency}>
+                    {formatCurrency(amount, currency)} {currency}
+                  </div>
+                ),
+              )}
             </div>
           </div>
         </div>
@@ -104,12 +124,13 @@ export default function SinistresList() {
         <div className="flex gap-4">
           <select
             value={filters.statut || ""}
-            onChange={(e) =>
+            onChange={(e) => {
+              setPage(1);
               setFilters({
                 ...filters,
                 statut: (e.target.value || undefined) as SinistreStatut,
-              })
-            }
+              });
+            }}
             className="border border-border bg-background rounded-2xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2"
           >
             <option value="">Tous les statuts</option>
@@ -178,10 +199,16 @@ export default function SinistresList() {
                       {new Date(s.dateSurvenance).toLocaleDateString("fr-FR")}
                     </td>
                     <td className="px-6 py-4 text-sm font-semibold">
-                      {formatCurrency(s.reserves ?? 0)}
+                      {formatCurrency(
+                        s.reserves ?? 0,
+                        s.affaire?.currency ?? "TND",
+                      )}
                     </td>
                     <td className="px-6 py-4 text-sm">
-                      {formatCurrency(s.partReassureurs ?? 0)}
+                      {formatCurrency(
+                        s.partReassureurs ?? 0,
+                        s.affaire?.currency ?? "TND",
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       <span
@@ -211,6 +238,31 @@ export default function SinistresList() {
           )}
         </div>
         )
+      )}
+      {!isLoading && !isError && (
+        <div className="mt-4 flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">
+            Page {data?.data?.page ?? page} sur {totalPages} · {data?.data?.total ?? sinistres.length} sinistre(s)
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="rounded-full border px-3 py-1.5 disabled:opacity-50"
+              disabled={page <= 1}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+            >
+              Précédent
+            </button>
+            <button
+              type="button"
+              className="rounded-full border px-3 py-1.5 disabled:opacity-50"
+              disabled={page >= totalPages}
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+            >
+              Suivant
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
