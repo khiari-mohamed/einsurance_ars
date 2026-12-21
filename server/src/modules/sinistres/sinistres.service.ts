@@ -43,6 +43,7 @@ import {
   calculateXolPaymentAllocations,
 } from "./sinistre-calculations";
 import { CashCallStatut } from "@prisma/client";
+import { resolveEffectiveTreatyPlacements } from "./effective-treaty-placements";
 
 @Injectable()
 export class SinistresService {
@@ -1258,6 +1259,24 @@ export class SinistresService {
     const hasXolPlacements = nonProportionalLines.some(
       (line) => line.placements.length > 0,
     );
+    const isTreatyProportional =
+      affaire.type !== "FACULTATIVE" &&
+      affaire.traiteData?.reassuranceType === "PROPORTIONNEL";
+    const proportionalPlacements = isTreatyProportional
+      ? resolveEffectiveTreatyPlacements(
+          section?.placements,
+          affaire.reassureurs,
+        )
+      : affaire.reassureurs;
+    if (
+      isTreatyProportional &&
+      !hasXolPlacements &&
+      proportionalPlacements.length === 0
+    ) {
+      throw new BadRequestException(
+        "Aucun placement proportionnel effectif n’est défini pour cette section ou cette affaire",
+      );
+    }
     const participationRows = hasXolPlacements
       ? nonProportionalLines.flatMap((line) =>
           line.placements.map((placement) => ({
@@ -1267,7 +1286,7 @@ export class SinistresService {
             montantPart: 0,
           })),
         )
-      : (section?.placements ?? affaire.reassureurs).map((reassureur) => ({
+      : proportionalPlacements.map((reassureur) => ({
           reassureurId: reassureur.reassureurId,
           partPct: reassureur.partPct,
           montantPart: 0,

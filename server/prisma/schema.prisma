@@ -1904,7 +1904,8 @@ model SinistreRecovery {
   annuleByUserId String?
   annuleByUser   User?     @relation("sinistreRecoveryCanceller", fields: [annuleByUserId], references: [id])
 
-  createdAt DateTime @default(now())
+  journalLines JournalLine[]
+  createdAt    DateTime      @default(now())
 
   @@index([sinistreId])
   @@index([reassureurId])
@@ -2509,6 +2510,7 @@ model JournalEntry {
   fiscalPeriodId String?
   fiscalPeriod   FiscalPeriod? @relation(fields: [fiscalPeriodId], references: [id])
 
+  dateEcriture DateTime @default(dbgenerated("CURRENT_DATE")) @db.Date
   codeJournal    String?
   pieceComptable String?
 
@@ -2556,6 +2558,8 @@ model JournalLine {
   id             String       @id @default(uuid())
   journalEntryId String
   journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id])
+  sinistreRecoveryId String?
+  sinistreRecovery   SinistreRecovery? @relation(fields: [sinistreRecoveryId], references: [id], onDelete: Restrict)
 
   planComptableId String
   planComptable   PlanComptable @relation(fields: [planComptableId], references: [id])
@@ -2580,6 +2584,7 @@ model JournalLine {
   ordre   Int     @default(0)
 
   @@index([journalEntryId])
+  @@index([sinistreRecoveryId])
   @@index([planComptableId])
   @@index([auxiliaryId])
   @@index([cedanteId])

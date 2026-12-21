@@ -1,11 +1,12 @@
-// FIX (Comptabilité pass): controller previously accepted `data: any` with
-// zero validation on this route.
-import { IsString, IsOptional } from 'class-validator';
+import { IsString, IsOptional, IsNotEmpty } from 'class-validator';
 
+/** Exactly ONE of cedanteId / reassureurId / assureId / coCourtId is required (checked in the service + DB CHECK). */
 export class CreateAuxiliaryAccountDto {
-  @IsString() planComptableId: string;
-  @IsString() code: string;
-  @IsString() libelle: string;
+  @IsString() @IsNotEmpty() planComptableId: string;
+  @IsString() @IsNotEmpty() code: string;
+  @IsString() @IsNotEmpty() libelle: string;
   @IsOptional() @IsString() cedanteId?: string;
   @IsOptional() @IsString() reassureurId?: string;
+  @IsOptional() @IsString() assureId?: string;
+  @IsOptional() @IsString() coCourtId?: string;
 }

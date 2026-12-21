@@ -1,12 +1,15 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { JournalEntryStatut } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { FiscalPeriodService } from './fiscal-period.service';
 import { ValidateEntryDto } from './dto/validate-entry.dto';
 import { ExportEntriesDto } from './dto/export-entries.dto';
+import { assertJournalBalanced, millimesToNumber, sumDecimals, toCalendarDay } from './journal-integrity.util';
+import { millimesToString, toMillimes } from '../../utils/money.util';
 
 @Injectable()
 export class ComptabiliteService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private fiscalPeriod: FiscalPeriodService) {}
 
   async findAll(filters: { statut?: JournalEntryStatut; type?: string; affaireId?: string; fiscalPeriodId?: string; page?: number; limit?: number }) {
     const { statut, type, affaireId, fiscalPeriodId, page = 1, limit = 20 } = filters;
@@ -20,7 +23,7 @@ export class ComptabiliteService {
     const [data, total] = await Promise.all([
       this.prisma.journalEntry.findMany({
         where, include: { lines: { include: { planComptable: true } }, affaire: { select: { numero: true } } },
-        skip, take: limit, orderBy: { createdAt: 'desc' },
+        skip, take: limit, orderBy: [{ dateEcriture: 'desc' }, { createdAt: 'desc' }],
       }),
       this.prisma.journalEntry.count({ where }),
     ]);
@@ -39,136 +42,173 @@ export class ComptabiliteService {
     return entry;
   }
 
+  /**
+   * Validation = one transaction: row lock -> exact balance check -> open-period check -> conditional
+   * BROUILLON->VALIDE update -> audit. A second concurrent request fails on the conditional update.
+   */
   async validate(id: string, dto: ValidateEntryDto, userId: string) {
-    const entry = await this.findOne(id);
-    if (entry.statut === JournalEntryStatut.VALIDE) throw new BadRequestException('Écriture déjà validée');
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ statut: string }>>`
+        SELECT "statut" FROM "JournalEntry" WHERE "id" = ${id} FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Écriture introuvable');
+      if (locked[0].statut === JournalEntryStatut.VALIDE) throw new BadRequestException('Écriture déjà validée');
 
-    const totalDebit = entry.lines.reduce((s, l) => s + Number(l.debit ?? 0), 0);
-    const totalCredit = entry.lines.reduce((s, l) => s + Number(l.credit ?? 0), 0);
-    if (Math.abs(totalDebit - totalCredit) > 0.001) {
-      throw new BadRequestException(`Écriture déséquilibrée: débit ${totalDebit} ≠ crédit ${totalCredit}`);
-    }
+      const entry = await tx.journalEntry.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+      const totals = assertJournalBalanced(entry.lines);
 
-    const updated = await this.prisma.journalEntry.update({
-      where: { id },
-      data: { statut: JournalEntryStatut.VALIDE, validatedAt: new Date(), validatedByUserId: userId, pieceComptable: dto.pieceComptable, codeJournal: dto.codeJournal },
+      const period = await this.fiscalPeriod.getPeriodForDate(entry.dateEcriture, tx);
+      if (period.isClosed) {
+        throw new ConflictException('La période comptable de cette écriture est clôturée : rouvrez-la avant de valider');
+      }
+      await tx.$queryRaw`SELECT "id" FROM "FiscalPeriod" WHERE "id" = ${period.id} FOR SHARE`;
+
+      const claimed = await tx.journalEntry.updateMany({
+        where: { id, statut: JournalEntryStatut.BROUILLON },
+        data: {
+          statut: JournalEntryStatut.VALIDE,
+          validatedAt: new Date(),
+          validatedByUserId: userId,
+          fiscalPeriodId: period.id,
+          pieceComptable: dto.pieceComptable,
+          codeJournal: dto.codeJournal,
+        },
+      });
+      if (claimed.count !== 1) throw new ConflictException('Écriture modifiée par une autre opération — réessayez');
+
+      await tx.auditLog.create({
+        data: {
+          userId, action: 'JOURNAL_ENTRY_VALIDATED', entityType: 'JournalEntry', entityId: id,
+          before: { statut: 'BROUILLON' },
+          after: {
+            statut: 'VALIDE', numero: entry.numero, fiscalPeriodId: period.id,
+            totalDebit: millimesToString(totals.debit), totalCredit: millimesToString(totals.credit),
+            ...(dto.note ? { note: dto.note } : {}),
+          },
+        },
+      });
+      return tx.journalEntry.findUniqueOrThrow({ where: { id } });
     });
-
-    await this.prisma.auditLog.create({
-      data: { userId, action: 'JOURNAL_ENTRY_VALIDATED', entityType: 'JournalEntry', entityId: id, after: { numero: entry.numero } },
-    });
-
-    return updated;
   }
 
-  async delete(id: string) {
-    const entry = await this.findOne(id);
-    if (entry.statut === JournalEntryStatut.VALIDE) throw new BadRequestException('Impossible de supprimer une écriture validée');
-    await this.prisma.journalLine.deleteMany({ where: { journalEntryId: id } });
-    return this.prisma.journalEntry.delete({ where: { id } });
+  async delete(id: string, userId?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ statut: string; exportedAt: Date | null; numero: string }>>`
+        SELECT "statut", "exportedAt", "numero" FROM "JournalEntry" WHERE "id" = ${id} FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Écriture introuvable');
+      if (locked[0].statut === JournalEntryStatut.VALIDE) throw new BadRequestException('Impossible de supprimer une écriture validée');
+      if (locked[0].exportedAt) throw new BadRequestException('Impossible de supprimer une écriture déjà exportée');
+      await tx.journalLine.deleteMany({ where: { journalEntryId: id } });
+      const deleted = await tx.journalEntry.delete({ where: { id } });
+      await tx.auditLog.create({
+        data: { userId, action: 'JOURNAL_ENTRY_DELETED', entityType: 'JournalEntry', entityId: id, before: { numero: locked[0].numero, statut: locked[0].statut } },
+      });
+      return deleted;
+    });
   }
 
   /**
-   * General ledger — filterable by compte prefix, tiers, or year.
-   * Journal Achats (réassureurs, 401xxxxx) and Journal Ventes (cédantes,
-   * 411xxxxx) are both just this ledger filtered to the right prefix, per
-   * the CDC's own account numbering convention (§V — Fournisseur/401 for
-   * réassureurs, Client/411 for cédantes).
+   * General ledger. Validated entries only by default (same population as the trial balance);
+   * drafts are an explicit preview. Filtered on the accounting date, not on createdAt.
    */
-  async getLedger(filters: { compte?: string; cedanteId?: string; reassureurId?: string; year?: number }) {
-    const { compte, cedanteId, reassureurId, year } = filters;
-    const where: any = {};
+  async getLedger(filters: { compte?: string; cedanteId?: string; reassureurId?: string; year?: number; includeDrafts?: boolean }) {
+    const { compte, cedanteId, reassureurId, year, includeDrafts } = filters;
+    const where: any = {
+      journalEntry: {
+        ...(includeDrafts ? {} : { statut: JournalEntryStatut.VALIDE }),
+        ...(year ? { dateEcriture: { gte: new Date(Date.UTC(year, 0, 1)), lte: new Date(Date.UTC(year, 11, 31)) } } : {}),
+      },
+    };
     if (compte) where.planComptable = { compte: { startsWith: compte } };
     if (cedanteId) where.cedanteId = cedanteId;
     if (reassureurId) where.reassureurId = reassureurId;
-    if (year) where.journalEntry = { createdAt: { gte: new Date(`${year}-01-01`), lte: new Date(`${year}-12-31T23:59:59`) } };
 
     const lines = await this.prisma.journalLine.findMany({
       where,
       include: {
         planComptable: true,
-        journalEntry: { select: { numero: true, statut: true, type: true, description: true, codeJournal: true, pieceComptable: true, createdAt: true } },
+        journalEntry: { select: { numero: true, statut: true, type: true, description: true, codeJournal: true, pieceComptable: true, createdAt: true, dateEcriture: true } },
         cedante: { select: { code: true, raisonSociale: true } },
         reassureur: { select: { code: true, raisonSociale: true } },
       },
-      orderBy: { journalEntry: { createdAt: 'desc' } },
+      orderBy: [{ journalEntry: { dateEcriture: 'desc' } }, { journalEntry: { createdAt: 'desc' } }, { ordre: 'asc' }],
     });
 
-    const totalDebit = lines.reduce((s, l) => s + Number(l.debit ?? 0), 0);
-    const totalCredit = lines.reduce((s, l) => s + Number(l.credit ?? 0), 0);
-
-    return { lines, totalDebit: this.round3(totalDebit), totalCredit: this.round3(totalCredit), solde: this.round3(totalDebit - totalCredit) };
+    const debit = sumDecimals(lines.map((l) => l.debit));
+    const credit = sumDecimals(lines.map((l) => l.credit));
+    return { lines, includeDrafts: Boolean(includeDrafts), totalDebit: millimesToNumber(debit), totalCredit: millimesToNumber(credit), solde: millimesToNumber(debit - credit) };
   }
 
   async getTrialBalance(year?: number, mois?: number) {
-    const targetYear = year ?? new Date().getFullYear();
-    const where: any = {
-      statut: JournalEntryStatut.VALIDE,
-      createdAt: { gte: new Date(`${targetYear}-01-01`), lte: new Date(`${targetYear}-12-31T23:59:59`) },
-    };
-    if (mois) {
-      where.createdAt = { gte: new Date(targetYear, mois - 1, 1), lte: new Date(targetYear, mois, 0, 23, 59, 59) };
-    }
+    const targetYear = year ?? this.fiscalPeriod.today().getUTCFullYear();
+    const from = new Date(Date.UTC(targetYear, mois ? mois - 1 : 0, 1));
+    const to = mois ? new Date(Date.UTC(targetYear, mois, 0)) : new Date(Date.UTC(targetYear, 11, 31));
 
     const lines = await this.prisma.journalLine.findMany({
-      where: { journalEntry: where },
+      where: { journalEntry: { statut: JournalEntryStatut.VALIDE, dateEcriture: { gte: from, lte: to } } },
       include: { planComptable: true },
     });
 
-    const grouped = new Map<string, { compte: string; libelle: string; debit: number; credit: number }>();
+    const grouped = new Map<string, { compte: string; libelle: string; debit: bigint; credit: bigint }>();
     for (const l of lines) {
       const key = l.planComptable.compte;
-      if (!grouped.has(key)) grouped.set(key, { compte: key, libelle: l.planComptable.libelle, debit: 0, credit: 0 });
+      if (!grouped.has(key)) grouped.set(key, { compte: key, libelle: l.planComptable.libelle, debit: 0n, credit: 0n });
       const g = grouped.get(key)!;
-      g.debit += Number(l.debit ?? 0);
-      g.credit += Number(l.credit ?? 0);
+      g.debit += toMillimes(l.debit);
+      g.credit += toMillimes(l.credit);
     }
-
     return Array.from(grouped.values())
-      .map((g) => ({ ...g, debit: this.round3(g.debit), credit: this.round3(g.credit), solde: this.round3(g.debit - g.credit) }))
+      .map((g) => ({ compte: g.compte, libelle: g.libelle, debit: millimesToNumber(g.debit), credit: millimesToNumber(g.credit), solde: millimesToNumber(g.debit - g.credit) }))
       .sort((a, b) => a.compte.localeCompare(b.compte));
   }
 
-  /**
-   * NEW (Comptabilité pass): a simple compte de résultat (P&L) view —
-   * classes 6 (charges) and 7 (produits) from the validated trial balance.
-   * This is the honest, CDC-adjacent alternative to a fabricated Bilan —
-   * see comptabilite.controller.ts comment on why a full Bilan isn't built.
-   */
   async getProfitLoss(year?: number) {
     const balance = await this.getTrialBalance(year);
     const charges = balance.filter((b) => b.compte.startsWith('6'));
     const produits = balance.filter((b) => b.compte.startsWith('7'));
-    const totalCharges = this.round3(charges.reduce((s, c) => s + c.debit - c.credit, 0));
-    const totalProduits = this.round3(produits.reduce((s, p) => s + p.credit - p.debit, 0));
-    return { year: year ?? new Date().getFullYear(), charges, produits, totalCharges, totalProduits, resultatNet: this.round3(totalProduits - totalCharges) };
+    const totalCharges = charges.reduce((s, c) => s + toMillimes(c.debit.toFixed(3)) - toMillimes(c.credit.toFixed(3)), 0n);
+    const totalProduits = produits.reduce((s, p) => s + toMillimes(p.credit.toFixed(3)) - toMillimes(p.debit.toFixed(3)), 0n);
+    return {
+      year: year ?? this.fiscalPeriod.today().getUTCFullYear(), charges, produits,
+      totalCharges: millimesToNumber(totalCharges), totalProduits: millimesToNumber(totalProduits),
+      resultatNet: millimesToNumber(totalProduits - totalCharges),
+    };
   }
 
+  /**
+   * Ad-hoc download of validated entries. Filtered on the accounting date (inclusive calendar days).
+   * TXT = semicolon text. EXCEL = same columns with a UTF-8 BOM so Excel opens it directly
+   * (a true .xlsx writer is not part of this module; the external accounting format is still OPEN with ARS).
+   */
   async exportEntries(dto: ExportEntriesDto) {
     const where: any = { statut: JournalEntryStatut.VALIDE };
     if (dto.dateFrom || dto.dateTo) {
-      where.createdAt = {};
-      if (dto.dateFrom) where.createdAt.gte = new Date(dto.dateFrom);
-      if (dto.dateTo) where.createdAt.lte = new Date(dto.dateTo);
+      where.dateEcriture = {};
+      if (dto.dateFrom) where.dateEcriture.gte = toCalendarDay(dto.dateFrom);
+      if (dto.dateTo) where.dateEcriture.lte = toCalendarDay(dto.dateTo);
+      if (dto.dateFrom && dto.dateTo && toCalendarDay(dto.dateFrom) > toCalendarDay(dto.dateTo)) {
+        throw new BadRequestException('dateFrom doit être antérieure ou égale à dateTo');
+      }
     }
     if (dto.codeJournal) where.codeJournal = dto.codeJournal;
+    if (dto.entryIds?.length) where.id = { in: dto.entryIds };
 
     const entries = await this.prisma.journalEntry.findMany({
-      where, include: { lines: { include: { planComptable: true } } }, orderBy: { createdAt: 'asc' },
+      where, include: { lines: { include: { planComptable: true }, orderBy: { ordre: 'asc' } } },
+      orderBy: [{ dateEcriture: 'asc' }, { createdAt: 'asc' }],
     });
 
     const rows: string[] = ['JournalCode;PieceNumero;Date;Compte;Libelle;Debit;Credit;Devise'];
     for (const e of entries) {
       for (const l of e.lines) {
         rows.push([
-          e.codeJournal ?? '', e.pieceComptable ?? e.numero, e.createdAt.toISOString().split('T')[0],
-          l.planComptable.compte, (l.libelle ?? '').replace(/;/g, ','), (l.debit ?? 0).toString(), (l.credit ?? 0).toString(), e.currency,
+          e.codeJournal ?? '', e.pieceComptable ?? e.numero, e.dateEcriture.toISOString().split('T')[0],
+          l.planComptable.compte, (l.libelle ?? '').replace(/;/g, ','),
+          millimesToString(toMillimes(l.debit)), millimesToString(toMillimes(l.credit)), e.currency,
         ].join(';'));
       }
     }
-
-    return { format: dto.format ?? 'csv', content: rows.join('\n'), count: entries.length };
+    const body = rows.join('\r\n');
+    const isExcel = dto.format === 'EXCEL';
+    return { format: dto.format, content: isExcel ? `\uFEFF${body}` : body, count: entries.length, mimeType: isExcel ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8' };
   }
-
-  private round3(n: number): number { return Math.round(n * 1000) / 1000; }
 }

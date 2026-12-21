@@ -1,6 +1,14 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ClosePeriodDto } from './dto/close-period.dto';
+import { calendarDateInTimeZone } from '../../utils/calendar-date.util';
+
+// PrismaService is structurally a TransactionClient: one type avoids the union-call typing problem of generated delegates.
+type Db = Prisma.TransactionClient;
+export interface PeriodRef { id: string; isClosed: boolean }
+
+const ACCOUNTING_TZ = 'Africa/Tunis';
 
 @Injectable()
 export class FiscalPeriodService {
@@ -10,95 +18,117 @@ export class FiscalPeriodService {
     return this.prisma.fiscalPeriod.findMany({ orderBy: [{ annee: 'desc' }, { mois: 'asc' }] });
   }
 
-  async getOrCreateCurrent(): Promise<{ id: string; isClosed: boolean }> {
-    const now = new Date();
-    const annee = now.getFullYear();
-    const mois = now.getMonth() + 1;
-
-    // FIX (Comptabilité pass): the old code called findFirst, then — if not
-    // found — called the EXACT SAME findFirst query again immediately
-    // before creating. Pure dead code (the second call always returns the
-    // same null the first one did); removed.
-    let period = await this.prisma.fiscalPeriod.findFirst({ where: { annee, mois } });
-    if (!period) {
-      period = await this.prisma.fiscalPeriod.create({
-        data: { annee, mois, dateDebut: new Date(annee, mois - 1, 1), dateFin: new Date(annee, mois, 0, 23, 59, 59) },
-      });
-    }
-    return period;
+  /** Business "today" (Africa/Tunis calendar day, stored as UTC midnight). */
+  today(): Date {
+    return calendarDateInTimeZone(new Date(), ACCOUNTING_TZ);
   }
 
   /**
-   * NEW (Comptabilité pass): the frontend dashboard needs a single "what's
-   * the current period and is it open/closed" view — no such endpoint
-   * existed (only a bare list via findAll()).
+   * Monthly period containing `date` (UTC calendar day). Created when missing. `isClosed` is true when the
+   * month OR the whole-year row (mois = null) is closed, so a closed year cannot receive entries.
    */
+  async getPeriodForDate(date: Date, db: Db = this.prisma): Promise<PeriodRef> {
+    const annee = date.getUTCFullYear();
+    const mois = date.getUTCMonth() + 1;
+    let period = await db.fiscalPeriod.findFirst({ where: { annee, mois } });
+    if (!period) {
+      try {
+        period = await db.fiscalPeriod.create({
+          data: {
+            annee, mois,
+            dateDebut: new Date(Date.UTC(annee, mois - 1, 1)),
+            dateFin: new Date(Date.UTC(annee, mois, 0, 23, 59, 59, 999)),
+          },
+        });
+      } catch (e) {
+        if ((e as { code?: string }).code !== 'P2002') throw e;
+        period = await db.fiscalPeriod.findFirstOrThrow({ where: { annee, mois } });
+      }
+    }
+    const yearRow = await db.fiscalPeriod.findFirst({ where: { annee, mois: null } });
+    return { id: period.id, isClosed: period.isClosed || Boolean(yearRow?.isClosed) };
+  }
+
+  getOrCreateCurrent(): Promise<PeriodRef> {
+    return this.getPeriodForDate(this.today());
+  }
+
   async getCurrent() {
     const period = await this.getOrCreateCurrent();
     return this.prisma.fiscalPeriod.findUniqueOrThrow({ where: { id: period.id } });
   }
 
-  async close(dto: ClosePeriodDto, userId: string) {
-    const period = await this.prisma.fiscalPeriod.findUnique({
-      where: { annee_mois: { annee: dto.annee, mois: dto.mois ?? (null as any) } },
-    });
+  private async findByDto(dto: ClosePeriodDto, db: Db) {
+    const period = await db.fiscalPeriod.findFirst({ where: { annee: dto.annee, mois: dto.mois ?? null } });
     if (!period) throw new NotFoundException('Période introuvable');
-    if (period.isClosed) throw new BadRequestException('Période déjà clôturée');
-
-    const unvalidated = await this.prisma.journalEntry.count({
-      where: { fiscalPeriodId: period.id, statut: 'BROUILLON' },
-    });
-    if (unvalidated > 0) {
-      throw new BadRequestException(`${unvalidated} écriture(s) en brouillon doivent être validées avant clôture`);
-    }
-
-    return this.prisma.fiscalPeriod.update({
-      where: { id: period.id },
-      data: { isClosed: true, closedAt: new Date(), closedByUserId: userId },
-    });
+    return period;
   }
 
   /**
-   * NEW (Comptabilité pass): the schema (isClosed/closedAt/closedByUserId)
-   * was clearly built for a real open→close→reopen admin workflow, but no
-   * reopen path existed at all — a mistaken closure was permanent. Gated
-   * behind the same admin-only permission level as seed() at the
-   * controller, since reopening a closed period is a sensitive override.
+   * Close = lock the period row, then count drafts. Entry generators take FOR SHARE on the same row
+   * (see AccountingEngineService.lockOpenPeriod), so a draft cannot slip in between the count and the close.
    */
+  async close(dto: ClosePeriodDto, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const period = await this.findByDto(dto, tx);
+      await tx.$queryRaw`SELECT "id" FROM "FiscalPeriod" WHERE "id" = ${period.id} FOR UPDATE`;
+      const fresh = await tx.fiscalPeriod.findUniqueOrThrow({ where: { id: period.id } });
+      if (fresh.isClosed) throw new BadRequestException('Période déjà clôturée');
+
+      const unvalidated = await tx.journalEntry.count({
+        where: {
+          statut: 'BROUILLON',
+          fiscalPeriod: fresh.mois === null ? { annee: fresh.annee } : { id: fresh.id },
+        },
+      });
+      if (unvalidated > 0) {
+        throw new BadRequestException(`${unvalidated} écriture(s) en brouillon doivent être validées avant clôture`);
+      }
+
+      const updated = await tx.fiscalPeriod.update({
+        where: { id: fresh.id },
+        data: { isClosed: true, closedAt: new Date(), closedByUserId: userId },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId, action: 'FISCAL_PERIOD_CLOSED', entityType: 'FiscalPeriod', entityId: fresh.id,
+          before: { isClosed: false }, after: { isClosed: true, annee: fresh.annee, mois: fresh.mois },
+        },
+      });
+      return updated;
+    });
+  }
+
   async reopen(dto: ClosePeriodDto, userId: string) {
-    const period = await this.prisma.fiscalPeriod.findUnique({
-      where: { annee_mois: { annee: dto.annee, mois: dto.mois ?? (null as any) } },
+    return this.prisma.$transaction(async (tx) => {
+      const period = await this.findByDto(dto, tx);
+      await tx.$queryRaw`SELECT "id" FROM "FiscalPeriod" WHERE "id" = ${period.id} FOR UPDATE`;
+      const fresh = await tx.fiscalPeriod.findUniqueOrThrow({ where: { id: period.id } });
+      if (!fresh.isClosed) throw new BadRequestException('Période déjà ouverte');
+      const updated = await tx.fiscalPeriod.update({
+        where: { id: fresh.id },
+        data: { isClosed: false, closedAt: null, closedByUserId: null },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId, action: 'FISCAL_PERIOD_REOPENED', entityType: 'FiscalPeriod', entityId: fresh.id,
+          before: { isClosed: true }, after: { isClosed: false, annee: fresh.annee, mois: fresh.mois },
+        },
+      });
+      return updated;
     });
-    if (!period) throw new NotFoundException('Période introuvable');
-    if (!period.isClosed) throw new BadRequestException('Période déjà ouverte');
-
-    const updated = await this.prisma.fiscalPeriod.update({
-      where: { id: period.id },
-      data: { isClosed: false, closedAt: null, closedByUserId: null },
-    });
-
-    await this.prisma.auditLog.create({
-      data: {
-        userId, action: 'FISCAL_PERIOD_REOPENED', entityType: 'FiscalPeriod', entityId: period.id,
-        before: { isClosed: true }, after: { isClosed: false },
-      },
-    });
-
-    return updated;
   }
 
   async initYear(annee: number) {
     const existing = await this.prisma.fiscalPeriod.count({ where: { annee } });
-    if (existing > 0) throw new BadRequestException(`Périodes ${annee} déjà initialisées`);
-
+    if (existing > 0) throw new ConflictException(`Périodes ${annee} déjà initialisées`);
     const periods = Array.from({ length: 12 }, (_, i) => ({
       annee,
       mois: i + 1,
-      dateDebut: new Date(annee, i, 1),
-      dateFin: new Date(annee, i + 1, 0, 23, 59, 59),
+      dateDebut: new Date(Date.UTC(annee, i, 1)),
+      dateFin: new Date(Date.UTC(annee, i + 1, 0, 23, 59, 59, 999)),
     }));
-
-    await this.prisma.fiscalPeriod.createMany({ data: periods });
+    await this.prisma.fiscalPeriod.createMany({ data: periods, skipDuplicates: true });
     return { created: 12, annee };
   }
 }

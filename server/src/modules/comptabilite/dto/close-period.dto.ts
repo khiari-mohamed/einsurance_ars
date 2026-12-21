@@ -1,5 +1,6 @@
-import { IsNumber, IsOptional } from 'class-validator';
+import { IsInt, IsOptional, Max, Min } from 'class-validator';
+
 export class ClosePeriodDto {
-  @IsNumber() annee: number;
-  @IsOptional() @IsNumber() mois?: number;
+  @IsInt() @Min(2000) @Max(2100) annee: number;
+  @IsOptional() @IsInt() @Min(1) @Max(12) mois?: number;
 }

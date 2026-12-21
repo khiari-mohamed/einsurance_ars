@@ -15,6 +15,7 @@ import {
   toScaled,
   type MoneyInput,
 } from "../../utils/money.util";
+import { resolveEffectiveTreatyPlacements } from "./effective-treaty-placements";
 
 function divideHalfUp(numerator: bigint, denominator: bigint): bigint {
   if (denominator <= 0n) {
@@ -105,6 +106,24 @@ export class SinistreNotificationService {
     const hasXolPlacements = nonProportionalLines.some(
       (line) => line.placements.length > 0,
     );
+    const isTreatyProportional =
+      sinistre.affaire.type !== "FACULTATIVE" &&
+      sinistre.affaire.traiteData?.reassuranceType === "PROPORTIONNEL";
+    const proportionalPlacements = isTreatyProportional
+      ? resolveEffectiveTreatyPlacements(
+          sinistre.section?.placements,
+          sinistre.affaire.reassureurs,
+        )
+      : sinistre.affaire.reassureurs;
+    if (
+      isTreatyProportional &&
+      !hasXolPlacements &&
+      proportionalPlacements.length === 0
+    ) {
+      throw new BadRequestException(
+        "Aucun placement proportionnel effectif n’est défini pour cette section ou cette affaire",
+      );
+    }
 
     // Proportional branch: exact integer millimes allocation (no float math).
     // XOL branch: kept per-layer (do NOT collapse layer shares here).
@@ -120,8 +139,6 @@ export class SinistreNotificationService {
           })),
         )
       : (() => {
-          const proportionalPlacements =
-            sinistre.section?.placements ?? sinistre.affaire.reassureurs;
           const totalSharePct = proportionalPlacements.reduce(
             (sum, row) => sum + toScaled(row.partPct, 4),
             0n,
@@ -169,8 +186,6 @@ export class SinistreNotificationService {
         }
       }
     } else {
-      const proportionalPlacements =
-        sinistre.section?.placements ?? sinistre.affaire.reassureurs;
       for (const row of proportionalPlacements) {
         notificationTargets.set(row.reassureurId, {
           reassureur: row.reassureur,

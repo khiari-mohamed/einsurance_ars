@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateAuxiliaryAccountDto } from './dto/create-auxiliary-account.dto';
 
@@ -9,50 +9,59 @@ export class AuxiliaryAccountService {
   findAll(planComptableId?: string) {
     return this.prisma.auxiliaryAccount.findMany({
       where: { isActive: true, ...(planComptableId && { planComptableId }) },
-      include: { planComptable: true, cedante: { select: { code: true, raisonSociale: true } }, reassureur: { select: { code: true, raisonSociale: true } } },
+      include: {
+        planComptable: true,
+        cedante: { select: { code: true, raisonSociale: true } },
+        reassureur: { select: { code: true, raisonSociale: true } },
+        assure: { select: { code: true, raisonSociale: true } },
+        coCourtier: { select: { code: true, raisonSociale: true } },
+      },
       orderBy: { code: 'asc' },
     });
   }
 
   async create(data: CreateAuxiliaryAccountDto) {
+    const owners = [data.cedanteId, data.reassureurId, data.assureId, data.coCourtId].filter(Boolean);
+    if (owners.length !== 1) {
+      throw new BadRequestException('Un compte auxiliaire doit appartenir à exactement un tiers (cédante, réassureur, assuré ou co-courtier)');
+    }
     const plan = await this.prisma.planComptable.findUnique({ where: { id: data.planComptableId } });
     if (!plan) throw new NotFoundException('Compte général introuvable');
     return this.prisma.auxiliaryAccount.create({ data });
   }
 
-  /**
-   * Auto-create (idempotent, upsert-based) auxiliary accounts for a
-   * cedante or reassureur. NOTE (Comptabilité pass): this was already
-   * written but is never called from CedantesService.create()/
-   * ReassureursService.create() (verified against the Référentiel module
-   * reviewed earlier in this engagement) — meaning auxiliary accounts
-   * practically never exist, and every journal line's auxiliaryId ends up
-   * null, losing per-tiers traceability at the general-ledger level. Can't
-   * fix that at the source without touching those Référentiel files (out
-   * of scope here) — closed the practical gap by having
-   * AccountingEngineService call these lazily at generation time instead
-   * (see accounting-engine.service.ts). Recommend wiring these into
-   * Cedantes/ReassureursService.create() directly next time that module is
-   * revisited, so the auxiliary account exists from day one rather than
-   * being created retroactively on first journal entry.
-   */
-  async createForCedante(cedanteId: string, compteComptable: string, raisonSociale: string) {
-    const plan = await this.prisma.planComptable.findFirst({ where: { compte: { startsWith: '411' } } });
-    if (!plan) return null;
-    return this.prisma.auxiliaryAccount.upsert({
-      where: { planComptableId_code: { planComptableId: plan.id, code: compteComptable } },
-      update: {},
-      create: { planComptableId: plan.id, code: compteComptable, libelle: raisonSociale, cedanteId },
-    });
+  private async general(prefix: string) {
+    return this.prisma.planComptable.findFirst({ where: { compte: { startsWith: prefix }, isActive: true }, orderBy: { compte: 'asc' } });
   }
 
-  async createForReassureur(reassureurId: string, compteComptable: string, raisonSociale: string) {
-    const plan = await this.prisma.planComptable.findFirst({ where: { compte: { startsWith: '401' } } });
+  /**
+   * Idempotent per (general account, code). An existing auxiliary account is reused ONLY if it already belongs to
+   * the requested tiers; otherwise the request is refused instead of silently posting to another party's account.
+   */
+  private async ensure(prefix: string, code: string, libelle: string, owner: { cedanteId?: string; reassureurId?: string }) {
+    const plan = await this.general(prefix);
     if (!plan) return null;
-    return this.prisma.auxiliaryAccount.upsert({
-      where: { planComptableId_code: { planComptableId: plan.id, code: compteComptable } },
-      update: {},
-      create: { planComptableId: plan.id, code: compteComptable, libelle: raisonSociale, reassureurId },
-    });
+    const existing = await this.prisma.auxiliaryAccount.findUnique({ where: { planComptableId_code: { planComptableId: plan.id, code } } });
+    if (existing) {
+      const sameOwner =
+        (owner.cedanteId && existing.cedanteId === owner.cedanteId && !existing.reassureurId && !existing.assureId && !existing.coCourtId) ||
+        (owner.reassureurId && existing.reassureurId === owner.reassureurId && !existing.cedanteId && !existing.assureId && !existing.coCourtId);
+      if (!sameOwner) throw new ConflictException(`Le compte auxiliaire ${code} appartient déjà à un autre tiers`);
+      return existing;
+    }
+    try {
+      return await this.prisma.auxiliaryAccount.create({ data: { planComptableId: plan.id, code, libelle, ...owner } });
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'P2002') throw e;
+      return this.ensure(prefix, code, libelle, owner);
+    }
+  }
+
+  createForCedante(cedanteId: string, compteComptable: string, raisonSociale: string) {
+    return this.ensure('411', compteComptable, raisonSociale, { cedanteId });
+  }
+
+  createForReassureur(reassureurId: string, compteComptable: string, raisonSociale: string) {
+    return this.ensure('401', compteComptable, raisonSociale, { reassureurId });
   }
 }

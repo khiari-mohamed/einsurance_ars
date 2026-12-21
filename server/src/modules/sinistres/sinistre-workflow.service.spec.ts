@@ -6,6 +6,64 @@ import { SinistreValidationService } from "./sinistre-validation.service";
 import { SinistreNotificationService } from "./sinistre-notification.service";
 import { EmailService } from "../../shared/services/email.service";
 
+type TreatyPlacement = {
+  reassureurId: string;
+  partPct: string;
+  reassureur: {
+    id: string;
+    contacts: Array<{ email: string }>;
+  };
+};
+
+function createTreatyNotificationScenario(
+  sectionPlacements: TreatyPlacement[],
+  headerPlacements: TreatyPlacement[],
+) {
+  const sinistre = {
+    id: "sinistre-1",
+    numero: "SIN-1",
+    affaireId: "affaire-1",
+    statut: SinistreStatut.VALIDE,
+    partReassureurs: null,
+    dateSurvenance: new Date("2026-01-01"),
+    reserves: null,
+    section: { placements: sectionPlacements },
+    affaire: {
+      type: "TRAITE",
+      numero: "AFF-1",
+      cedante: { raisonSociale: "Cedante" },
+      reassureurs: headerPlacements,
+      facultativeData: null,
+      traiteData: {
+        reassuranceType: "PROPORTIONNEL",
+        nonProportionalLines: [],
+      },
+    },
+  };
+  const tx = {
+    sinistre: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    sinistreParticipation: { createMany: jest.fn().mockResolvedValue({}) },
+    sinistreNotificationOutbox: {
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    sinistreEvent: { create: jest.fn().mockResolvedValue({}) },
+    sinistreAudit: { create: jest.fn().mockResolvedValue({}) },
+  };
+  const prisma = {
+    sinistre: { findUniqueOrThrow: jest.fn().mockResolvedValue(sinistre) },
+    $transaction: jest.fn(
+      async (callback: (client: typeof tx) => Promise<void>) => callback(tx),
+    ),
+    sinistreParticipation: { updateMany: jest.fn() },
+  };
+  const service = new SinistreNotificationService(
+    prisma as unknown as PrismaService,
+    { send: jest.fn() } as unknown as EmailService,
+    { notifyRole: jest.fn() } as unknown as NotificationService,
+  );
+  return { prisma, service, sinistre, tx };
+}
+
 describe("Sinistre workflow transitions", () => {
   it("records the cédante settlement checkpoint and completes its linked task atomically", async () => {
     const tx = {
@@ -213,8 +271,9 @@ describe("Sinistre workflow transitions", () => {
       partReassureurs: null,
       dateSurvenance: new Date("2026-01-01"),
       reserves: null,
-      section: null,
+      section: { placements: [] },
       affaire: {
+        type: "TRAITE",
         numero: "AFF-1",
         cedante: { raisonSociale: "Cedante" },
         reassureurs: [
@@ -226,9 +285,20 @@ describe("Sinistre workflow transitions", () => {
               contacts: [{ email: "reassurer@example.test" }],
             },
           },
+          {
+            reassureurId: "re-2",
+            partPct: "90.0000",
+            reassureur: {
+              id: "re-2",
+              contacts: [{ email: "second-reassurer@example.test" }],
+            },
+          },
         ],
         facultativeData: null,
-        traiteData: null,
+        traiteData: {
+          reassuranceType: "PROPORTIONNEL",
+          nonProportionalLines: [],
+        },
       },
     };
     const tx = {
@@ -273,9 +343,89 @@ describe("Sinistre workflow transitions", () => {
             recipients: ["reassurer@example.test"],
             statut: "PENDING",
           }),
+          expect.objectContaining({
+            sinistreId: "sinistre-1",
+            reassureurId: "re-2",
+            recipients: ["second-reassurer@example.test"],
+            statut: "PENDING",
+          }),
         ],
       }),
     );
+    expect(
+      tx.sinistreNotificationOutbox.createMany.mock.calls[0][0].data,
+    ).toHaveLength(2);
+    expect(tx.sinistreParticipation.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          reassureurId: "re-1",
+          partPct: "10.0000",
+        }),
+        expect.objectContaining({
+          reassureurId: "re-2",
+          partPct: "90.0000",
+        }),
+      ],
+      skipDuplicates: true,
+    });
+  });
+
+  it("notifies only the selected section placements when they override header placements", async () => {
+    const header: TreatyPlacement[] = [
+      {
+        reassureurId: "header-reinsurer",
+        partPct: "40.0000",
+        reassureur: {
+          id: "header-reinsurer",
+          contacts: [{ email: "header@example.test" }],
+        },
+      },
+    ];
+    const section: TreatyPlacement[] = [
+      {
+        reassureurId: "section-reinsurer",
+        partPct: "100.0000",
+        reassureur: {
+          id: "section-reinsurer",
+          contacts: [{ email: "section@example.test" }],
+        },
+      },
+    ];
+    const { service, tx } = createTreatyNotificationScenario(section, header);
+
+    await service.declareToReassureurs("sinistre-1", "user-1");
+
+    expect(tx.sinistreParticipation.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          reassureurId: "section-reinsurer",
+          partPct: "100.0000",
+        }),
+      ],
+      skipDuplicates: true,
+    });
+    expect(tx.sinistreNotificationOutbox.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [
+          expect.objectContaining({
+            reassureurId: "section-reinsurer",
+            recipients: ["section@example.test"],
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("fails safely when a treaty has no effective proportional placements", async () => {
+    const { prisma, service, tx } = createTreatyNotificationScenario([], []);
+
+    await expect(
+      service.declareToReassureurs("sinistre-1", "user-1"),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.sinistre.updateMany).not.toHaveBeenCalled();
+    expect(tx.sinistreNotificationOutbox.createMany).not.toHaveBeenCalled();
   });
 
   it("claims and sends an exact notification outbox payload only once", async () => {

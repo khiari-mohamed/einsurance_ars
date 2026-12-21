@@ -63,6 +63,9 @@ export default function SinistreForm() {
   const selectedTreatmentType =
     selectedAffaire?.facultativeData?.reassuranceType ??
     selectedAffaire?.traiteData?.reassuranceType;
+  const effectiveTreatyPlacements = selectedTreatySection?.placements?.length
+    ? selectedTreatySection.placements
+    : (selectedAffaire?.reassureurs ?? []);
   const selectedReinsurerShares = selectedAffaire
     ? selectedTreatmentType === "NON_PROPORTIONNEL"
       ? (selectedAffaire.facultativeData?.nonProportionalLines ?? selectedAffaire.traiteData?.nonProportionalLines ?? []).flatMap((layer) =>
@@ -74,22 +77,18 @@ export default function SinistreForm() {
             layer: `Couche ${layer.ordre + 1} · priorité ${formatCurrency(Number(layer.priorite), selectedAffaire.currency)} · portée ${formatCurrency(Number(layer.portee), selectedAffaire.currency)}`,
           })),
         )
-      : selectedTreatySection?.placements?.length
-        ? selectedTreatySection.placements.map((placement) => ({
-            id: placement.reassureurId,
-            name: placement.reassureur.raisonSociale,
-            code: placement.reassureur.code,
-            partPct: Number(placement.partPct),
-            layer: undefined,
-          }))
-        : (selectedAffaire.reassureurs ?? []).map((placement) => ({
-            id: placement.reassureurId,
-            name: placement.reassureur.raisonSociale,
-            code: placement.reassureur.code,
-            partPct: Number(placement.partPct),
-            layer: undefined,
-          }))
+      : effectiveTreatyPlacements.map((placement) => ({
+          id: placement.reassureurId,
+          name: placement.reassureur.raisonSociale,
+          code: placement.reassureur.code,
+          partPct: Number(placement.partPct),
+          layer: undefined,
+        }))
     : [];
+  const missingTreatyPlacement =
+    selectedAffaire?.type !== "FACULTATIVE" &&
+    selectedTreatmentType === "PROPORTIONNEL" &&
+    selectedReinsurerShares.length === 0;
   const treatyThreshold = selectedAffaire?.traiteData?.parameterVersions?.[0]?.seuilNotification;
   const totalPaidForSharePreview =
     Number(formData.cumulReglementAnterieurs ?? 0) +
@@ -130,6 +129,12 @@ export default function SinistreForm() {
       !selectedTreatySection
     ) {
       alert("Veuillez sélectionner la section du traité concernée.");
+      return;
+    }
+    if (missingTreatyPlacement) {
+      alert(
+        "Aucun placement proportionnel n’est défini pour cette section ou cette affaire.",
+      );
       return;
     }
     if (
@@ -412,6 +417,12 @@ export default function SinistreForm() {
             <div className="text-sm text-muted-foreground">
               Estimation calculée à partir du cumul antérieur, du règlement de l’exercice N et des parts de l’affaire, de la section ou des couches. Le montant définitif est recalculé par le backend.
             </div>
+            {missingTreatyPlacement && (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                Aucun placement proportionnel n’est défini pour cette section ou
+                cette affaire.
+              </p>
+            )}
           </div>
         </section>
 
@@ -444,8 +455,7 @@ export default function SinistreForm() {
         {selectedAffaire && (
           <div className="bg-primary/10 border border-primary/30 rounded-2xl p-4">
             <p className="text-sm font-medium text-primary mb-2">
-              Réassureurs sur cette affaire (
-              {selectedAffaire.reassureurs?.length ?? 0})
+              Réassureurs sur cette affaire ({selectedReinsurerShares.length})
             </p>
             <p className="text-xs text-foreground/80 mb-2">
               Les parts affichées viennent du placement (ou de la section/couche sélectionnée). Le montant de la part sera calculé par le backend à partir du règlement saisi et des conditions de la couverture.
@@ -470,7 +480,7 @@ export default function SinistreForm() {
           </button>
           <button
             type="submit"
-            disabled={createMutation.isPending}
+            disabled={createMutation.isPending || missingTreatyPlacement}
             className="px-6 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 disabled:opacity-50"
           >
             {createMutation.isPending ? "Création..." : "Créer Sinistre"}

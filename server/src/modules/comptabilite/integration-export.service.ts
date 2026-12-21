@@ -2,6 +2,8 @@ import { Injectable, Logger, BadRequestException, ConflictException, NotFoundExc
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { GenerateExportDto } from './dto/generate-export.dto';
+import { toCalendarDay } from './journal-integrity.util';
+import { millimesToString, toMillimes } from '../../utils/money.util';
 
 interface ExportLine {
   journalCode: string;
@@ -10,8 +12,8 @@ interface ExportLine {
   compte: string;
   compteAuxiliaire?: string;
   libelle: string;
-  debit: number;
-  credit: number;
+  debit: string; // exact, 3 decimals
+  credit: string;
   devise: string;
 }
 
@@ -57,16 +59,20 @@ export class IntegrationExportService {
       exportedAt: null, // idempotency: never re-export an already-exported entry
     };
     if (dto.dateFrom || dto.dateTo) {
-      where.createdAt = {};
-      if (dto.dateFrom) where.createdAt.gte = new Date(dto.dateFrom);
-      if (dto.dateTo) where.createdAt.lte = new Date(dto.dateTo);
+      // Accounting date (DATE column), inclusive calendar days: no end-of-day / timezone boundary problem.
+      const from = dto.dateFrom ? toCalendarDay(dto.dateFrom) : undefined;
+      const to = dto.dateTo ? toCalendarDay(dto.dateTo) : undefined;
+      if (from && to && from > to) throw new BadRequestException('dateFrom doit être antérieure ou égale à dateTo');
+      where.dateEcriture = {};
+      if (from) where.dateEcriture.gte = from;
+      if (to) where.dateEcriture.lte = to;
     }
     if (dto.codeJournal) where.codeJournal = dto.codeJournal;
 
     const entries = await this.prisma.journalEntry.findMany({
       where,
       include: { lines: { include: { planComptable: true, auxiliary: true }, orderBy: { ordre: 'asc' } } },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ dateEcriture: 'asc' }, { createdAt: 'asc' }],
     });
 
     if (entries.length === 0) {
@@ -79,12 +85,12 @@ export class IntegrationExportService {
         exportLines.push({
           journalCode: entry.codeJournal ?? this.inferJournalCode(line.planComptable.compte),
           pieceNumero: entry.pieceComptable ?? entry.numero,
-          dateEcriture: entry.createdAt,
+          dateEcriture: entry.dateEcriture,
           compte: line.planComptable.compte,
           compteAuxiliaire: line.auxiliary?.code,
           libelle: (line.libelle ?? entry.description ?? '').slice(0, 60), // SAGE libellé field is conventionally capped
-          debit: Number(line.debit ?? 0),
-          credit: Number(line.credit ?? 0),
+          debit: millimesToString(toMillimes(line.debit)),
+          credit: millimesToString(toMillimes(line.credit)),
           devise: entry.currency,
         });
       }
@@ -186,14 +192,18 @@ export class IntegrationExportService {
    */
   async voidBatch(id: string, userId: string) {
     const batch = await this.getBatch(id);
-    await this.prisma.journalEntry.updateMany({
-      where: { exportBatchId: id },
-      data: { exportBatchId: null, exportedAt: null },
+    // One transaction: entries are released only if the audit record is written with them.
+    const freed = await this.prisma.$transaction(async (tx) => {
+      const released = await tx.journalEntry.updateMany({
+        where: { exportBatchId: id },
+        data: { exportBatchId: null, exportedAt: null },
+      });
+      await tx.auditLog.create({
+        data: { userId, action: 'EXPORT_BATCH_VOIDED', entityType: 'ExportBatch', entityId: id, before: { reference: batch.reference, entryCount: batch.entryCount }, after: { entriesFreed: released.count } },
+      });
+      return released.count;
     });
-    await this.prisma.auditLog.create({
-      data: { userId, action: 'EXPORT_BATCH_VOIDED', entityType: 'ExportBatch', entityId: id, before: { reference: batch.reference } },
-    });
-    return { voided: true, entriesFreed: batch.entryCount };
+    return { voided: true, entriesFreed: freed };
   }
 
   // ── Formatters ───────────────────────────────────────────────────
@@ -207,8 +217,8 @@ export class IntegrationExportService {
       l.compte,
       l.compteAuxiliaire ?? '',
       l.libelle.replace(/;/g, ','),
-      l.debit.toFixed(3),
-      l.credit.toFixed(3),
+      l.debit,
+      l.credit,
       l.devise,
     ].join(';'));
     return [header, ...rows].join('\r\n'); // SAGE import expects CRLF line endings
@@ -219,16 +229,17 @@ export class IntegrationExportService {
     const rows = lines.map((l) => [
       l.journalCode, l.pieceNumero, l.dateEcriture.toISOString().split('T')[0],
       l.compte, l.compteAuxiliaire ?? '', l.libelle.replace(/;/g, ','),
-      l.debit.toFixed(3), l.credit.toFixed(3), l.devise,
+      l.debit, l.credit, l.devise,
     ].join(';'));
     return [header, ...rows].join('\n');
   }
 
   private formatDateSage(d: Date): string {
     // SAGE's standard import date format is DDMMYYYY.
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    return `${dd}${mm}${d.getFullYear()}`;
+    // dateEcriture is a DATE (UTC midnight): UTC getters avoid the local-timezone day shift.
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    return `${dd}${mm}${d.getUTCFullYear()}`;
   }
 
   /** Fallback journal-code inference by account class prefix, used only
