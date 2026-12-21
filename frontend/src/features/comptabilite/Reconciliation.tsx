@@ -2,7 +2,8 @@ import { CheckCircle, AlertCircle, Link2 } from 'lucide-react';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { financesApi } from '../../api/finances.api';
-import { formatCurrency, formatDate } from '../../lib/currency';
+import { formatDate } from '../../lib/currency';
+import { formatExactCurrency } from './money';
 import { toast } from 'sonner';
 
 // FIX (Reconciliation gap): full rewrite. Real bank reconciliation is a
@@ -102,7 +103,7 @@ export default function Reconciliation() {
                       <td className="px-3 py-2 text-xs">{formatDate(m.dateValeur)}</td>
                       <td className="px-3 py-2 text-xs font-mono">{m.reference || '-'}</td>
                       <td className="px-3 py-2 text-xs">{m.type}</td>
-                      <td className="px-3 py-2 text-xs text-right font-medium">{formatCurrency(m.montant, m.currency)}</td>
+                      <td className="px-3 py-2 text-xs text-right font-medium">{formatExactCurrency(m.montant, m.currency)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -136,7 +137,7 @@ export default function Reconciliation() {
                     >
                       <td className="px-3 py-2 text-xs font-mono">{e.reference}</td>
                       <td className="px-3 py-2 text-xs text-green-700">Encaissement</td>
-                      <td className="px-3 py-2 text-xs text-right font-medium">{formatCurrency(e.montant, e.currency)}</td>
+                      <td className="px-3 py-2 text-xs text-right font-medium">{formatExactCurrency(e.montant, e.currency)}</td>
                     </tr>
                   ))}
                   {decaissements.map((d) => (
@@ -147,7 +148,7 @@ export default function Reconciliation() {
                     >
                       <td className="px-3 py-2 text-xs font-mono">{d.reference}</td>
                       <td className="px-3 py-2 text-xs text-red-700">Décaissement</td>
-                      <td className="px-3 py-2 text-xs text-right font-medium">{formatCurrency(d.montant, d.currency)}</td>
+                      <td className="px-3 py-2 text-xs text-right font-medium">{formatExactCurrency(d.montant, d.currency)}</td>
                     </tr>
                   ))}
                 </tbody>

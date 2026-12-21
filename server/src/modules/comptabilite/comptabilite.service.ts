@@ -4,8 +4,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { FiscalPeriodService } from './fiscal-period.service';
 import { ValidateEntryDto } from './dto/validate-entry.dto';
 import { ExportEntriesDto } from './dto/export-entries.dto';
-import { assertJournalBalanced, millimesToNumber, sumDecimals, toCalendarDay } from './journal-integrity.util';
+import { assertJournalBalanced, sumDecimals, toCalendarDay } from './journal-integrity.util';
 import { millimesToString, toMillimes } from '../../utils/money.util';
+import { serializeCsvRow } from './csv.util';
 
 @Injectable()
 export class ComptabiliteService {
@@ -56,11 +57,7 @@ export class ComptabiliteService {
       const entry = await tx.journalEntry.findUniqueOrThrow({ where: { id }, include: { lines: true } });
       const totals = assertJournalBalanced(entry.lines);
 
-      const period = await this.fiscalPeriod.getPeriodForDate(entry.dateEcriture, tx);
-      if (period.isClosed) {
-        throw new ConflictException('La période comptable de cette écriture est clôturée : rouvrez-la avant de valider');
-      }
-      await tx.$queryRaw`SELECT "id" FROM "FiscalPeriod" WHERE "id" = ${period.id} FOR SHARE`;
+      const periodId = await this.fiscalPeriod.lockOpenPeriod(tx, entry.dateEcriture);
 
       const claimed = await tx.journalEntry.updateMany({
         where: { id, statut: JournalEntryStatut.BROUILLON },
@@ -68,7 +65,7 @@ export class ComptabiliteService {
           statut: JournalEntryStatut.VALIDE,
           validatedAt: new Date(),
           validatedByUserId: userId,
-          fiscalPeriodId: period.id,
+          fiscalPeriodId: periodId,
           pieceComptable: dto.pieceComptable,
           codeJournal: dto.codeJournal,
         },
@@ -80,7 +77,7 @@ export class ComptabiliteService {
           userId, action: 'JOURNAL_ENTRY_VALIDATED', entityType: 'JournalEntry', entityId: id,
           before: { statut: 'BROUILLON' },
           after: {
-            statut: 'VALIDE', numero: entry.numero, fiscalPeriodId: period.id,
+            statut: 'VALIDE', numero: entry.numero, fiscalPeriodId: periodId,
             totalDebit: millimesToString(totals.debit), totalCredit: millimesToString(totals.credit),
             ...(dto.note ? { note: dto.note } : {}),
           },
@@ -92,11 +89,15 @@ export class ComptabiliteService {
 
   async delete(id: string, userId?: string) {
     return this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ statut: string; exportedAt: Date | null; numero: string }>>`
-        SELECT "statut", "exportedAt", "numero" FROM "JournalEntry" WHERE "id" = ${id} FOR UPDATE`;
+      const locked = await tx.$queryRaw<Array<{ statut: string; exportedAt: Date | null; numero: string; type: string }>>`
+        SELECT "statut", "exportedAt", "numero", "type" FROM "JournalEntry" WHERE "id" = ${id} FOR UPDATE`;
       if (!locked.length) throw new NotFoundException('Écriture introuvable');
       if (locked[0].statut === JournalEntryStatut.VALIDE) throw new BadRequestException('Impossible de supprimer une écriture validée');
       if (locked[0].exportedAt) throw new BadRequestException('Impossible de supprimer une écriture déjà exportée');
+      // Deleting the reversal of a bordereau replacement would leave the original AND its replacement booked.
+      if (locked[0].type === 'EXTOURNE') {
+        throw new BadRequestException('Une écriture d\'extourne ne peut pas être supprimée : validez-la avec l\'écriture de remplacement');
+      }
       await tx.journalLine.deleteMany({ where: { journalEntryId: id } });
       const deleted = await tx.journalEntry.delete({ where: { id } });
       await tx.auditLog.create({
@@ -135,7 +136,7 @@ export class ComptabiliteService {
 
     const debit = sumDecimals(lines.map((l) => l.debit));
     const credit = sumDecimals(lines.map((l) => l.credit));
-    return { lines, includeDrafts: Boolean(includeDrafts), totalDebit: millimesToNumber(debit), totalCredit: millimesToNumber(credit), solde: millimesToNumber(debit - credit) };
+    return { lines, includeDrafts: Boolean(includeDrafts), totalDebit: millimesToString(debit), totalCredit: millimesToString(credit), solde: millimesToString(debit - credit) };
   }
 
   async getTrialBalance(year?: number, mois?: number) {
@@ -157,7 +158,7 @@ export class ComptabiliteService {
       g.credit += toMillimes(l.credit);
     }
     return Array.from(grouped.values())
-      .map((g) => ({ compte: g.compte, libelle: g.libelle, debit: millimesToNumber(g.debit), credit: millimesToNumber(g.credit), solde: millimesToNumber(g.debit - g.credit) }))
+      .map((g) => ({ compte: g.compte, libelle: g.libelle, debit: millimesToString(g.debit), credit: millimesToString(g.credit), solde: millimesToString(g.debit - g.credit) }))
       .sort((a, b) => a.compte.localeCompare(b.compte));
   }
 
@@ -165,12 +166,12 @@ export class ComptabiliteService {
     const balance = await this.getTrialBalance(year);
     const charges = balance.filter((b) => b.compte.startsWith('6'));
     const produits = balance.filter((b) => b.compte.startsWith('7'));
-    const totalCharges = charges.reduce((s, c) => s + toMillimes(c.debit.toFixed(3)) - toMillimes(c.credit.toFixed(3)), 0n);
-    const totalProduits = produits.reduce((s, p) => s + toMillimes(p.credit.toFixed(3)) - toMillimes(p.debit.toFixed(3)), 0n);
+    const totalCharges = charges.reduce((s, c) => s + toMillimes(c.debit) - toMillimes(c.credit), 0n);
+    const totalProduits = produits.reduce((s, p) => s + toMillimes(p.credit) - toMillimes(p.debit), 0n);
     return {
       year: year ?? this.fiscalPeriod.today().getUTCFullYear(), charges, produits,
-      totalCharges: millimesToNumber(totalCharges), totalProduits: millimesToNumber(totalProduits),
-      resultatNet: millimesToNumber(totalProduits - totalCharges),
+      totalCharges: millimesToString(totalCharges), totalProduits: millimesToString(totalProduits),
+      resultatNet: millimesToString(totalProduits - totalCharges),
     };
   }
 
@@ -197,18 +198,18 @@ export class ComptabiliteService {
       orderBy: [{ dateEcriture: 'asc' }, { createdAt: 'asc' }],
     });
 
-    const rows: string[] = ['JournalCode;PieceNumero;Date;Compte;Libelle;Debit;Credit;Devise'];
+    const rows: string[] = [serializeCsvRow(['JournalCode', 'PieceNumero', 'Date', 'Compte', 'Libelle', 'Debit', 'Credit', 'Devise'], ';')];
     for (const e of entries) {
       for (const l of e.lines) {
-        rows.push([
+        rows.push(serializeCsvRow([
           e.codeJournal ?? '', e.pieceComptable ?? e.numero, e.dateEcriture.toISOString().split('T')[0],
-          l.planComptable.compte, (l.libelle ?? '').replace(/;/g, ','),
+          l.planComptable.compte, l.libelle ?? '',
           millimesToString(toMillimes(l.debit)), millimesToString(toMillimes(l.credit)), e.currency,
-        ].join(';'));
+        ], ';'));
       }
     }
     const body = rows.join('\r\n');
     const isExcel = dto.format === 'EXCEL';
     return { format: dto.format, content: isExcel ? `\uFEFF${body}` : body, count: entries.length, mimeType: isExcel ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8' };
   }
-}
+}

@@ -133,6 +133,22 @@ export interface BankMovement {
   createdAt: string;
 }
 
+export type ReconciliationEncaissement = Omit<Encaissement, 'montant' | 'montantTnd'> & {
+  montant: string;
+  montantTnd?: string | null;
+};
+
+export type ReconciliationDecaissement = Omit<Decaissement, 'montant' | 'montantTnd'> & {
+  montant: string;
+  montantTnd?: string | null;
+};
+
+export type ReconciliationBankMovement = Omit<BankMovement, 'montant' | 'encaissements' | 'decaissements'> & {
+  montant: string;
+  encaissements?: { id: string; reference: string; montant: string }[];
+  decaissements?: { id: string; reference: string; montant: string }[];
+};
+
 export interface LettrageItem {
   id: string;
   bordereauId?: string;

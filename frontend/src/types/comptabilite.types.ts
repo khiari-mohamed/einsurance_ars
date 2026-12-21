@@ -27,7 +27,7 @@ export interface AuxiliaryAccountRef { id: string; code: string; libelle: string
 export interface JournalLine {
   id: string;
   journalEntryId: string;
-  journalEntry?: { numero: string; statut: JournalEntryStatut; type: JournalEntryType; description?: string; codeJournal?: string; pieceComptable?: string; createdAt: string };
+  journalEntry?: { numero: string; statut: JournalEntryStatut; type: JournalEntryType; description?: string; codeJournal?: string; pieceComptable?: string; createdAt: string; dateEcriture: string };
   planComptableId: string;
   planComptable?: PlanComptable;
   auxiliaryId?: string;
@@ -36,11 +36,11 @@ export interface JournalLine {
   cedante?: { code: string; raisonSociale: string };
   reassureurId?: string;
   reassureur?: { code: string; raisonSociale: string };
-  debit?: number;
-  credit?: number;
+  debit?: string | null;
+  credit?: string | null;
   currency: string;
-  montantDevise?: number;
-  tauxChange?: number;
+  montantDevise?: string | null;
+  tauxChange?: string | null;
   libelle?: string;
   ordre: number;
 }
@@ -60,6 +60,7 @@ export interface JournalEntry {
   validatedAt?: string;
   validatedBy?: string;
   description?: string;
+  dateEcriture: string;
   currency: string;
   lines: JournalLine[];
   createdAt: string;
@@ -68,17 +69,18 @@ export interface JournalEntry {
 
 export interface LedgerResult {
   lines: JournalLine[];
-  totalDebit: number;
-  totalCredit: number;
-  solde: number;
+  /** Exact decimal strings (3 decimals), in TND. */
+  totalDebit: string;
+  totalCredit: string;
+  solde: string;
 }
 
 export interface TrialBalanceLine {
   compte: string;
   libelle: string;
-  debit: number;
-  credit: number;
-  solde: number;
+  debit: string;
+  credit: string;
+  solde: string;
 }
 
 export interface PaginatedEntries {
@@ -93,15 +95,16 @@ export interface ProfitLossReport {
   year: number;
   charges: TrialBalanceLine[];
   produits: TrialBalanceLine[];
-  totalCharges: number;
-  totalProduits: number;
-  resultatNet: number;
+  totalCharges: string;
+  totalProduits: string;
+  resultatNet: string;
 }
 
 export interface FiscalPeriod {
   id: string;
   annee: number;
-  mois: number;
+  /** null = whole fiscal year */
+  mois: number | null;
   dateDebut: string;
   dateFin: string;
   isClosed: boolean;
@@ -122,4 +125,4 @@ export interface AuxiliaryAccount {
   isActive: boolean;
 }
 
-export interface ExportResult { format: string; content: string; count: number }
+export interface ExportResult { format: string; content: string; count: number }

@@ -44,7 +44,8 @@ export class PlanComptableService {
   async update(id: string, data: UpdatePlanComptableDto) {
     const p = await this.prisma.planComptable.findUnique({ where: { id } });
     if (!p) throw new NotFoundException('Compte introuvable');
-    return this.prisma.planComptable.update({ where: { id }, data });
+    // Explicit field list: the account number is the historical identity of posted lines and is never updatable.
+    return this.prisma.planComptable.update({ where: { id }, data: { libelle: data.libelle, isActive: data.isActive } });
   }
 
   /**
@@ -58,11 +59,7 @@ export class PlanComptableService {
   async deactivate(id: string) {
     const p = await this.prisma.planComptable.findUnique({ where: { id } });
     if (!p) throw new NotFoundException('Compte introuvable');
-    const usageCount = await this.prisma.journalLine.count({ where: { planComptableId: id } });
-    if (usageCount > 0) {
-      // Still allowed — a used account can be retired for new entries.
-      // Just returned as info; not blocking.
-    }
+    // A used account may be retired for new entries; its history is kept.
     return this.prisma.planComptable.update({ where: { id }, data: { isActive: false } });
   }
 
@@ -90,4 +87,4 @@ export class PlanComptableService {
 
     return { seeded: accounts.length };
   }
-}
+}

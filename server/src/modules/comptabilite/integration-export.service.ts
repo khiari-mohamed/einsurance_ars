@@ -4,6 +4,7 @@ import { SequenceService } from '../../shared/services/sequence.service';
 import { GenerateExportDto } from './dto/generate-export.dto';
 import { toCalendarDay } from './journal-integrity.util';
 import { millimesToString, toMillimes } from '../../utils/money.util';
+import { serializeCsvRow } from './csv.util';
 
 interface ExportLine {
   journalCode: string;
@@ -83,7 +84,7 @@ export class IntegrationExportService {
     for (const entry of entries) {
       for (const line of entry.lines) {
         exportLines.push({
-          journalCode: entry.codeJournal ?? this.inferJournalCode(line.planComptable.compte),
+          journalCode: entry.codeJournal ?? this.inferJournalCode(entry.type),
           pieceNumero: entry.pieceComptable ?? entry.numero,
           dateEcriture: entry.dateEcriture,
           compte: line.planComptable.compte,
@@ -97,7 +98,7 @@ export class IntegrationExportService {
     }
 
     const content = format === 'SAGE' ? this.formatSage(exportLines) : this.formatCsvGeneric(exportLines);
-    const reference = await this.sequence.next('JOURNAL_ENTRY');
+    const reference = await this.sequence.next('EXPORT_BATCH');
     const exportedAt = new Date();
 
     const batch = await this.prisma.$transaction(async (tx) => {
@@ -144,17 +145,16 @@ export class IntegrationExportService {
         );
       }
 
+      if (userId) {
+        await tx.auditLog.create({
+          data: {
+            userId, action: 'EXPORT_BATCH_GENERATED', entityType: 'ExportBatch', entityId: created.id,
+            after: { reference: created.reference, format, entryCount: created.entryCount },
+          },
+        });
+      }
       return created;
     });
-
-    if (userId) {
-      await this.prisma.auditLog.create({
-        data: {
-          userId, action: 'EXPORT_BATCH_GENERATED', entityType: 'ExportBatch', entityId: batch.id,
-          after: { reference: batch.reference, format, entryCount: batch.entryCount },
-        },
-      });
-    }
 
     this.logger.log(`Export batch ${reference} generated: ${entries.length} entries, format ${format}`);
     return batch;
@@ -210,27 +210,27 @@ export class IntegrationExportService {
 
   private formatSage(lines: ExportLine[]): string {
     const header = 'JournalCode;NumeroPiece;DateEcriture;CompteGeneral;CompteAuxiliaire;Libelle;Debit;Credit;Devise';
-    const rows = lines.map((l) => [
+    const rows = lines.map((l) => serializeCsvRow([
       l.journalCode,
       l.pieceNumero,
       this.formatDateSage(l.dateEcriture),
       l.compte,
       l.compteAuxiliaire ?? '',
-      l.libelle.replace(/;/g, ','),
+      l.libelle,
       l.debit,
       l.credit,
       l.devise,
-    ].join(';'));
+    ], ';'));
     return [header, ...rows].join('\r\n'); // SAGE import expects CRLF line endings
   }
 
   private formatCsvGeneric(lines: ExportLine[]): string {
     const header = 'Journal;Piece;Date;Compte;Auxiliaire;Libelle;Debit;Credit;Devise';
-    const rows = lines.map((l) => [
+    const rows = lines.map((l) => serializeCsvRow([
       l.journalCode, l.pieceNumero, l.dateEcriture.toISOString().split('T')[0],
-      l.compte, l.compteAuxiliaire ?? '', l.libelle.replace(/;/g, ','),
+      l.compte, l.compteAuxiliaire ?? '', l.libelle,
       l.debit, l.credit, l.devise,
-    ].join(';'));
+    ], ';'));
     return [header, ...rows].join('\n');
   }
 
@@ -242,12 +242,13 @@ export class IntegrationExportService {
     return `${dd}${mm}${d.getUTCFullYear()}`;
   }
 
-  /** Fallback journal-code inference by account class prefix, used only
-   * when an entry's codeJournal wasn't set at validation time. */
-  private inferJournalCode(compte: string): string {
-    if (compte.startsWith('401')) return 'ACH';
-    if (compte.startsWith('411')) return 'VTE';
-    if (compte.startsWith('53')) return 'BQ';
+  /**
+   * Fallback journal code when none was set at validation. One code per ENTRY: inferring it per line split one
+   * balanced entry across several journals, each of them unbalanced for the receiving software.
+   */
+  private inferJournalCode(type: string): string {
+    if (type === 'PASSATION_CA_FACULTATIVE' || type === 'PASSATION_CA_TRAITE') return 'VTE';
+    if (type === 'ENCAISSEMENT_PRIME_CEDEE' || type === 'REGLEMENT_REASSUREUR') return 'BQ';
     return 'OD';
   }
 }

@@ -78,6 +78,7 @@ describe('AccountingEngineService facultative passation', () => {
     const tx = {
       $queryRaw: jest.fn(),
       $executeRaw: jest.fn().mockResolvedValue(0),
+      affaire: { findUniqueOrThrow: jest.fn().mockResolvedValue(affaire) },
       journalEntry: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: journalEntryCreate,
@@ -91,7 +92,7 @@ describe('AccountingEngineService facultative passation', () => {
       planComptable: { findFirst: jest.fn().mockResolvedValue({ id: 'account-1' }) },
       $transaction: jest.fn((callback: (db: typeof tx) => unknown) => callback(tx)),
     } as unknown as PrismaService;
-    const fiscalPeriod = { getOrCreateCurrent: jest.fn().mockResolvedValue({ id: 'period-1' }) };
+    const fiscalPeriod = { lockOpenPeriod: jest.fn().mockResolvedValue('period-1') };
     const sequence = { next: jest.fn().mockResolvedValue('JNL-0001') };
     const auxiliary = {
       createForCedante: jest.fn().mockResolvedValue(undefined),
@@ -142,6 +143,7 @@ describe('AccountingEngineService facultative passation', () => {
     const tx = {
       $queryRaw: jest.fn(),
       $executeRaw: jest.fn().mockResolvedValue(0),
+      affaire: { findUniqueOrThrow: jest.fn().mockResolvedValue(affaire) },
       journalEntry: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: journalEntryCreate,
@@ -158,7 +160,7 @@ describe('AccountingEngineService facultative passation', () => {
     };
     const service = new AccountingEngineService(
       prisma,
-      { getOrCreateCurrent: jest.fn().mockResolvedValue({ id: 'period-1' }) } as never,
+      { lockOpenPeriod: jest.fn().mockResolvedValue('period-1') } as never,
       { next: jest.fn().mockResolvedValue('JNL-0002') } as never,
       auxiliary as never,
       {} as never,

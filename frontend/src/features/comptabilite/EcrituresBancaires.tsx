@@ -2,7 +2,9 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import comptabiliteApi from '../../api/comptabilite.api';
-import { formatCurrency, formatDate } from '../../lib/currency';
+import { formatDate } from '../../lib/currency';
+import { formatExactCurrency } from './money';
+import { serializeCsvRow } from './csv';
 
 // FIX (Reconciliation gap): full rewrite. "Journal Banque" is the
 // accounting ledger for bank accounts (JournalLine rows whose
@@ -32,21 +34,22 @@ export default function EcrituresBancaires() {
 
   const exportToCsv = () => {
     const csvContent = [
-      ['Date', 'Écriture', 'Compte', 'Libellé', 'Débit', 'Crédit', 'Devise'].join(','),
+      serializeCsvRow(['Date', 'Écriture', 'Compte', 'Libellé', 'Débit TND', 'Crédit TND', 'Devise origine', 'Montant devise'], ','),
       ...lines.map((l) =>
-        [
-          l.journalEntry?.createdAt ? new Date(l.journalEntry.createdAt).toLocaleDateString('fr-FR') : '',
+        serializeCsvRow([
+          l.journalEntry?.dateEcriture ? new Date(l.journalEntry.dateEcriture).toLocaleDateString('fr-FR', { timeZone: 'UTC' }) : '',
           l.journalEntry?.numero ?? '',
           l.planComptable?.compte ?? '',
           l.libelle ?? l.planComptable?.libelle ?? '',
-          l.debit ?? 0,
-          l.credit ?? 0,
+          l.debit ?? '',
+          l.credit ?? '',
           l.currency,
-        ].join(','),
+          l.montantDevise ?? '',
+        ], ','),
       ),
     ].join('\n');
 
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -93,12 +96,12 @@ export default function EcrituresBancaires() {
               <tbody className="divide-y">
                 {lines.map((l) => (
                   <tr key={l.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 text-sm">{l.journalEntry?.createdAt ? formatDate(l.journalEntry.createdAt) : '-'}</td>
+                    <td className="px-4 py-3 text-sm">{l.journalEntry?.dateEcriture ? formatDate(l.journalEntry.dateEcriture) : '-'}</td>
                     <td className="px-4 py-3 text-sm font-mono">{l.journalEntry?.numero}</td>
                     <td className="px-4 py-3 text-sm font-mono">{l.planComptable?.compte}</td>
                     <td className="px-4 py-3 text-sm">{l.libelle || l.planComptable?.libelle}</td>
-                    <td className="px-4 py-3 text-sm text-right font-medium">{l.debit ? formatCurrency(l.debit, l.currency) : '-'}</td>
-                    <td className="px-4 py-3 text-sm text-right font-medium">{l.credit ? formatCurrency(l.credit, l.currency) : '-'}</td>
+                    <td className="px-4 py-3 text-sm text-right font-medium">{l.debit != null ? <>{formatExactCurrency(l.debit, 'TND')}{l.currency !== 'TND' && l.montantDevise != null ? <span className="block text-xs text-muted-foreground">{formatExactCurrency(l.montantDevise, l.currency)}</span> : null}</> : '-'}</td>
+                    <td className="px-4 py-3 text-sm text-right font-medium">{l.credit != null ? <>{formatExactCurrency(l.credit, 'TND')}{l.currency !== 'TND' && l.montantDevise != null ? <span className="block text-xs text-muted-foreground">{formatExactCurrency(l.montantDevise, l.currency)}</span> : null}</> : '-'}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`px-2 py-1 rounded-full text-xs border ${l.journalEntry?.statut === 'VALIDE' ? 'bg-success/15 text-success border-success/30' : 'bg-muted text-foreground border-border'}`}>
                         {l.journalEntry?.statut}
@@ -111,8 +114,8 @@ export default function EcrituresBancaires() {
                 <tfoot className="bg-gray-50 font-semibold">
                   <tr>
                     <td colSpan={4} className="px-4 py-3 text-right">Total:</td>
-                    <td className="px-4 py-3 text-right">{formatCurrency(ledger.totalDebit, 'TND')}</td>
-                    <td className="px-4 py-3 text-right">{formatCurrency(ledger.totalCredit, 'TND')}</td>
+                    <td className="px-4 py-3 text-right">{formatExactCurrency(ledger.totalDebit, 'TND')}</td>
+                    <td className="px-4 py-3 text-right">{formatExactCurrency(ledger.totalCredit, 'TND')}</td>
                     <td></td>
                   </tr>
                 </tfoot>

@@ -15,7 +15,7 @@ import {
   OrdrePaiement, CreateOrdrePaiementInput, OrdreVirementStatut,
   FourStepPaymentResult, CashFlowReport, AgingReport, AmlFlaggedEntry,
   ImportBankMovementInput, PaginatedResponse, Encaissement as EncaissementT, Decaissement as DecaissementT,
-  BankMovement, FinancialMovementType,
+  FinancialMovementType, ReconciliationBankMovement, ReconciliationEncaissement, ReconciliationDecaissement,
 } from '../types/finance.types';
 
 interface ListParams { page?: number; limit?: number }
@@ -106,9 +106,9 @@ export const financesApi = {
 
   // ── Bank reconciliation ────────────────────────────────────────
   listBankMovements: (params?: ListParams & { reconciled?: boolean; type?: FinancialMovementType }) =>
-    api.get<PaginatedResponse<BankMovement>>('/finances/bank-movements', { params }),
+    api.get<PaginatedResponse<ReconciliationBankMovement>>('/finances/bank-movements', { params }),
   getUnreconciled: () =>
-    api.get<{ unreconciled: { encaissements: Encaissement[]; decaissements: Decaissement[] } }>(
+    api.get<{ unreconciled: { encaissements: ReconciliationEncaissement[]; decaissements: ReconciliationDecaissement[] } }>(
       '/finances/reconciliation/unreconciled',
     ),
   reconcileEncaissement: (encaissementId: string, bankMovementId: string) =>

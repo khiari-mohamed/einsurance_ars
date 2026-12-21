@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import comptabiliteApi from '@/api/comptabilite.api';
-import { formatCurrency } from '@/lib/currency';
+import { formatExactCurrency, fromMillimes, toMillimes } from './money';
 
 // FIX (Comptabilité pass): "Balance" = trial balance (balance générale),
 // GET /comptabilite/trial-balance — every account's cumulated debit/credit.
@@ -14,8 +14,8 @@ export default function Balance() {
     queryFn: async () => (await comptabiliteApi.getTrialBalance(year, mois || undefined)).data,
   });
 
-  const totalDebit = data.reduce((s, l) => s + l.debit, 0);
-  const totalCredit = data.reduce((s, l) => s + l.credit, 0);
+  const totalDebit = data.reduce((s, l) => s + toMillimes(l.debit), BigInt(0));
+  const totalCredit = data.reduce((s, l) => s + toMillimes(l.credit), BigInt(0));
 
   return (
     <div className="p-6">
@@ -50,16 +50,16 @@ export default function Balance() {
                 <tr key={l.compte} className="hover:bg-gray-50">
                   <td className="px-4 py-3 text-sm font-mono">{l.compte}</td>
                   <td className="px-4 py-3 text-sm">{l.libelle}</td>
-                  <td className="px-4 py-3 text-sm text-right">{formatCurrency(l.debit)}</td>
-                  <td className="px-4 py-3 text-sm text-right">{formatCurrency(l.credit)}</td>
-                  <td className={`px-4 py-3 text-sm text-right font-semibold ${l.solde >= 0 ? 'text-success' : 'text-destructive'}`}>{formatCurrency(l.solde)}</td>
+                  <td className="px-4 py-3 text-sm text-right">{formatExactCurrency(l.debit)}</td>
+                  <td className="px-4 py-3 text-sm text-right">{formatExactCurrency(l.credit)}</td>
+                  <td className={`px-4 py-3 text-sm text-right font-semibold ${toMillimes(l.solde) >= BigInt(0) ? 'text-success' : 'text-destructive'}`}>{formatExactCurrency(l.solde)}</td>
                 </tr>
               ))
             )}
           </tbody>
           {data.length > 0 && (
             <tfoot className="bg-gray-50 font-bold">
-              <tr><td colSpan={2} className="px-4 py-3 text-right">Total:</td><td className="px-4 py-3 text-right">{formatCurrency(totalDebit)}</td><td className="px-4 py-3 text-right">{formatCurrency(totalCredit)}</td><td className={`px-4 py-3 text-right ${Math.abs(totalDebit - totalCredit) < 0.01 ? 'text-success' : 'text-destructive'}`}>{formatCurrency(totalDebit - totalCredit)}</td></tr>
+              <tr><td colSpan={2} className="px-4 py-3 text-right">Total:</td><td className="px-4 py-3 text-right">{formatExactCurrency(fromMillimes(totalDebit))}</td><td className="px-4 py-3 text-right">{formatExactCurrency(fromMillimes(totalCredit))}</td><td className={`px-4 py-3 text-right ${totalDebit === totalCredit ? 'text-success' : 'text-destructive'}`}>{formatExactCurrency(fromMillimes(totalDebit - totalCredit))}</td></tr>
             </tfoot>
           )}
         </table>

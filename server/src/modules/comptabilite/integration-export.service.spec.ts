@@ -3,11 +3,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { IntegrationExportService } from './integration-export.service';
 
-function createService(claimCount: number, linkCount: number) {
+function createService(claimCount: number, linkCount: number, libelle = 'Test line', debit = '10.000') {
   const entries = [{
     id: 'entry-1',
     statut: 'VALIDE',
     createdAt: new Date('2026-12-08T10:00:00.000Z'),
+    dateEcriture: new Date('2026-12-08T00:00:00.000Z'),
     codeJournal: 'VTE',
     pieceComptable: 'P-1',
     numero: 'JNL-1',
@@ -15,9 +16,9 @@ function createService(claimCount: number, linkCount: number) {
     description: 'Test',
     lines: [{
       ordre: 1,
-      debit: '10.000',
+      debit,
       credit: null,
-      libelle: 'Test line',
+      libelle,
       planComptable: { compte: '411000' },
       auxiliary: null,
     }],
@@ -72,5 +73,25 @@ describe('IntegrationExportService.generate', () => {
 
     expect(batchCreate).not.toHaveBeenCalled();
     expect(updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('escapes SAGE CSV fields and preserves exact monetary strings', async () => {
+    const { service, batchCreate } = createService(1, 1, 'Cédante; "Été"\r\nTunisie', '1234.567');
+
+    await service.generate({});
+
+    const content = batchCreate.mock.calls[0][0].data.content as string;
+    expect(content).toContain('"Cédante; ""Été""\r\nTunisie"');
+    expect(content).toContain(';1234.567;0.000;TND');
+  });
+
+  it('escapes generic CSV fields without changing exact negative decimal strings', async () => {
+    const { service, batchCreate } = createService(1, 1, 'Facture, créditée "été"', '-0.001');
+
+    await service.generate({ format: 'CSV_GENERIC' });
+
+    const content = batchCreate.mock.calls[0][0].data.content as string;
+    expect(content).toContain('"Facture, créditée ""été"""');
+    expect(content).toContain(';-0.001;0.000;TND');
   });
 });

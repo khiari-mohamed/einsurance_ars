@@ -73,8 +73,3 @@ export function toCalendarDay(value: string): Date {
 export function sumDecimals(values: MoneyInput[]): bigint {
   return values.reduce<bigint>((acc, v) => acc + toMillimes(v), 0n);
 }
-
-/** Number for JSON responses, derived from exact millimes (no float accumulation). */
-export function millimesToNumber(m: bigint): number {
-  return Number(millimesToString(m));
-}

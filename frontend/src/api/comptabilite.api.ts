@@ -62,8 +62,8 @@ export const comptabiliteApi = {
   getFiscalPeriods: () => api.get<FiscalPeriod[]>('/comptabilite/fiscal-periods'),
   getCurrentPeriod: () => api.get<FiscalPeriod>('/comptabilite/fiscal-periods/current'),
   initYear: (year: number) => api.post<{ created: number; annee: number }>(`/comptabilite/fiscal-periods/init/${year}`),
-  closePeriod: (annee: number, mois: number) => api.patch<FiscalPeriod>('/comptabilite/fiscal-periods/close', { annee, mois }),
-  reopenPeriod: (annee: number, mois: number) => api.patch<FiscalPeriod>('/comptabilite/fiscal-periods/reopen', { annee, mois }),
+  closePeriod: (annee: number, mois?: number) => api.patch<FiscalPeriod>('/comptabilite/fiscal-periods/close', { annee, mois }),
+  reopenPeriod: (annee: number, mois?: number) => api.patch<FiscalPeriod>('/comptabilite/fiscal-periods/reopen', { annee, mois }),
 };
 
 export default comptabiliteApi;

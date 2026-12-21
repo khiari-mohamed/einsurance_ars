@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import comptabiliteApi from '@/api/comptabilite.api';
-import { formatCurrency, formatDate } from '@/lib/currency';
+import { formatDate } from '@/lib/currency';
+import { formatExactCurrency } from './money';
 
 // FIX (Comptabilité pass): full rewrite. Per CDC §V's account numbering
 // (réassureurs = "Fournisseur" 401xxxxx), Journal Achats IS the general
@@ -39,19 +40,19 @@ export default function JournalAchats() {
             ) : (
               lines.map((l) => (
                 <tr key={l.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-sm">{l.journalEntry?.createdAt ? formatDate(l.journalEntry.createdAt) : '-'}</td>
+                  <td className="px-4 py-3 text-sm">{l.journalEntry?.dateEcriture ? formatDate(l.journalEntry.dateEcriture) : '-'}</td>
                   <td className="px-4 py-3 text-sm font-mono">{l.journalEntry?.numero}</td>
                   <td className="px-4 py-3 text-sm">{l.reassureur?.raisonSociale || '-'}</td>
                   <td className="px-4 py-3 text-sm">{l.libelle}</td>
-                  <td className="px-4 py-3 text-sm text-right">{l.debit ? formatCurrency(l.debit, l.currency) : '-'}</td>
-                  <td className="px-4 py-3 text-sm text-right">{l.credit ? formatCurrency(l.credit, l.currency) : '-'}</td>
+                  <td className="px-4 py-3 text-sm text-right">{l.debit != null ? <>{formatExactCurrency(l.debit, 'TND')}{l.currency !== 'TND' && l.montantDevise != null ? <span className="block text-xs text-muted-foreground">{formatExactCurrency(l.montantDevise, l.currency)}</span> : null}</> : '-'}</td>
+                  <td className="px-4 py-3 text-sm text-right">{l.credit != null ? <>{formatExactCurrency(l.credit, 'TND')}{l.currency !== 'TND' && l.montantDevise != null ? <span className="block text-xs text-muted-foreground">{formatExactCurrency(l.montantDevise, l.currency)}</span> : null}</> : '-'}</td>
                 </tr>
               ))
             )}
           </tbody>
           {data && (
             <tfoot className="bg-gray-50 font-semibold">
-              <tr><td colSpan={4} className="px-4 py-3 text-right">Total:</td><td className="px-4 py-3 text-right">{formatCurrency(data.totalDebit)}</td><td className="px-4 py-3 text-right">{formatCurrency(data.totalCredit)}</td></tr>
+              <tr><td colSpan={4} className="px-4 py-3 text-right">Total:</td><td className="px-4 py-3 text-right">{formatExactCurrency(data.totalDebit)}</td><td className="px-4 py-3 text-right">{formatExactCurrency(data.totalCredit)}</td></tr>
             </tfoot>
           )}
         </table>

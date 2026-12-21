@@ -21,12 +21,12 @@ export default function FiscalPeriods() {
     onError: (e: any) => toast.error(e.response?.data?.message || 'Erreur'),
   });
   const closeMutation = useMutation({
-    mutationFn: ({ annee, mois }: { annee: number; mois: number }) => comptabiliteApi.closePeriod(annee, mois),
+    mutationFn: ({ annee, mois }: { annee: number; mois: number | null }) => comptabiliteApi.closePeriod(annee, mois ?? undefined),
     onSuccess: () => { toast.success('Période clôturée'); invalidate(); },
     onError: (e: any) => toast.error(e.response?.data?.message || 'Erreur'),
   });
   const reopenMutation = useMutation({
-    mutationFn: ({ annee, mois }: { annee: number; mois: number }) => comptabiliteApi.reopenPeriod(annee, mois),
+    mutationFn: ({ annee, mois }: { annee: number; mois: number | null }) => comptabiliteApi.reopenPeriod(annee, mois ?? undefined),
     onSuccess: () => { toast.success('Période rouverte'); invalidate(); },
     onError: (e: any) => toast.error(e.response?.data?.message || 'Erreur'),
   });
@@ -54,7 +54,7 @@ export default function FiscalPeriods() {
             ) : (
               periods.map((p) => (
                 <tr key={p.id} className="hover:bg-muted/60">
-                  <td className="px-4 py-3 text-sm">{p.mois}/{p.annee}</td>
+                  <td className="px-4 py-3 text-sm">{p.mois === null ? `Exercice ${p.annee}` : `${p.mois}/${p.annee}`}</td>
                   <td className="px-4 py-3 text-sm">
                     <span className={`px-2 py-1 rounded-full text-xs border ${p.isClosed ? 'bg-destructive/15 text-destructive border-destructive/30' : 'bg-success/15 text-success border-success/30'}`}>{p.isClosed ? 'CLÔTURÉE' : 'OUVERTE'}</span>
                   </td>
@@ -73,4 +73,4 @@ export default function FiscalPeriods() {
       </div>
     </div>
   );
-}
+}

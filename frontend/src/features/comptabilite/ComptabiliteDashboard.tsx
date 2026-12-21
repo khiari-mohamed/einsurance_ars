@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { FileText, CheckCircle, Calendar, TrendingUp } from 'lucide-react';
 import comptabiliteApi from '@/api/comptabilite.api';
-import { formatCurrency } from '@/lib/currency';
+import { formatExactCurrency, toMillimes } from './money';
 
 // FIX (Comptabilité pass): full rewrite against the real endpoints —
 // getEntries(statut=BROUILLON), getCurrentPeriod(), getProfitLoss().
@@ -33,17 +33,17 @@ export default function ComptabiliteDashboard() {
         <Card>
           <CardHeader className="pb-2 flex-row items-center justify-between"><CardTitle className="text-sm font-medium">Période courante</CardTitle><Calendar className="h-4 w-4 text-primary" /></CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{period ? `${period.mois}/${period.annee}` : '-'}</div>
+            <div className="text-2xl font-bold">{period ? (period.mois === null ? `Exercice ${period.annee}` : `${period.mois}/${period.annee}`) : '-'}</div>
             {period && <Badge className={period.isClosed ? 'bg-red-500' : 'bg-green-500'}>{period.isClosed ? 'CLÔTURÉE' : 'OUVERTE'}</Badge>}
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2 flex-row items-center justify-between"><CardTitle className="text-sm font-medium">Produits (année)</CardTitle><TrendingUp className="h-4 w-4 text-success" /></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-success">{formatCurrency(pl?.totalProduits ?? 0)}</div></CardContent>
+          <CardContent><div className="text-2xl font-bold text-success">{formatExactCurrency(pl?.totalProduits ?? '0.000')}</div></CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2 flex-row items-center justify-between"><CardTitle className="text-sm font-medium">Résultat Net</CardTitle><CheckCircle className="h-4 w-4 text-primary" /></CardHeader>
-          <CardContent><div className={`text-2xl font-bold ${(pl?.resultatNet ?? 0) >= 0 ? 'text-success' : 'text-destructive'}`}>{formatCurrency(pl?.resultatNet ?? 0)}</div></CardContent>
+          <CardContent><div className={`text-2xl font-bold ${toMillimes(pl?.resultatNet) >= 0n ? 'text-success' : 'text-destructive'}`}>{formatExactCurrency(pl?.resultatNet ?? '0.000')}</div></CardContent>
         </Card>
       </div>
 

@@ -1,7 +1,7 @@
 import { Injectable, Logger, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { JournalEntryStatut, JournalEntryType, Prisma, ReassuranceType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { FiscalPeriodService, PeriodRef } from './fiscal-period.service';
+import { FiscalPeriodService } from './fiscal-period.service';
 import { AuxiliaryAccountService } from './auxiliary-account.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { TreatyCalculatorService } from '../affaires/traites/treaty-calculator.service';
@@ -12,6 +12,12 @@ import { rateToString, toTndMillimes } from './journal-integrity.util';
 
 /** Bank general accounts by currency (CDC p.14: 532xxxxx). Unknown currency => explicit error, never a silent EUR fallback. */
 const BANK_PREFIX_BY_CURRENCY: Record<string, string> = { TND: '5320', USD: '5321', EUR: '5322' };
+
+/**
+ * General accounts written in the CDC journal schemas (§VI, facultative and treaty). Matched EXACTLY: a prefix
+ * search would silently pick another 401/411 account (e.g. an operating supplier account) once one is created.
+ */
+export const CDC_ACCOUNTS = { cedante: '41130000', reassureur: '40130000', commissionArs: '70510000' } as const;
 
 /**
  * AccountingEngine — auto-generates BROUILLON journal entries from business events.
@@ -38,22 +44,19 @@ export class AccountingEngineService {
     return calendarDateInTimeZone(date ?? new Date(), 'Africa/Tunis');
   }
 
-  private async periodFor(date?: Date | null): Promise<PeriodRef> {
-    const period = date
-      ? await this.fiscalPeriod.getPeriodForDate(this.accountingDate(date))
-      : await this.fiscalPeriod.getOrCreateCurrent();
-    if (period.isClosed) {
-      throw new ConflictException('La période comptable est clôturée : rouvrez-la avant de générer cette écriture');
-    }
-    return period;
+  /** Year + month locks, taken inside the writing transaction (see FiscalPeriodService lock contract). */
+  private lockOpenPeriod(tx: Prisma.TransactionClient, date: Date): Promise<string> {
+    return this.fiscalPeriod.lockOpenPeriod(tx, date);
   }
 
-  /** FOR SHARE on the period row: FiscalPeriodService.close() takes FOR UPDATE, so a close cannot overtake a posting. */
-  private async lockOpenPeriod(tx: Prisma.TransactionClient, periodId: string): Promise<void> {
-    const rows = await tx.$queryRaw<Array<{ isClosed: boolean }>>`
-      SELECT "isClosed" FROM "FiscalPeriod" WHERE "id" = ${periodId} FOR SHARE`;
-    if (Array.isArray(rows) && rows[0]?.isClosed) {
-      throw new ConflictException('La période comptable vient d\'être clôturée : écriture non générée');
+  private exactAccount(compte: string) {
+    return this.prisma.planComptable.findFirst({ where: { compte, isActive: true } });
+  }
+
+  /** Fails when the business source changed between the read used to build the lines and the locked re-read. */
+  private assertUnchanged(before: unknown, after: unknown, label: string): void {
+    if (JSON.stringify(before) !== JSON.stringify(after)) {
+      throw new ConflictException(`${label} a été modifié pendant la génération de l'écriture — relancez l'opération`);
     }
   }
 
@@ -83,8 +86,19 @@ export class AccountingEngineService {
 
   // ── FACULTATIVE — CDC §VI.a ───────────────────────────────────────
 
+  /** Every value the facultative lines are built from. */
+  private facultativeFingerprint(a: any) {
+    const text = (v: any) => (v === null || v === undefined ? null : String(v));
+    const fac = a.facultativeData ?? {};
+    const rows = [
+      ...(a.reassureurs ?? []).map((r: any) => [r.reassureurId, text(r.primeBrute), text(r.commissionCedante), text(r.commissionArs), text(r.primeNetteReassureur)]),
+      ...(fac.nonProportionalLines ?? []).flatMap((l: any) => (l.placements ?? []).map((r: any) => [r.reassureurId, text(r.primePourOrdre), text(r.commissionCedante), text(r.commissionArs), text(r.primeNette)])),
+    ].map((row) => JSON.stringify(row)).sort();
+    return [a.statut ?? null, a.currency, text(a.roe), a.cedanteId, text(fac.primeCedee), text(fac.commissionCedante), rows];
+  }
+
   async generateForFacultativeAffaire(affaireId: string, bordereauId?: string): Promise<string> {
-    const affaire = await this.prisma.affaire.findUniqueOrThrow({
+    const source = {
       where: { id: affaireId },
       include: {
         facultativeData: {
@@ -97,8 +111,12 @@ export class AccountingEngineService {
         cedante: true,
         reassureurs: { include: { reassureur: true } },
       },
-    });
+    } satisfies Prisma.AffaireFindUniqueOrThrowArgs;
+    const affaire = await this.prisma.affaire.findUniqueOrThrow(source);
 
+    if (affaire.statut === 'EN_COTATION') {
+      throw new BadRequestException('Une affaire "Pour cotation" n\'est pas placée : elle ne peut pas être comptabilisée');
+    }
     if (!affaire.facultativeData) throw new BadRequestException('Données facultatives manquantes');
     const fac = affaire.facultativeData;
     const isXol = fac.reassuranceType === ReassuranceType.NON_PROPORTIONNEL;
@@ -188,20 +206,18 @@ export class AccountingEngineService {
       throw new BadRequestException('La conversion en TND crée un écart d\'arrondi; passation bloquée (règle de résidu à confirmer par ARS)');
     }
 
-    const period = await this.periodFor(affaire.dateComptabilisation);
     const dateEcriture = this.accountingDate(affaire.dateComptabilisation);
-    const numero = await this.sequence.next('JOURNAL_ENTRY');
 
     const [cedanteAccount, arsCommAccount, reassureurAccount] = await Promise.all([
-      this.account('411'),
-      this.account('705'),
-      this.account('401'),
+      this.exactAccount(CDC_ACCOUNTS.cedante),
+      this.exactAccount(CDC_ACCOUNTS.commissionArs),
+      this.exactAccount(CDC_ACCOUNTS.reassureur),
     ]);
 
     const missing: string[] = [];
-    if (!cedanteAccount) missing.push('411xxxxx (cédantes)');
-    if (totalArsComm > 0n && !arsCommAccount) missing.push('705xxxxx (commission courtage ARS)');
-    if (totalReinsurerNet > 0n && !reassureurAccount) missing.push('401xxxxx (réassureurs)');
+    if (!cedanteAccount) missing.push('41130000 (cédantes)');
+    if (totalArsComm > 0n && !arsCommAccount) missing.push('70510000 (commission courtage ARS)');
+    if (totalReinsurerNet > 0n && !reassureurAccount) missing.push('40130000 (réassureurs)');
     if (missing.length > 0) {
       throw new BadRequestException(
         `Comptes manquants dans le plan comptable, impossible de générer l'écriture: ${missing.join(', ')}`,
@@ -259,7 +275,12 @@ export class AccountingEngineService {
       entry = await this.prisma.$transaction(async (tx) => {
         await acquireContractMutationLock(tx);
         await tx.$queryRaw`SELECT "id" FROM "Affaire" WHERE "id" = ${affaireId} FOR UPDATE`;
-        await this.lockOpenPeriod(tx, period.id);
+        this.assertUnchanged(
+          this.facultativeFingerprint(affaire),
+          this.facultativeFingerprint(await tx.affaire.findUniqueOrThrow(source)),
+          `L'affaire ${affaire.numero}`,
+        );
+        const fiscalPeriodId = await this.lockOpenPeriod(tx, dateEcriture);
         await this.assertNotAlreadyGenerated(
           JournalEntryType.PASSATION_CA_FACULTATIVE,
           affaireId,
@@ -268,12 +289,12 @@ export class AccountingEngineService {
         );
         return tx.journalEntry.create({
           data: {
-            numero,
+            numero: await this.sequence.next('JOURNAL_ENTRY', tx),
             statut: 'BROUILLON',
             type: JournalEntryType.PASSATION_CA_FACULTATIVE,
             affaireId,
             bordereauId,
-            fiscalPeriodId: period.id,
+            fiscalPeriodId,
             dateEcriture,
             currency: 'TND',
             description: `Passation CA facultative — ${affaire.numero}`,
@@ -347,17 +368,15 @@ export class AccountingEngineService {
     }
 
     // Keep the posted entry untouched and book both corrections in the current open period.
-    const period = await this.fiscalPeriod.getOrCreateCurrent();
-    if (period.isClosed) {
-      throw new ConflictException('La période comptable courante est clôturée : rouvrez-la avant de remplacer ce bordereau');
-    }
+    const dateEcriture = this.accountingDate();
+    const fiscalPeriodId = await this.lockOpenPeriod(tx, dateEcriture);
     const reversalNumero = await input.nextNumero();
     const replacementNumero = await input.nextNumero();
 
     const shared = {
       affaireId: input.affaireId,
-      fiscalPeriodId: period.id,
-      dateEcriture: this.accountingDate(),
+      fiscalPeriodId,
+      dateEcriture,
       currency: existing.currency,
     };
     const reversalLines = existing.lines.map((line) => ({
@@ -638,19 +657,105 @@ export class AccountingEngineService {
 
   private async legacyEntryMentioning(reference: string) {
     // Entries generated before the source link existed only carry the reference in their description.
-    return this.prisma.journalEntry.findFirst({ where: { encaissementId: null, decaissementId: null, description: { contains: reference } } });
+    const candidates = await this.prisma.journalEntry.findMany({
+      where: { encaissementId: null, decaissementId: null, description: { contains: reference } },
+      select: { numero: true, description: true },
+    });
+    // Whole-reference match: "ENC-10000" must not be considered as already booked by "ENC-100000".
+    const escaped = reference.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const whole = new RegExp(`(^|[^A-Za-z0-9-])${escaped}($|[^A-Za-z0-9-])`);
+    return candidates.find((c) => whole.test(c.description ?? '')) ?? null;
   }
 
+  /**
+   * Exact amounts of a cash movement. For a foreign currency the stored TND equivalent must equal
+   * round-half-up(montant x tauxReglement) to the millime (rate = TND per 1 unit, 6 decimals).
+   */
   private cashAmounts(row: { currency: string; montant: Prisma.Decimal | string; montantTnd: Prisma.Decimal | string | null; tauxReglement: Prisma.Decimal | string | null }, label: string) {
     const foreign = toMillimes(row.montant);
     if (foreign <= 0n) throw new BadRequestException(`Montant invalide sur ${label}`);
-    if (row.currency === 'TND') return { foreign, tnd: foreign, fx: null as null | { currency: string; rate: string } };
+    if (row.currency === 'TND') {
+      if (row.montantTnd !== null && row.montantTnd !== undefined && toMillimes(row.montantTnd) !== foreign) {
+        throw new BadRequestException(`${label} en TND: le montant TND diffère du montant; comptabilisation bloquée`);
+      }
+      return { foreign, tnd: foreign, fx: null as null | { currency: string; rate: string } };
+    }
     if (row.montantTnd === null || row.tauxReglement === null) {
       throw new BadRequestException(`${label} en ${row.currency}: montant TND et taux de règlement requis avant comptabilisation`);
     }
     const tnd = toMillimes(row.montantTnd);
     if (tnd <= 0n) throw new BadRequestException(`Montant TND invalide sur ${label}`);
+    const expected = toTndMillimes(foreign, row.tauxReglement);
+    if (tnd !== expected) {
+      throw new BadRequestException(
+        `${label}: montant TND ${millimesToString(tnd)} incohérent avec ${millimesToString(foreign)} ${row.currency} ` +
+        `au taux ${rateToString(row.tauxReglement)} (attendu ${millimesToString(expected)}); comptabilisation bloquée`,
+      );
+    }
     return { foreign, tnd, fx: { currency: row.currency, rate: rateToString(row.tauxReglement) } };
+  }
+
+  private assertBankMovementMatches(
+    movement: { currency?: string | null; type?: string | null } | null | undefined,
+    currency: string,
+    type: 'ENCAISSEMENT' | 'DECAISSEMENT',
+    label: string,
+  ): void {
+    if (!movement) return;
+    if (movement.currency && movement.currency !== currency) {
+      throw new BadRequestException(`${label} en ${currency} rapproché d'un mouvement bancaire en ${movement.currency}; comptabilisation bloquée`);
+    }
+    if (movement.type && movement.type !== type) {
+      throw new BadRequestException(`${label} rapproché d'un mouvement bancaire de sens opposé; comptabilisation bloquée`);
+    }
+  }
+
+  private cashFingerprint(row: any) {
+    const text = (value: unknown) => value === null || value === undefined ? null : String(value);
+    const date = (value: Date | null | undefined) => value?.toISOString() ?? null;
+    const movement = row.bankMovement;
+    return {
+      id: row.id,
+      reference: row.reference,
+      partyType: row.partyType,
+      status: row.isValidated ?? row.statut ?? null,
+      currency: row.currency,
+      montant: text(row.montant),
+      montantTnd: text(row.montantTnd),
+      tauxReglement: text(row.tauxReglement),
+      dateEncaissement: date(row.dateEncaissement),
+      executedAt: date(row.executedAt),
+      affaireId: row.affaireId ?? null,
+      sinistreId: row.sinistreId ?? null,
+      cedanteId: row.cedanteId ?? null,
+      reassureurId: row.reassureurId ?? null,
+      bankMovementId: row.bankMovementId ?? null,
+      bankMovement: movement ? {
+        id: movement.id,
+        type: movement.type,
+        currency: movement.currency,
+        companyBankAccountId: movement.companyBankAccountId ?? null,
+        compteComptable: movement.companyBankAccount?.compteComptable ?? null,
+      } : null,
+      cedanteAccount: row.cedante?.compteComptable ?? null,
+      cedanteName: row.cedante?.raisonSociale ?? null,
+      reassureurAccount: row.reassureur?.compteComptable ?? null,
+      reassureurName: row.reassureur?.raisonSociale ?? null,
+      affaireNumero: row.affaire?.numero ?? null,
+      compensations: (row.compensations ?? []).map((item: { id: string }) => item.id).sort(),
+    };
+  }
+
+  private async lockCashBankMovement(tx: Prisma.TransactionClient, bankMovementId?: string | null): Promise<void> {
+    if (!bankMovementId) return;
+    const movements = await tx.$queryRaw<Array<{ companyBankAccountId: string | null }>>`
+      SELECT "companyBankAccountId" FROM "BankMovement" WHERE "id" = ${bankMovementId} FOR SHARE`;
+    if (movements.length === 0) {
+      throw new ConflictException('Le mouvement bancaire lié a été supprimé — relancez l’opération');
+    }
+    if (movements[0].companyBankAccountId) {
+      await tx.$queryRaw`SELECT "id" FROM "CompanyBankAccount" WHERE "id" = ${movements[0].companyBankAccountId} FOR SHARE`;
+    }
   }
 
   async generateForEncaissement(encaissementId: string): Promise<string> {
@@ -659,7 +764,7 @@ export class AccountingEngineService {
       include: {
         cedante: true,
         affaire: { select: { numero: true } },
-        bankMovement: { include: { companyBankAccount: { select: { compteComptable: true } } } },
+        bankMovement: { include: { companyBankAccount: { select: { id: true, compteComptable: true } } } },
       },
     });
 
@@ -675,37 +780,48 @@ export class AccountingEngineService {
     const legacy = await this.legacyEntryMentioning(enc.reference);
     if (legacy) throw new ConflictException(`Une écriture existe déjà pour l'encaissement ${enc.reference} (${legacy.numero})`);
 
-    const amounts = this.cashAmounts(enc, `l'encaissement ${enc.reference}`);
-    const bankAccount = await this.resolveBankAccount(enc.currency, enc.bankMovement?.companyBankAccount?.compteComptable);
-    const cedanteAccount = await this.account('411');
-    if (!cedanteAccount) throw new BadRequestException('Compte 411xxxxx (cédantes) manquant dans le plan comptable');
-
-    const period = await this.periodFor(enc.dateEncaissement);
-    const numero = await this.sequence.next('JOURNAL_ENTRY');
-    const auxCedante = await this.auxiliary.createForCedante(enc.cedanteId, enc.cedante.compteComptable, enc.cedante.raisonSociale);
-    const fx = amounts.fx
-      ? { currency: amounts.fx.currency, montantDevise: millimesToString(amounts.foreign), tauxChange: amounts.fx.rate }
-      : {};
-    const tnd = millimesToString(amounts.tnd);
-
     try {
       const entry = await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "Encaissement" WHERE "id" = ${encaissementId} FOR UPDATE`;
-        await this.lockOpenPeriod(tx, period.id);
+        await this.lockCashBankMovement(tx, enc.bankMovementId);
+        const fresh = await tx.encaissement.findUniqueOrThrow({
+          where: { id: encaissementId },
+          include: {
+            cedante: true,
+            affaire: { select: { numero: true } },
+            bankMovement: { include: { companyBankAccount: { select: { id: true, compteComptable: true } } } },
+          },
+        });
+        if (!fresh.isValidated) throw new ConflictException(`L'encaissement ${enc.reference} n'est plus validé`);
+        this.assertUnchanged(this.cashFingerprint(enc), this.cashFingerprint(fresh), `L'encaissement ${enc.reference}`);
+        this.assertBankMovementMatches(fresh.bankMovement, fresh.currency, 'ENCAISSEMENT', `L'encaissement ${fresh.reference}`);
+        const amounts = this.cashAmounts(fresh, `l'encaissement ${fresh.reference}`);
+        const bankAccount = await this.resolveBankAccount(fresh.currency, fresh.bankMovement?.companyBankAccount?.compteComptable);
+        const cedanteAccount = await this.exactAccount(CDC_ACCOUNTS.cedante);
+        if (!cedanteAccount) throw new BadRequestException('Compte 41130000 (cédantes) manquant dans le plan comptable');
+        const dateEcriture = this.accountingDate(fresh.dateEncaissement);
+        const auxCedante = await this.auxiliary.createForCedante(
+          fresh.cedanteId, fresh.cedante!.compteComptable, fresh.cedante!.raisonSociale,
+        );
+        const fx = amounts.fx
+          ? { currency: amounts.fx.currency, montantDevise: millimesToString(amounts.foreign), tauxChange: amounts.fx.rate }
+          : {};
+        const tnd = millimesToString(amounts.tnd);
+        const fiscalPeriodId = await this.lockOpenPeriod(tx, dateEcriture);
         const existing = await tx.journalEntry.findFirst({ where: { encaissementId, type: { not: JournalEntryType.EXTOURNE } }, select: { numero: true } });
         if (existing) throw new ConflictException(`Une écriture existe déjà pour l'encaissement ${enc.reference} (${existing.numero})`);
         return tx.journalEntry.create({
           data: {
-            numero, statut: 'BROUILLON', type: JournalEntryType.ENCAISSEMENT_PRIME_CEDEE,
-            affaireId: enc.affaireId, encaissementId, fiscalPeriodId: period.id,
-            dateEcriture: this.accountingDate(enc.dateEncaissement), currency: 'TND',
-            description: `Encaissement ${enc.reference}${enc.affaire ? ' — ' + enc.affaire.numero : ''}`,
+            numero: await this.sequence.next('JOURNAL_ENTRY', tx), statut: 'BROUILLON', type: JournalEntryType.ENCAISSEMENT_PRIME_CEDEE,
+            affaireId: fresh.affaireId, encaissementId, fiscalPeriodId,
+            dateEcriture, currency: 'TND',
+            description: `Encaissement ${fresh.reference}${fresh.affaire ? ' — ' + fresh.affaire.numero : ''}`,
             lines: {
               create: [
-                { planComptableId: bankAccount.id, debit: tnd, credit: null, libelle: `Encaissement ${enc.reference}`, ordre: 1, ...fx },
+                { planComptableId: bankAccount.id, debit: tnd, credit: null, libelle: `Encaissement ${fresh.reference}`, ordre: 1, ...fx },
                 {
-                  planComptableId: cedanteAccount.id, auxiliaryId: auxCedante?.id, cedanteId: enc.cedanteId,
-                  debit: null, credit: tnd, libelle: `Encaissement ${enc.reference} — ${enc.cedante.raisonSociale}`, ordre: 2, ...fx,
+                  planComptableId: cedanteAccount.id, auxiliaryId: auxCedante?.id, cedanteId: fresh.cedanteId,
+                  debit: null, credit: tnd, libelle: `Encaissement ${fresh.reference} — ${fresh.cedante!.raisonSociale}`, ordre: 2, ...fx,
                 },
               ],
             },
@@ -725,7 +841,7 @@ export class AccountingEngineService {
       include: {
         reassureur: true,
         compensations: { select: { id: true } },
-        bankMovement: { include: { companyBankAccount: { select: { compteComptable: true } } } },
+        bankMovement: { include: { companyBankAccount: { select: { id: true, compteComptable: true } } } },
       },
     });
 
@@ -742,35 +858,52 @@ export class AccountingEngineService {
     const legacy = await this.legacyEntryMentioning(dec.reference);
     if (legacy) throw new ConflictException(`Une écriture existe déjà pour le décaissement ${dec.reference} (${legacy.numero})`);
 
-    const amounts = this.cashAmounts(dec, `le décaissement ${dec.reference}`);
-    const bankAccount = await this.resolveBankAccount(dec.currency, dec.bankMovement?.companyBankAccount?.compteComptable);
-    const reassureurAccount = await this.account('401');
-    if (!reassureurAccount) throw new BadRequestException('Compte 401xxxxx (réassureurs) manquant dans le plan comptable');
-
-    const period = await this.periodFor(dec.executedAt);
-    const numero = await this.sequence.next('JOURNAL_ENTRY');
-    const auxRea = await this.auxiliary.createForReassureur(dec.reassureur.id, dec.reassureur.compteComptable, dec.reassureur.raisonSociale);
-    const fx = amounts.fx
-      ? { currency: amounts.fx.currency, montantDevise: millimesToString(amounts.foreign), tauxChange: amounts.fx.rate }
-      : {};
-    const tnd = millimesToString(amounts.tnd);
-
     try {
       const entry = await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "Decaissement" WHERE "id" = ${decaissementId} FOR UPDATE`;
-        await this.lockOpenPeriod(tx, period.id);
+        await this.lockCashBankMovement(tx, dec.bankMovementId);
+        const fresh = await tx.decaissement.findUniqueOrThrow({
+          where: { id: decaissementId },
+          include: {
+            reassureur: true,
+            compensations: { select: { id: true } },
+            bankMovement: { include: { companyBankAccount: { select: { id: true, compteComptable: true } } } },
+          },
+        });
+        if (fresh.statut !== 'EXECUTE' || !fresh.executedAt) {
+          throw new ConflictException(`Le décaissement ${dec.reference} n'est plus au statut exécuté`);
+        }
+        this.assertUnchanged(this.cashFingerprint(dec), this.cashFingerprint(fresh), `Le décaissement ${dec.reference}`);
+        if (fresh.partyType !== 'REASSUREUR' || !fresh.reassureurId || !fresh.reassureur
+          || fresh.compensations.length > 0 || fresh.sinistreId) {
+          throw new ConflictException(`Le décaissement ${fresh.reference} n'est plus admissible à la comptabilisation`);
+        }
+        this.assertBankMovementMatches(fresh.bankMovement, fresh.currency, 'DECAISSEMENT', `Le décaissement ${fresh.reference}`);
+        const amounts = this.cashAmounts(fresh, `le décaissement ${fresh.reference}`);
+        const bankAccount = await this.resolveBankAccount(fresh.currency, fresh.bankMovement?.companyBankAccount?.compteComptable);
+        const reassureurAccount = await this.exactAccount(CDC_ACCOUNTS.reassureur);
+        if (!reassureurAccount) throw new BadRequestException('Compte 40130000 (réassureurs) manquant dans le plan comptable');
+        const dateEcriture = this.accountingDate(fresh.executedAt);
+        const auxRea = await this.auxiliary.createForReassureur(
+          fresh.reassureur.id, fresh.reassureur.compteComptable, fresh.reassureur.raisonSociale,
+        );
+        const fx = amounts.fx
+          ? { currency: amounts.fx.currency, montantDevise: millimesToString(amounts.foreign), tauxChange: amounts.fx.rate }
+          : {};
+        const tnd = millimesToString(amounts.tnd);
+        const fiscalPeriodId = await this.lockOpenPeriod(tx, dateEcriture);
         const existing = await tx.journalEntry.findFirst({ where: { decaissementId, type: { not: JournalEntryType.EXTOURNE } }, select: { numero: true } });
         if (existing) throw new ConflictException(`Une écriture existe déjà pour le décaissement ${dec.reference} (${existing.numero})`);
         return tx.journalEntry.create({
           data: {
-            numero, statut: 'BROUILLON', type: JournalEntryType.REGLEMENT_REASSUREUR,
-            affaireId: dec.affaireId, decaissementId, fiscalPeriodId: period.id,
-            dateEcriture: this.accountingDate(dec.executedAt), currency: 'TND',
-            description: `Décaissement ${dec.reference} — ${dec.reassureur.raisonSociale}`,
+            numero: await this.sequence.next('JOURNAL_ENTRY', tx), statut: 'BROUILLON', type: JournalEntryType.REGLEMENT_REASSUREUR,
+            affaireId: fresh.affaireId, decaissementId, fiscalPeriodId,
+            dateEcriture, currency: 'TND',
+            description: `Décaissement ${fresh.reference} — ${fresh.reassureur.raisonSociale}`,
             lines: {
               create: [
-                { planComptableId: reassureurAccount.id, auxiliaryId: auxRea?.id, reassureurId: dec.reassureur.id, debit: tnd, credit: null, libelle: `Règlement ${dec.reference}`, ordre: 1, ...fx },
-                { planComptableId: bankAccount.id, debit: null, credit: tnd, libelle: `Décaissement ${dec.reference}`, ordre: 2, ...fx },
+                { planComptableId: reassureurAccount.id, auxiliaryId: auxRea?.id, reassureurId: fresh.reassureur.id, debit: tnd, credit: null, libelle: `Règlement ${fresh.reference}`, ordre: 1, ...fx },
+                { planComptableId: bankAccount.id, debit: null, credit: tnd, libelle: `Décaissement ${fresh.reference}`, ordre: 2, ...fx },
               ],
             },
           },
@@ -802,17 +935,16 @@ export class AccountingEngineService {
       throw new BadRequestException('Comptabilisation d\'un sinistre en devise : taux de change à confirmer par ARS — complétez manuellement.');
     }
     const sinistreAccount = await this.account('622');
-    const cedanteAccount = await this.account('411');
+    const cedanteAccount = await this.exactAccount(CDC_ACCOUNTS.cedante);
     if (!sinistreAccount) throw new BadRequestException('Compte de sinistres (classe 622x) manquant dans le plan comptable — à créer avant génération.');
-    if (!cedanteAccount) throw new BadRequestException('Compte 411xxxxx (cédantes) manquant.');
+    if (!cedanteAccount) throw new BadRequestException('Compte 41130000 (cédantes) manquant.');
 
-    const period = await this.periodFor(null);
-    const numero = await this.sequence.next('JOURNAL_ENTRY');
+    const dateEcriture = this.accountingDate();
     const aux = await this.auxiliary.createForCedante(sinistre.affaire.cedanteId, sinistre.affaire.cedante.compteComptable, sinistre.affaire.cedante.raisonSociale);
 
     const entry = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Sinistre" WHERE "id" = ${sinistreId} FOR UPDATE`;
-      await this.lockOpenPeriod(tx, period.id);
+      const fiscalPeriodId = await this.lockOpenPeriod(tx, dateEcriture);
       const payments = await tx.sinistrePayment.findMany({ where: { sinistreId }, select: { montant100: true } });
       const paid = sumMillimes(payments.map((p) => toMillimes(p.montant100)));
       const booked = await tx.journalLine.findMany({
@@ -833,9 +965,9 @@ export class AccountingEngineService {
       const amount = millimesToString(delta);
       return tx.journalEntry.create({
         data: {
-          numero, statut: 'BROUILLON', type: JournalEntryType.COMPTABILISATION_SINISTRE,
-          affaireId: sinistre.affaireId, sinistreId, fiscalPeriodId: period.id,
-          dateEcriture: this.accountingDate(), currency: 'TND',
+          numero: await this.sequence.next('JOURNAL_ENTRY', tx), statut: 'BROUILLON', type: JournalEntryType.COMPTABILISATION_SINISTRE,
+          affaireId: sinistre.affaireId, sinistreId, fiscalPeriodId,
+          dateEcriture, currency: 'TND',
           description: `Règlement sinistre — ${sinistre.numero}`,
           lines: {
             create: [
@@ -867,17 +999,16 @@ export class AccountingEngineService {
       throw new BadRequestException('Comptabilisation d\'un sinistre en devise : taux de change à confirmer par ARS — complétez manuellement.');
     }
     const sinistreAccount = await this.account('622');
-    const reassureurAccount = await this.account('401');
+    const reassureurAccount = await this.exactAccount(CDC_ACCOUNTS.reassureur);
     if (!sinistreAccount) throw new BadRequestException('Compte de sinistres (classe 622x) manquant.');
-    if (!reassureurAccount) throw new BadRequestException('Compte 401xxxxx (réassureurs) manquant.');
+    if (!reassureurAccount) throw new BadRequestException('Compte 40130000 (réassureurs) manquant.');
 
-    const period = await this.periodFor(null);
-    const numero = await this.sequence.next('JOURNAL_ENTRY');
+    const dateEcriture = this.accountingDate();
 
     try {
       const entry = await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "Sinistre" WHERE "id" = ${sinistreId} FOR UPDATE`;
-        await this.lockOpenPeriod(tx, period.id);
+        const fiscalPeriodId = await this.lockOpenPeriod(tx, dateEcriture);
         const rows = await tx.sinistreRecovery.findMany({
           where: { sinistreId, statut: { not: 'ANNULE' }, journalLines: { none: {} } },
           include: { reassureur: true },
@@ -906,9 +1037,9 @@ export class AccountingEngineService {
 
         return tx.journalEntry.create({
           data: {
-            numero, statut: 'BROUILLON', type: JournalEntryType.RECUPERATION_SINISTRE_REASSUREUR,
-            affaireId: sinistre.affaireId, sinistreId, fiscalPeriodId: period.id,
-            dateEcriture: this.accountingDate(), currency: 'TND',
+            numero: await this.sequence.next('JOURNAL_ENTRY', tx), statut: 'BROUILLON', type: JournalEntryType.RECUPERATION_SINISTRE_REASSUREUR,
+            affaireId: sinistre.affaireId, sinistreId, fiscalPeriodId,
+            dateEcriture, currency: 'TND',
             description: `Récupération sinistre auprès des réassureurs — ${sinistre.numero}`,
             lines: { create: lines },
           },
@@ -954,23 +1085,30 @@ export class AccountingEngineService {
     }
     // ACC-05: fail closed on every component that has no confirmed account line (only the ceded premiums are represented).
     const unmapped: string[] = [];
-    const positive = (v: Prisma.Decimal | string | null, label: string) => { if (toMillimes(v) > 0n) unmapped.push(label); };
-    positive(liquidation.commissionCedante, 'Commission cédante');
-    positive(liquidation.commissionLiquidationArs, 'Commission de liquidation ARS');
-    positive(liquidation.sinistresPayes, 'Sinistres payés');
-    positive(liquidation.recConstitues, 'REC constitués');
-    positive(liquidation.recLiberes, 'REC libérés');
-    positive(liquidation.reservesConstituees, 'Réserves constituées (SAP)');
-    positive(liquidation.reservesLibereesAnterieur, 'Réserves libérées antérieures');
-    positive(liquidation.participationsBenefRecues, 'Participations bénéficiaires reçues');
-    positive(liquidation.interetsSurDepots, 'Intérêts sur dépôts');
-    positive(liquidation.courtage, 'Courtage (distinct de la commission ARS)');
-    positive(liquidation.taxes, 'Taxes');
-    positive(liquidation.pmdDeductible, 'PMD déductible');
+    // Any non-zero value blocks: a negative amount (release, reversal, adjustment) must not silently disappear.
+    const nonZero = (v: Prisma.Decimal | string | null, label: string) => { if (toMillimes(v) !== 0n) unmapped.push(label); };
+    nonZero(liquidation.commissionCedante, 'Commission cédante');
+    nonZero(liquidation.commissionLiquidationArs, 'Commission de liquidation ARS');
+    nonZero(liquidation.sinistresPayes, 'Sinistres payés');
+    nonZero(liquidation.recConstitues, 'REC constitués');
+    nonZero(liquidation.recLiberes, 'REC libérés');
+    nonZero(liquidation.reservesConstituees, 'Réserves constituées (SAP)');
+    nonZero(liquidation.reservesLibereesAnterieur, 'Réserves libérées antérieures');
+    nonZero(liquidation.participationsBenefRecues, 'Participations bénéficiaires reçues');
+    nonZero(liquidation.interetsSurDepots, 'Intérêts sur dépôts');
+    nonZero(liquidation.courtage, 'Courtage (distinct de la commission ARS)');
+    nonZero(liquidation.taxes, 'Taxes');
+    nonZero(liquidation.pmdDeductible, 'PMD déductible');
     if (unmapped.length > 0) {
       throw new BadRequestException(
         `Cette liquidation comporte des montants sur des postes sans compte comptable confirmé (${unmapped.join(', ')}). ` +
         `Comptabilisez-les manuellement, ou complétez le mapping de comptes avant de régénérer.`,
+      );
+    }
+    // With every other component at zero, the net balance can only be the ceded premium itself.
+    if (toMillimes(liquidation.primesCedees) !== soldeNet) {
+      throw new BadRequestException(
+        `Le solde net (${millimesToString(soldeNet)}) ne correspond pas aux primes cédées de la liquidation; comptabilisation bloquée`,
       );
     }
     // SIN-01 equivalent: section placements override header placements — their allocation is not confirmed, so block.
@@ -985,14 +1123,16 @@ export class AccountingEngineService {
       throw new BadRequestException('La répartition du solde entre réassureurs crée un écart d\'arrondi; comptabilisation bloquée (règle de résidu à confirmer par ARS).');
     }
 
-    const [cedanteAccount, reassureurAccount] = await Promise.all([this.account('411'), this.account('401')]);
+    const [cedanteAccount, reassureurAccount] = await Promise.all([
+      this.exactAccount(CDC_ACCOUNTS.cedante),
+      this.exactAccount(CDC_ACCOUNTS.reassureur),
+    ]);
     const missing: string[] = [];
-    if (!cedanteAccount) missing.push('411xxxxx (cédantes)');
-    if (!reassureurAccount) missing.push('401xxxxx (réassureurs)');
+    if (!cedanteAccount) missing.push('41130000 (cédantes)');
+    if (!reassureurAccount) missing.push('40130000 (réassureurs)');
     if (missing.length > 0) throw new BadRequestException(`Comptes manquants dans le plan comptable: ${missing.join(', ')}`);
 
-    const period = await this.periodFor(null);
-    const numero = await this.sequence.next('JOURNAL_ENTRY');
+    const dateEcriture = this.accountingDate();
     const auxCedante = await this.auxiliary.createForCedante(affaire.cedanteId, affaire.cedante.compteComptable, affaire.cedante.raisonSociale);
 
     const lines: any[] = [{
@@ -1011,7 +1151,11 @@ export class AccountingEngineService {
 
     const entry = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "TraiteLiquidation" WHERE "id" = ${liquidationId} FOR UPDATE`;
-      await this.lockOpenPeriod(tx, period.id);
+      const fresh = await tx.traiteLiquidation.findUniqueOrThrow({ where: { id: liquidationId } });
+      if (fresh.statut !== 'VALIDEE' || toMillimes(fresh.soldeNet) !== soldeNet) {
+        throw new ConflictException('La liquidation a été modifiée pendant la génération — relancez l\'opération');
+      }
+      const fiscalPeriodId = await this.lockOpenPeriod(tx, dateEcriture);
       const existing = await tx.journalEntry.findFirst({
         where: { type: JournalEntryType.LIQUIDATION_TRAITE, affaireId: affaire.id, description: { contains: reference } },
         select: { numero: true },
@@ -1019,9 +1163,9 @@ export class AccountingEngineService {
       if (existing) throw new ConflictException(`Une écriture existe déjà pour cette liquidation (${existing.numero})`);
       return tx.journalEntry.create({
         data: {
-          numero, statut: 'BROUILLON', type: JournalEntryType.LIQUIDATION_TRAITE,
-          affaireId: affaire.id, traiteId: liquidation.traiteId, fiscalPeriodId: period.id,
-          dateEcriture: this.accountingDate(), currency: 'TND',
+          numero: await this.sequence.next('JOURNAL_ENTRY', tx), statut: 'BROUILLON', type: JournalEntryType.LIQUIDATION_TRAITE,
+          affaireId: affaire.id, traiteId: liquidation.traiteId, fiscalPeriodId,
+          dateEcriture, currency: 'TND',
           description: `Liquidation traité — ${reference}`,
           lines: { create: lines },
         },
@@ -1044,4 +1188,4 @@ export class AccountingEngineService {
       throw new ConflictException(`Une écriture ${type} existe déjà pour ${refLabel} (${existing.numero})`);
     }
   }
-}
+}

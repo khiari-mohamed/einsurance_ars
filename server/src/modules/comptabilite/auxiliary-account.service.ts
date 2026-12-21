@@ -2,6 +2,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateAuxiliaryAccountDto } from './dto/create-auxiliary-account.dto';
 
+/** General accounts of the CDC journal schemas (same values as CDC_ACCOUNTS in the engine). */
+const CDC_GENERAL = { cedante: '41130000', reassureur: '40130000' } as const;
+
 @Injectable()
 export class AuxiliaryAccountService {
   constructor(private prisma: PrismaService) {}
@@ -27,19 +30,22 @@ export class AuxiliaryAccountService {
     }
     const plan = await this.prisma.planComptable.findUnique({ where: { id: data.planComptableId } });
     if (!plan) throw new NotFoundException('Compte général introuvable');
+    if (!plan.isActive || !plan.isAuxiliary) {
+      throw new BadRequestException(`Le compte ${plan.compte} doit être actif et configuré comme compte auxiliaire`);
+    }
     return this.prisma.auxiliaryAccount.create({ data });
   }
 
-  private async general(prefix: string) {
-    return this.prisma.planComptable.findFirst({ where: { compte: { startsWith: prefix }, isActive: true }, orderBy: { compte: 'asc' } });
+  private async general(compte: string) {
+    return this.prisma.planComptable.findFirst({ where: { compte, isActive: true } });
   }
 
   /**
    * Idempotent per (general account, code). An existing auxiliary account is reused ONLY if it already belongs to
    * the requested tiers; otherwise the request is refused instead of silently posting to another party's account.
    */
-  private async ensure(prefix: string, code: string, libelle: string, owner: { cedanteId?: string; reassureurId?: string }) {
-    const plan = await this.general(prefix);
+  private async ensure(compte: string, code: string, libelle: string, owner: { cedanteId?: string; reassureurId?: string }) {
+    const plan = await this.general(compte);
     if (!plan) return null;
     const existing = await this.prisma.auxiliaryAccount.findUnique({ where: { planComptableId_code: { planComptableId: plan.id, code } } });
     if (existing) {
@@ -53,15 +59,15 @@ export class AuxiliaryAccountService {
       return await this.prisma.auxiliaryAccount.create({ data: { planComptableId: plan.id, code, libelle, ...owner } });
     } catch (e) {
       if ((e as { code?: string }).code !== 'P2002') throw e;
-      return this.ensure(prefix, code, libelle, owner);
+      return this.ensure(compte, code, libelle, owner);
     }
   }
 
   createForCedante(cedanteId: string, compteComptable: string, raisonSociale: string) {
-    return this.ensure('411', compteComptable, raisonSociale, { cedanteId });
+    return this.ensure(CDC_GENERAL.cedante, compteComptable, raisonSociale, { cedanteId });
   }
 
   createForReassureur(reassureurId: string, compteComptable: string, raisonSociale: string) {
-    return this.ensure('401', compteComptable, raisonSociale, { reassureurId });
+    return this.ensure(CDC_GENERAL.reassureur, compteComptable, raisonSociale, { reassureurId });
   }
-}
+}

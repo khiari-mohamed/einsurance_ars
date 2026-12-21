@@ -15,6 +15,7 @@ export type SequenceEntity =
   | 'ENCAISSEMENT'
   | 'DECAISSEMENT'
   | 'JOURNAL_ENTRY'
+  | 'EXPORT_BATCH'
   | 'SITUATION'
   | 'LETTRAGE'
   // NEW — per-BordereauType numbering. Key format is literally
@@ -48,6 +49,7 @@ const PREFIXES: Record<SequenceEntity, string> = {
   ENCAISSEMENT: 'ENC',
   DECAISSEMENT: 'DEC',
   JOURNAL_ENTRY: 'JNL',
+  EXPORT_BATCH: 'EXP',
   SITUATION: 'SIT',
   LETTRAGE: 'LET',
 
@@ -156,4 +158,4 @@ export class SequenceService {
       create: { entityType, lastValue: resetTo, prefix },
     });
   }
-}
+}

@@ -62,7 +62,7 @@ export class ComptabiliteController {
 
   @Delete('entries/:id')
   @RequirePermissions(Permission.COMPTABILITE_CREATE)
-  deleteEntry(@Param('id') id: string) { return this.service.delete(id); }
+  deleteEntry(@Param('id') id: string, @CurrentUser() user: any) { return this.service.delete(id, user.id); }
 
   // ── Generation ────────────────────────────────────────────────────
   @Post('generate/facultative/:affaireId')
@@ -230,4 +230,4 @@ export class ComptabiliteController {
   @RequirePermissions(Permission.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   reopenPeriod(@Body() dto: ClosePeriodDto, @CurrentUser() user: any) { return this.fiscalPeriod.reopen(dto, user.id); }
-}
+}

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle, Trash2 } from 'lucide-react';
 import comptabiliteApi from '@/api/comptabilite.api';
-import { formatCurrency, formatDate } from '@/lib/currency';
+import { formatDate } from '@/lib/currency';
+import { formatExactCurrency } from './money';
 import { toast } from 'sonner';
 
 export default function JournalEntries() {
@@ -65,7 +66,7 @@ export default function JournalEntries() {
                     <td className="px-4 py-3 text-sm font-mono">{e.numero}</td>
                     <td className="px-4 py-3 text-sm">{e.type}</td>
                     <td className="px-4 py-3 text-sm">{e.affaire?.numero || '-'}</td>
-                    <td className="px-4 py-3 text-sm">{formatDate(e.createdAt)}</td>
+                    <td className="px-4 py-3 text-sm">{formatDate(e.dateEcriture)}</td>
                     <td className="px-4 py-3 text-sm">
                       <span className={`px-2 py-1 rounded-full text-xs border ${e.statut === 'VALIDE' ? 'bg-success/15 text-success border-success/30' : 'bg-warning/15 text-warning border-warning/30'}`}>{e.statut}</span>
                     </td>
@@ -85,7 +86,7 @@ export default function JournalEntries() {
                         <thead><tr className="text-muted-foreground"><th className="text-left py-1">Compte</th><th className="text-right py-1">Débit</th><th className="text-right py-1">Crédit</th></tr></thead>
                         <tbody>
                           {e.lines.map((l: any) => (
-                            <tr key={l.id} className="border-t"><td className="py-1 font-mono">{l.planComptable?.compte} — {l.libelle}</td><td className="py-1 text-right">{l.debit ? formatCurrency(l.debit) : '-'}</td><td className="py-1 text-right">{l.credit ? formatCurrency(l.credit) : '-'}</td></tr>
+                            <tr key={l.id} className="border-t"><td className="py-1 font-mono">{l.planComptable?.compte} — {l.libelle}</td><td className="py-1 text-right">{l.debit != null ? formatExactCurrency(l.debit) : '-'}</td><td className="py-1 text-right">{l.credit != null ? formatExactCurrency(l.credit) : '-'}</td></tr>
                           ))}
                         </tbody>
                       </table>
@@ -99,4 +100,4 @@ export default function JournalEntries() {
       </div>
     </div>
   );
-}
+}
