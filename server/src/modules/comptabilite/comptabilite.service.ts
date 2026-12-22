@@ -108,7 +108,7 @@ export class ComptabiliteService {
         accountRubriques: { orderBy: { ordre: 'asc' } },
         affaire: {
           include: {
-            cedante: { select: { id: true, code: true, raisonSociale: true } },
+            cedante: { select: { id: true, code: true, raisonSociale: true, compteComptable: true } },
             reassureurs: {
               include: { reassureur: { select: { id: true, code: true, raisonSociale: true } } },
             },
@@ -124,6 +124,20 @@ export class ComptabiliteService {
       },
     });
     if (!treaty) throw new NotFoundException('Traité introuvable');
+    await this.validateTreatyStatementPeriod(treaty.periodicite, from, to);
+
+    const cedante = treaty.affaire.cedante;
+    const configuredCedanteAuxiliary = cedante.compteComptable
+      ? await this.prisma.auxiliaryAccount.findFirst({
+          where: {
+            cedanteId: cedante.id,
+            code: cedante.compteComptable,
+            isActive: true,
+            planComptable: { compte: cedante.compteComptable },
+          },
+          select: { id: true, code: true, cedanteId: true },
+        })
+      : null;
 
     const journalLines = await this.prisma.journalLine.findMany({
       where: {
@@ -139,7 +153,14 @@ export class ComptabiliteService {
       },
       include: {
         planComptable: { select: { compte: true, libelle: true } },
-        auxiliary: { select: { code: true, libelle: true } },
+        auxiliary: {
+          select: {
+            id: true,
+            code: true,
+            libelle: true,
+            cedanteId: true,
+          },
+        },
         cedante: { select: { id: true, code: true, raisonSociale: true } },
         reassureur: { select: { id: true, code: true, raisonSociale: true } },
         journalEntry: {
@@ -193,6 +214,11 @@ export class ComptabiliteService {
 
     let totalDebit = 0n;
     let totalCredit = 0n;
+    let cedanteDebit = 0n;
+    let cedanteCredit = 0n;
+    let cedanteScopeLineCount = 0;
+    let cedanteScopeIssue = false;
+    const cedanteAccount = cedante.compteComptable;
     const reinsurerTotals = new Map<string, {
       id: string;
       code: string;
@@ -205,6 +231,24 @@ export class ComptabiliteService {
       const credit = toMillimes(line.credit);
       totalDebit += debit;
       totalCredit += credit;
+
+      const isCedanteAccount = Boolean(
+        cedanteAccount
+        && configuredCedanteAuxiliary
+        && line.planComptable.compte === cedanteAccount
+        && line.auxiliary?.id === configuredCedanteAuxiliary.id
+        && line.auxiliary.cedanteId === cedante.id
+        && line.cedante?.id === cedante.id,
+      );
+      if (cedanteAccount && line.planComptable.compte === cedanteAccount) {
+        if (isCedanteAccount) {
+          cedanteDebit += debit;
+          cedanteCredit += credit;
+          cedanteScopeLineCount += 1;
+        } else {
+          cedanteScopeIssue = true;
+        }
+      }
 
       const rubrique = rubriqueByReference.get(line.planComptable.compte);
       if (rubrique) {
@@ -254,7 +298,31 @@ export class ComptabiliteService {
     if (unmappedLines.length > 0) {
       configurationIssues.push(`${unmappedLines.length} ligne(s) validée(s) ne correspondent pas à une rubrique comptable unique.`);
     }
+    if (!cedanteAccount) {
+      configurationIssues.push('Le compte comptable de la cédante n’est pas renseigné.');
+    } else if (!configuredCedanteAuxiliary) {
+      configurationIssues.push('Le compte auxiliaire actif de la cédante n’est pas configuré.');
+    }
+    const lineWithMissingAuxiliary = lines.filter((line) => (
+      (line.cedante !== null || line.reassureur !== null) && line.compteAuxiliaire === null
+    ));
+    if (lineWithMissingAuxiliary.length > 0) {
+      configurationIssues.push(`${lineWithMissingAuxiliary.length} ligne(s) de tiers validée(s) n’ont pas de compte auxiliaire.`);
+    }
     const complete = configurationIssues.length === 0;
+    let balanceReason: string | null = null;
+    let soldeCedante: string | null = null;
+    if (!cedanteAccount) {
+      balanceReason = 'Solde cédante indisponible: compte comptable de la cédante non renseigné.';
+    } else if (!configuredCedanteAuxiliary) {
+      balanceReason = 'Solde cédante indisponible: compte auxiliaire actif de la cédante non configuré.';
+    } else if (cedanteScopeIssue) {
+      balanceReason = 'Solde cédante indisponible: une ligne du compte cédante ne porte pas les relations cédante/auxiliaire requises.';
+    } else if (cedanteScopeLineCount === 0) {
+      balanceReason = 'Solde cédante indisponible: aucune ligne validée ne correspond au compte auxiliaire exact de la cédante.';
+    } else {
+      soldeCedante = millimesToString(cedanteCredit - cedanteDebit);
+    }
     const participations = [
       ...treaty.affaire.reassureurs.map((placement) => ({
         source: 'AFFAIRE' as const,
@@ -298,7 +366,8 @@ export class ComptabiliteService {
       })),
       totalDebit: millimesToString(totalDebit),
       totalCredit: millimesToString(totalCredit),
-      soldeCedante: complete ? millimesToString(totalCredit - totalDebit) : null,
+      soldeCedante,
+      balanceReason,
       complete,
       configurationIssues,
       hasSectionPlacements: treaty.sections.some((section) => section.placements.length > 0),
@@ -309,6 +378,96 @@ export class ComptabiliteService {
       })),
       lines,
     };
+  }
+
+  private async validateTreatyStatementPeriod(
+    periodicite: string,
+    from: Date,
+    to: Date,
+  ): Promise<void> {
+    const day = (date: Date) => date.toISOString().slice(0, 10);
+    const fromDay = day(from);
+    const toDay = day(to);
+    const periods = await this.prisma.fiscalPeriod.findMany({
+      where: {
+        OR: [
+          { annee: from.getUTCFullYear() },
+          { annee: to.getUTCFullYear() },
+        ],
+      },
+      select: { annee: true, mois: true, dateDebut: true, dateFin: true },
+      orderBy: [{ annee: 'asc' }, { dateDebut: 'asc' }, { mois: 'asc' }],
+    });
+
+    const annualRows = periods.filter((period) => period.mois === null);
+    const annualExact = annualRows.find((period) =>
+      period.mois === null
+      && day(period.dateDebut) === fromDay
+      && day(period.dateFin) === toDay,
+    );
+    if (periodicite === 'ANNUELLE') {
+      if (!annualExact) {
+        throw new BadRequestException('Pour un traité annuel, la demande doit couvrir exactement la période annuelle configurée.');
+      }
+      return;
+    }
+    const annual = annualRows.find((period) =>
+      day(period.dateDebut) <= fromDay && day(period.dateFin) >= toDay,
+    );
+    if (!annual) {
+      throw new BadRequestException('Aucune période annuelle configurée ne couvre la plage demandée.');
+    }
+
+    const monthly = periods
+      .filter((period) =>
+        period.mois !== null
+        && period.annee === annual.annee
+        && day(period.dateDebut) >= day(annual.dateDebut)
+        && day(period.dateFin) <= day(annual.dateFin))
+      .sort((left, right) => day(left.dateDebut).localeCompare(day(right.dateDebut)));
+    if (monthly.length === 0) {
+      throw new BadRequestException(`Les périodes mensuelles de l’exercice ${annual.annee} ne sont pas configurées.`);
+    }
+
+    const seenMonths = new Set<number>();
+    const seenStarts = new Set<string>();
+    const seenEnds = new Set<string>();
+    for (const period of monthly) {
+      const start = day(period.dateDebut);
+      const end = day(period.dateFin);
+      if (period.mois === null
+        || seenMonths.has(period.mois)
+        || seenStarts.has(start)
+        || seenEnds.has(end)
+        || start > end) {
+        throw new BadRequestException('Les périodes mensuelles configurées contiennent des bornes ambiguës ou dupliquées.');
+      }
+      seenMonths.add(period.mois);
+      seenStarts.add(start);
+      seenEnds.add(end);
+    }
+    for (let index = 1; index < monthly.length; index += 1) {
+      const previousEnd = new Date(`${day(monthly[index - 1].dateFin)}T00:00:00Z`);
+      previousEnd.setUTCDate(previousEnd.getUTCDate() + 1);
+      if (day(monthly[index].dateDebut) !== previousEnd.toISOString().slice(0, 10)) {
+        throw new BadRequestException('Les périodes mensuelles configurées présentent un écart, un chevauchement ou une discontinuité.');
+      }
+    }
+    const groupSize = periodicite === 'TRIMESTRIELLE' ? 3 : periodicite === 'SEMESTRIELLE' ? 6 : 0;
+    if (!groupSize) {
+      throw new BadRequestException(`Périodicité de traité non prise en charge: ${periodicite}`);
+    }
+    for (let start = 0; start + groupSize <= monthly.length; start += groupSize) {
+      const group = monthly.slice(start, start + groupSize);
+      if (group.length === groupSize
+        && day(group[0].dateDebut) === fromDay
+        && day(group[group.length - 1].dateFin) === toDay) return;
+    }
+    throw new BadRequestException(
+      periodicite === 'TRIMESTRIELLE'
+        ? 'Pour un traité trimestriel, la demande doit couvrir exactement un trimestre configuré.'
+        : 'Pour un traité semestriel, la demande doit couvrir exactement un semestre configuré.',
+    );
   }
 
   /**

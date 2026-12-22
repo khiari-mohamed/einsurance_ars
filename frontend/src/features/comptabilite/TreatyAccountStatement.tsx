@@ -34,23 +34,29 @@ function buildPeriods(year: number, periodicity: string, allPeriods: FiscalPerio
   const groupSize = periodicity === 'SEMESTRIELLE' ? 6 : periodicity === 'TRIMESTRIELLE' ? 3 : 0;
   if (!groupSize) return [];
 
-  const monthly = new Map<number, FiscalPeriod>();
-  for (const period of fiscalPeriods) {
-    if (period.mois !== null) monthly.set(period.mois, period);
-  }
+  const annualStart = annual ? calendarDate(annual.dateDebut) : '';
+  const annualEnd = annual ? calendarDate(annual.dateFin) : '';
+  const monthly = fiscalPeriods
+    .filter((period) =>
+      period.mois !== null
+      && (!annualStart || calendarDate(period.dateDebut) >= annualStart)
+      && (!annualEnd || calendarDate(period.dateFin) <= annualEnd))
+    .sort((left, right) => calendarDate(left.dateDebut).localeCompare(calendarDate(right.dateDebut)));
   const results: StatementPeriod[] = [];
 
-  for (let firstMonth = 1; firstMonth <= 12; firstMonth += groupSize) {
-    const completeGroup: FiscalPeriod[] = [];
-    for (let index = 0; index < groupSize; index += 1) {
-      const period = monthly.get(firstMonth + index);
-      if (!period) {
-        completeGroup.length = 0;
+  for (let start = 0; start + groupSize <= monthly.length; start += groupSize) {
+    const completeGroup = monthly.slice(start, start + groupSize);
+    let contiguous = completeGroup.length === groupSize;
+    for (let index = 1; index < completeGroup.length; index += 1) {
+      const previousEnd = new Date(`${calendarDate(completeGroup[index - 1].dateFin)}T00:00:00Z`);
+      previousEnd.setUTCDate(previousEnd.getUTCDate() + 1);
+      const expectedStart = previousEnd.toISOString().slice(0, 10);
+      if (calendarDate(completeGroup[index].dateDebut) !== expectedStart) {
+        contiguous = false;
         break;
       }
-      completeGroup.push(period);
     }
-    if (completeGroup.length !== groupSize) continue;
+    if (!contiguous) continue;
     const dateFrom = calendarDate(completeGroup[0].dateDebut);
     const dateTo = calendarDate(completeGroup[completeGroup.length - 1].dateFin);
     const periodNumber = results.length + 1;
@@ -229,7 +235,8 @@ export default function TreatyAccountStatement() {
             <div><p className="text-xs text-muted-foreground">Total crédit TND (écritures validées)</p><p className="font-semibold">{formatExactCurrency(statement.totalCredit)}</p></div>
             <div className="sm:col-span-2 xl:col-span-4">
               <p className="text-xs text-muted-foreground">Solde cédante (Crédit − Débit, CDC §VI.b)</p>
-              <p className="font-semibold">{statement.soldeCedante === null ? 'Non calculé — mapping comptable incomplet' : formatExactCurrency(statement.soldeCedante)}</p>
+              <p className="font-semibold">{statement.soldeCedante === null ? 'Non calculé — périmètre cédante non résolu' : formatExactCurrency(statement.soldeCedante)}</p>
+              {statement.balanceReason && <p className="mt-1 text-xs text-muted-foreground">{statement.balanceReason}</p>}
             </div>
           </section>
 

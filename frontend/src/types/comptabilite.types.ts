@@ -98,7 +98,7 @@ export interface TreatyStatementResponse {
     referenceTraite: string;
     periodicite: 'TRIMESTRIELLE' | 'SEMESTRIELLE' | 'ANNUELLE';
     currency: string;
-    cedante: { id: string; code: string; raisonSociale: string };
+    cedante: { id: string; code: string; raisonSociale: string; compteComptable: string };
     commissionLiquidationArs: string | null;
     participations: Array<{
       source: 'AFFAIRE' | 'SECTION';
@@ -121,6 +121,7 @@ export interface TreatyStatementResponse {
   totalDebit: string;
   totalCredit: string;
   soldeCedante: string | null;
+  balanceReason: string | null;
   complete: boolean;
   configurationIssues: string[];
   hasSectionPlacements: boolean;
