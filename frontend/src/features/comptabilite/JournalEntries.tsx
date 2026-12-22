@@ -1,103 +1,156 @@
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle, Trash2 } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import { isAxiosError } from 'axios';
+import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle, Eye, Trash2 } from 'lucide-react';
 import comptabiliteApi from '@/api/comptabilite.api';
 import { formatDate } from '@/lib/currency';
-import { formatExactCurrency } from './money';
+import { JournalEntry, JournalEntryStatut } from '@/types/comptabilite.types';
+import { formatExactCurrency, sumAmounts } from './money';
 import { toast } from 'sonner';
+
+function isJournalStatus(value: string): value is JournalEntryStatut {
+  return value === JournalEntryStatut.BROUILLON || value === JournalEntryStatut.VALIDE;
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (!isAxiosError<{ message?: string | string[] }>(error)) return fallback;
+  const message = error.response?.data?.message;
+  return Array.isArray(message) ? message.join(', ') : message || fallback;
+}
+
+function treatyReference(entry: JournalEntry): string {
+  return entry.traite?.referenceTraite ?? entry.affaire?.traiteData?.referenceTraite ?? '—';
+}
+
+function accountingPeriod(entry: JournalEntry): string {
+  if (!entry.fiscalPeriod) return 'Non affecté';
+  return entry.fiscalPeriod.mois === null
+    ? `Exercice ${entry.fiscalPeriod.annee}`
+    : `${String(entry.fiscalPeriod.mois).padStart(2, '0')}/${entry.fiscalPeriod.annee}`;
+}
 
 export default function JournalEntries() {
   const queryClient = useQueryClient();
-  const [statut, setStatut] = useState<'' | 'BROUILLON' | 'VALIDE'>('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-
-  const { data, isLoading } = useQuery({
+  const [statut, setStatut] = useState<'' | JournalEntryStatut>('');
+  const entriesQuery = useQuery({
     queryKey: ['journal-entries', statut],
-    queryFn: async () => (await comptabiliteApi.getEntries({ statut: (statut || undefined) as any, limit: 100 })).data,
+    queryFn: async () => (await comptabiliteApi.getEntries({ statut: statut || undefined, limit: 100 })).data,
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['journal-entries'] });
-
   const validateMutation = useMutation({
     mutationFn: (id: string) => comptabiliteApi.validateEntry(id),
     onSuccess: () => { toast.success('Écriture validée'); invalidate(); },
-    onError: (e: any) => toast.error(e.response?.data?.message || 'Erreur'),
+    onError: (error: unknown) => toast.error(getErrorMessage(error, 'Impossible de valider cette écriture')),
   });
   const deleteMutation = useMutation({
     mutationFn: (id: string) => comptabiliteApi.deleteEntry(id),
     onSuccess: () => { toast.success('Écriture supprimée'); invalidate(); },
-    onError: (e: any) => toast.error(e.response?.data?.message || 'Erreur'),
+    onError: (error: unknown) => toast.error(getErrorMessage(error, 'Impossible de supprimer cette écriture')),
   });
 
-  const entries = data?.data ?? [];
+  const entries = entriesQuery.data?.data ?? [];
 
   return (
     <div className="p-6">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Écritures Comptables</h1>
-        <select value={statut} onChange={(e) => setStatut(e.target.value as any)} className="px-3 py-2 border border-border bg-background rounded-2xl text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-2">
-          <option value="">Toutes</option>
-          <option value="BROUILLON">Brouillon</option>
-          <option value="VALIDE">Validées</option>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Écritures comptables</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Sélectionnez une écriture pour consulter ses informations et lignes comptables complètes.</p>
+        </div>
+        <select
+          aria-label="Filtrer par statut"
+          value={statut}
+          onChange={(event) => {
+            const value = event.target.value;
+            setStatut(value === '' ? '' : isJournalStatus(value) ? value : '');
+          }}
+          className="rounded-2xl border border-border bg-background px-3 py-2 text-sm"
+        >
+          <option value="">Tous les statuts</option>
+          <option value={JournalEntryStatut.BROUILLON}>Brouillon</option>
+          <option value={JournalEntryStatut.VALIDE}>Validées</option>
         </select>
       </div>
 
-      <div className="bg-card rounded-[var(--radius)] border border-border overflow-hidden">
-        <table className="w-full">
-          <thead className="bg-gray-50">
+      <div className="overflow-x-auto rounded-[var(--radius)] border border-border bg-card">
+        <table className="w-full min-w-[1100px] text-sm">
+          <thead className="bg-muted/50">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">Numéro</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">Type</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">Affaire</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">Date</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">Statut</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">Actions</th>
+              <th className="px-3 py-3 text-left">N° / Pièce</th>
+              <th className="px-3 py-3 text-left">Date</th>
+              <th className="px-3 py-3 text-left">Exercice / période</th>
+              <th className="px-3 py-3 text-left">Origine</th>
+              <th className="px-3 py-3 text-left">Traité / affaire</th>
+              <th className="px-3 py-3 text-left">Cédante</th>
+              <th className="px-3 py-3 text-right">Débit TND</th>
+              <th className="px-3 py-3 text-right">Crédit TND</th>
+              <th className="px-3 py-3 text-left">Statut</th>
+              <th className="px-3 py-3 text-left">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y">
-            {isLoading ? (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Chargement...</td></tr>
+          <tbody className="divide-y divide-border">
+            {entriesQuery.isLoading ? (
+              <tr><td colSpan={10} className="px-4 py-8 text-center text-muted-foreground">Chargement des écritures...</td></tr>
+            ) : entriesQuery.isError ? (
+              <tr><td colSpan={10} className="px-4 py-8 text-center text-destructive">Impossible de charger les écritures comptables.</td></tr>
             ) : entries.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Aucune écriture</td></tr>
-            ) : (
-              entries.map((e) => (
-                <>
-                  <tr key={e.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => setExpandedId(expandedId === e.id ? null : e.id)}>
-                    <td className="px-4 py-3 text-sm font-mono">{e.numero}</td>
-                    <td className="px-4 py-3 text-sm">{e.type}</td>
-                    <td className="px-4 py-3 text-sm">{e.affaire?.numero || '-'}</td>
-                    <td className="px-4 py-3 text-sm">{formatDate(e.dateEcriture)}</td>
-                    <td className="px-4 py-3 text-sm">
-                      <span className={`px-2 py-1 rounded-full text-xs border ${e.statut === 'VALIDE' ? 'bg-success/15 text-success border-success/30' : 'bg-warning/15 text-warning border-warning/30'}`}>{e.statut}</span>
-                    </td>
-                    <td className="px-4 py-3 text-sm space-x-2" onClick={(ev) => ev.stopPropagation()}>
-                      {e.statut === 'BROUILLON' && (
-                        <>
-                          <button onClick={() => validateMutation.mutate(e.id)} className="p-1.5 rounded-full hover:bg-green-50 text-green-600" title="Valider"><CheckCircle size={16} /></button>
-                          <button onClick={() => deleteMutation.mutate(e.id)} className="p-1.5 rounded-full hover:bg-red-50 text-red-600" title="Supprimer"><Trash2 size={16} /></button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                  {expandedId === e.id && (
-                    <tr><td colSpan={6} className="px-4 py-3 bg-gray-50">
-                      <p className="text-xs text-muted-foreground mb-2">{e.description}</p>
-                      <table className="w-full text-xs">
-                        <thead><tr className="text-muted-foreground"><th className="text-left py-1">Compte</th><th className="text-right py-1">Débit</th><th className="text-right py-1">Crédit</th></tr></thead>
-                        <tbody>
-                          {e.lines.map((l: any) => (
-                            <tr key={l.id} className="border-t"><td className="py-1 font-mono">{l.planComptable?.compte} — {l.libelle}</td><td className="py-1 text-right">{l.debit != null ? formatExactCurrency(l.debit) : '-'}</td><td className="py-1 text-right">{l.credit != null ? formatExactCurrency(l.credit) : '-'}</td></tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </td></tr>
-                  )}
-                </>
-              ))
-            )}
+              <tr><td colSpan={10} className="px-4 py-8 text-center text-muted-foreground">Aucune écriture</td></tr>
+            ) : entries.map((entry) => (
+              <Fragment key={entry.id}>
+                <tr className="hover:bg-muted/30">
+                  <td className="px-3 py-3">
+                    <Link to={`/comptabilite/entries/${entry.id}`} className="font-mono font-medium text-primary hover:underline">{entry.numero}</Link>
+                    <span className="block text-xs text-muted-foreground">{entry.pieceComptable || 'Pièce non renseignée'}</span>
+                  </td>
+                  <td className="px-3 py-3">{formatDate(entry.dateEcriture)}</td>
+                  <td className="px-3 py-3">{accountingPeriod(entry)}</td>
+                  <td className="px-3 py-3">{entry.type}</td>
+                  <td className="px-3 py-3">
+                    <span className="block">{treatyReference(entry)}</span>
+                    <span className="text-xs text-muted-foreground">{entry.affaire?.numero || '—'} · {entry.currency}</span>
+                  </td>
+                  <td className="px-3 py-3">{entry.affaire?.cedante?.raisonSociale || '—'}</td>
+                  <td className="px-3 py-3 text-right">{formatExactCurrency(sumAmounts(entry.lines.map((line) => line.debit)))}</td>
+                  <td className="px-3 py-3 text-right">{formatExactCurrency(sumAmounts(entry.lines.map((line) => line.credit)))}</td>
+                  <td className="px-3 py-3">
+                    <span className={`rounded-full border px-2 py-1 text-xs ${entry.statut === JournalEntryStatut.VALIDE ? 'border-success/30 bg-success/15 text-success' : 'border-warning/30 bg-warning/15 text-warning'}`}>
+                      {entry.statut === JournalEntryStatut.VALIDE ? 'Validée' : 'Brouillon'}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    <Link to={`/comptabilite/entries/${entry.id}`} className="mr-2 inline-flex items-center gap-1 text-primary hover:underline" aria-label={`Détails de ${entry.numero}`}>
+                      <Eye size={15} /> Détails
+                    </Link>
+                    {entry.statut === JournalEntryStatut.BROUILLON && (
+                      <>
+                        <button
+                          onClick={() => validateMutation.mutate(entry.id)}
+                          disabled={validateMutation.isPending}
+                          className="mr-2 inline-flex items-center gap-1 text-green-700 hover:underline disabled:opacity-50"
+                        >
+                          <CheckCircle size={15} /> Valider
+                        </button>
+                        <button
+                          onClick={() => deleteMutation.mutate(entry.id)}
+                          disabled={deleteMutation.isPending}
+                          className="inline-flex items-center gap-1 text-red-600 hover:underline disabled:opacity-50"
+                        >
+                          <Trash2 size={15} /> Supprimer
+                        </button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              </Fragment>
+            ))}
           </tbody>
         </table>
       </div>
+      {entriesQuery.data && (
+        <p className="mt-2 text-right text-xs text-muted-foreground">{entriesQuery.data.total} écriture(s) · affichage limité à 100</p>
+      )}
     </div>
   );
-}
+}

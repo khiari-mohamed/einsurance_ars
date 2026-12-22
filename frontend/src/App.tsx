@@ -65,6 +65,11 @@ import {
   BalanceSheet,
   ProfitLoss,
   GrandLivre,
+  JournalEntries,
+  JournalEntryDetail,
+  FiscalPeriods,
+  Export as ComptabiliteExport,
+  TreatyAccountStatement,
 } from './features/comptabilite';
 
 // ── Reporting ─────────────────────────────────────────────────────────────────────
@@ -379,6 +384,46 @@ export default function App() {
                 element={
                   <ProtectedRoute path="/comptabilite">
                     <ComptabiliteDashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="comptabilite/entries"
+                element={
+                  <ProtectedRoute path="/comptabilite">
+                    <JournalEntries />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="comptabilite/entries/:id"
+                element={
+                  <ProtectedRoute path="/comptabilite">
+                    <JournalEntryDetail />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="comptabilite/fiscal-periods"
+                element={
+                  <ProtectedRoute path="/comptabilite">
+                    <FiscalPeriods />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="comptabilite/treaty-statement"
+                element={
+                  <ProtectedRoute path="/comptabilite">
+                    <TreatyAccountStatement />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="comptabilite/integration-export"
+                element={
+                  <ProtectedRoute path="/comptabilite">
+                    <ComptabiliteExport />
                   </ProtectedRoute>
                 }
               />

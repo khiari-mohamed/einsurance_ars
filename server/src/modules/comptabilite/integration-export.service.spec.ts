@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { IntegrationExportService } from './integration-export.service';
+import * as XLSX from 'xlsx';
 
 function createService(claimCount: number, linkCount: number, libelle = 'Test line', debit = '10.000') {
   const entries = [{
@@ -93,5 +94,40 @@ describe('IntegrationExportService.generate', () => {
     const content = batchCreate.mock.calls[0][0].data.content as string;
     expect(content).toContain('"Facture, créditée ""été"""');
     expect(content).toContain(';-0.001;0.000;TND');
+  });
+
+  it('creates a genuine XLSX workbook with monetary cells preserved as exact text', async () => {
+    const { service, batchCreate } = createService(1, 1, 'Facture été', '999999999999.999');
+
+    await service.generate({ format: 'EXCEL' });
+
+    const content = batchCreate.mock.calls[0][0].data.content as string;
+    const workbook = XLSX.read(content, { type: 'base64' });
+    const rows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets['Écritures'], { header: 1, raw: true });
+
+    expect(rows[0]).toEqual(['Journal', 'Pièce', 'Date comptable', 'Compte général', 'Compte auxiliaire', 'Libellé', 'Débit TND', 'Crédit TND', 'Devise']);
+    expect(rows[1][5]).toBe('Facture été');
+    expect(rows[1][6]).toBe('999999999999.999');
+    expect(rows[1][7]).toBe('0.000');
+  });
+});
+
+describe('IntegrationExportService.listBatches', () => {
+  it('returns export actor names with the stored export period and format metadata', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn().mockResolvedValue(0);
+    const prisma = { exportBatch: { findMany, count } } as unknown as PrismaService;
+    const service = new IntegrationExportService(prisma, {} as SequenceService);
+
+    await service.listBatches();
+
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({
+        dateFrom: true,
+        dateTo: true,
+        format: true,
+        exportedByUser: { select: { prenom: true, nom: true } },
+      }),
+    }));
   });
 });

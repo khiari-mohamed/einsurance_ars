@@ -51,20 +51,126 @@ export interface JournalEntry {
   statut: JournalEntryStatut;
   type: JournalEntryType;
   affaireId?: string;
-  affaire?: { numero: string };
+  affaire?: {
+    numero: string;
+    currency?: string;
+    cedante?: { id: string; code: string; raisonSociale: string };
+    reassureurs?: Array<{
+      reassureurId: string;
+      partPct: string;
+      isLeader: boolean;
+      reassureur: { id: string; code: string; raisonSociale: string };
+    }>;
+    coCourtiers?: Array<{
+      coCourtier: { id: string; code: string; raisonSociale: string; compteComptable: string };
+    }>;
+    traiteData?: { referenceTraite: string };
+  };
+  traiteId?: string;
+  traite?: { referenceTraite: string };
   sinistreId?: string;
+  sinistre?: { numero: string };
   bordereauId?: string;
+  bordereau?: { numero: string };
+  situationId?: string;
+  situation?: { reference: string };
   fiscalPeriodId?: string;
+  fiscalPeriod?: { annee: number; mois: number | null; dateDebut: string; dateFin: string };
   codeJournal?: string;
   pieceComptable?: string;
   validatedAt?: string;
   validatedBy?: string;
+  validatedByUser?: { nom: string; prenom: string };
   description?: string;
   dateEcriture: string;
   currency: string;
   lines: JournalLine[];
+  documents?: Array<{ document: { id: string; nom: string; originalName?: string | null } }>;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TreatyStatementResponse {
+  period: { dateFrom: string; dateTo: string };
+  treaty: {
+    affaireId: string;
+    affaireNumero: string;
+    referenceTraite: string;
+    periodicite: 'TRIMESTRIELLE' | 'SEMESTRIELLE' | 'ANNUELLE';
+    currency: string;
+    cedante: { id: string; code: string; raisonSociale: string };
+    commissionLiquidationArs: string | null;
+    participations: Array<{
+      source: 'AFFAIRE' | 'SECTION';
+      section: string | null;
+      reassureurId: string;
+      code: string;
+      raisonSociale: string;
+      partPct: string;
+      isLeader: boolean;
+    }>;
+  };
+  rubriques: Array<{
+    id: string;
+    rubrique: string;
+    compteReference: string;
+    debit: string;
+    credit: string;
+    isResolved: boolean;
+  }>;
+  totalDebit: string;
+  totalCredit: string;
+  soldeCedante: string | null;
+  complete: boolean;
+  configurationIssues: string[];
+  hasSectionPlacements: boolean;
+  reinsurerTotals: Array<{
+    id: string;
+    code: string;
+    raisonSociale: string;
+    debit: string;
+    credit: string;
+  }>;
+  lines: Array<{
+    id: string;
+    journalEntryId: string;
+    numeroEcriture: string;
+    dateEcriture: string;
+    codeJournal: string | null;
+    pieceComptable: string | null;
+    rubriqueId: string | null;
+    compte: string;
+    compteLibelle: string;
+    compteAuxiliaire: string | null;
+    compteAuxiliaireLibelle: string | null;
+    cedante: { id: string; code: string; raisonSociale: string } | null;
+    reassureur: { id: string; code: string; raisonSociale: string } | null;
+    libelle: string | null;
+    devise: string;
+    montantDevise: string | null;
+    tauxChange: string | null;
+    debit: string;
+    credit: string;
+  }>;
+}
+
+export type IntegrationExportFormat = 'SAGE' | 'CSV_GENERIC' | 'EXCEL';
+
+export interface ExportBatchSummary {
+  id: string;
+  reference: string;
+  format: IntegrationExportFormat;
+  dateFrom: string | null;
+  dateTo: string | null;
+  codeJournal: string | null;
+  entryCount: number;
+  exportedByUserId: string | null;
+  exportedByUser?: { prenom: string; nom: string } | null;
+  createdAt: string;
+}
+
+export interface ExportBatchDownload extends ExportBatchSummary {
+  content: string;
 }
 
 export interface LedgerResult {

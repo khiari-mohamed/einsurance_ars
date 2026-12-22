@@ -59,7 +59,11 @@ export const navigation: NavigationItem[] = [
     nameKey: 'nav.comptabilite', icon: BookOpen,
     subItems: [
       { nameKey: 'nav.comptaDashboard', href: '/comptabilite/dashboard' },
+      { nameKey: 'nav.comptaEntries', href: '/comptabilite/entries' },
       { nameKey: 'nav.comptaPlanComptable', href: '/comptabilite/plan-comptable' },
+      { nameKey: 'nav.comptaFiscalPeriods', href: '/comptabilite/fiscal-periods' },
+      { nameKey: 'nav.comptaTreatyStatement', href: '/comptabilite/treaty-statement' },
+      { nameKey: 'nav.comptaIntegrationExport', href: '/comptabilite/integration-export' },
       { nameKey: 'nav.comptaGrandLivre', href: '/comptabilite/grand-livre' },
       { nameKey: 'nav.comptaBalance', href: '/comptabilite/balance' },
       { nameKey: 'nav.comptaBilan', href: '/comptabilite/bilan' },

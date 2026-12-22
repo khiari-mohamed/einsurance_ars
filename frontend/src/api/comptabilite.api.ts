@@ -8,6 +8,8 @@ import api from '../lib/api';
 import {
   PlanComptable, LedgerResult, TrialBalanceLine, PaginatedEntries, JournalEntry,
   ProfitLossReport, FiscalPeriod, AuxiliaryAccount, ExportResult, JournalEntryStatut,
+  TreatyStatementResponse,
+  IntegrationExportFormat, ExportBatchSummary, ExportBatchDownload,
 } from '../types/comptabilite.types';
 
 export const comptabiliteApi = {
@@ -15,6 +17,8 @@ export const comptabiliteApi = {
   getEntries: (params?: { statut?: JournalEntryStatut; type?: string; affaireId?: string; fiscalPeriodId?: string; page?: number; limit?: number }) =>
     api.get<PaginatedEntries>('/comptabilite/entries', { params }),
   getEntry: (id: string) => api.get<JournalEntry>(`/comptabilite/entries/${id}`),
+  getTreatyStatement: (params: { affaireId: string; dateFrom: string; dateTo: string }) =>
+    api.get<TreatyStatementResponse>('/comptabilite/treaty-statement', { params }),
   validateEntry: (id: string, pieceComptable?: string, codeJournal?: string) =>
     api.patch<JournalEntry>(`/comptabilite/entries/${id}/validate`, { pieceComptable, codeJournal }),
   deleteEntry: (id: string) => api.delete<void>(`/comptabilite/entries/${id}`),
@@ -34,11 +38,19 @@ export const comptabiliteApi = {
   getProfitLoss: (year?: number) => api.get<ProfitLossReport>('/comptabilite/profit-loss', { params: { year } }),
   exportEntries: (dateFrom?: string, dateTo?: string, codeJournal?: string, format: 'csv' | 'json' = 'csv') =>
     api.post<ExportResult>('/comptabilite/export', { dateFrom, dateTo, codeJournal, format }),
-  generateIntegrationExport: (data: { format?: 'SAGE' | 'CSV_GENERIC'; dateFrom?: string; dateTo?: string; codeJournal?: string }) =>
-    api.post<{ id: string; reference: string; format: string; entryCount: number; content: string }>('/comptabilite/integration-export', data),
+  generateIntegrationExport: (data: {
+    format?: IntegrationExportFormat;
+    dateFrom?: string;
+    dateTo?: string;
+    codeJournal?: string;
+  }) =>
+    api.post<ExportBatchDownload>('/comptabilite/integration-export', data),
   listExportBatches: (page?: number, limit?: number) =>
-    api.get<{ data: any[]; total: number; page: number; limit: number }>('/comptabilite/integration-export/batches', { params: { page, limit } }),
-  getExportBatch: (id: string) => api.get<any>(`/comptabilite/integration-export/batches/${id}`),
+    api.get<{ data: ExportBatchSummary[]; total: number; page: number; limit: number }>(
+      '/comptabilite/integration-export/batches',
+      { params: { page, limit } },
+    ),
+  getExportBatch: (id: string) => api.get<ExportBatchDownload>(`/comptabilite/integration-export/batches/${id}`),
   voidExportBatch: (id: string) => api.post(`/comptabilite/integration-export/batches/${id}/void`),
 
   // ── Plan comptable ───────────────────────────────────────────────

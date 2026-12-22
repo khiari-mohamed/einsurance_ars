@@ -2591,7 +2591,7 @@ model JournalLine {
   @@index([reassureurId])
 }
 
-// format: 'SAGE' | 'CSV_GENERIC' is an [ASSUMPTION]: client answered "Colonnes", software unknown
+// SAGE/CSV_GENERIC are configurable import formats; EXCEL stores a generated XLSX workbook.
 model ExportBatch {
   id               String    @id @default(uuid())
   reference        String    @unique

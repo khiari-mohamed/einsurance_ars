@@ -9,5 +9,7 @@ export { default as JournalVentes } from './JournalVentes';
 export { default as Reconciliation } from './Reconciliation';
 export { default as EcrituresBancaires } from './EcrituresBancaires';
 export { default as JournalEntries } from './JournalEntries';
+export { default as JournalEntryDetail } from './JournalEntryDetail';
 export { default as FiscalPeriods } from './FiscalPeriods';
 export { default as Export } from './Export';
+export { default as TreatyAccountStatement } from './TreatyAccountStatement';

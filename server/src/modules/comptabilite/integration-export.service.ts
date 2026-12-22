@@ -5,6 +5,7 @@ import { GenerateExportDto } from './dto/generate-export.dto';
 import { toCalendarDay } from './journal-integrity.util';
 import { millimesToString, toMillimes } from '../../utils/money.util';
 import { serializeCsvRow } from './csv.util';
+import * as XLSX from 'xlsx';
 
 interface ExportLine {
   journalCode: string;
@@ -33,9 +34,8 @@ interface ExportLine {
  * getBatch()/reexportBatch() below — replaying the ORIGINAL stored content,
  * not regenerating from current (possibly since-changed) data.
  *
- * Format: SAGE by default, matching the existing SAGE accounting
- * integration already built for this project (config-driven API/import
- * module). CSV_GENERIC is available as a fallback for any other target.
+ * Formats: SAGE by default, CSV_GENERIC, and a real XLSX workbook. Monetary
+ * workbook cells are serialized as exact decimal strings, not floating-point numbers.
  * The SAGE column layout below (JournalCode;NumeroPiece;DateEcriture;
  * CompteGeneral;CompteAuxiliaire;Libelle;Debit;Credit;Devise) matches
  * SAGE's standard "import d'écritures" delimited-text format — if ARS's
@@ -97,7 +97,11 @@ export class IntegrationExportService {
       }
     }
 
-    const content = format === 'SAGE' ? this.formatSage(exportLines) : this.formatCsvGeneric(exportLines);
+    const content = format === 'SAGE'
+      ? this.formatSage(exportLines)
+      : format === 'EXCEL'
+        ? this.formatExcel(exportLines)
+        : this.formatCsvGeneric(exportLines);
     const reference = await this.sequence.next('EXPORT_BATCH');
     const exportedAt = new Date();
 
@@ -164,7 +168,18 @@ export class IntegrationExportService {
     const skip = (page - 1) * limit;
     const [data, total] = await Promise.all([
       this.prisma.exportBatch.findMany({
-        select: { id: true, reference: true, format: true, dateFrom: true, dateTo: true, codeJournal: true, entryCount: true, exportedByUserId: true, createdAt: true },
+        select: {
+          id: true,
+          reference: true,
+          format: true,
+          dateFrom: true,
+          dateTo: true,
+          codeJournal: true,
+          entryCount: true,
+          exportedByUserId: true,
+          exportedByUser: { select: { prenom: true, nom: true } },
+          createdAt: true,
+        },
         skip, take: limit, orderBy: { createdAt: 'desc' },
       }),
       this.prisma.exportBatch.count(),
@@ -232,6 +247,31 @@ export class IntegrationExportService {
       l.debit, l.credit, l.devise,
     ], ';'));
     return [header, ...rows].join('\n');
+  }
+
+  private formatExcel(lines: ExportLine[]): string {
+    const rows = [
+      ['Journal', 'Pièce', 'Date comptable', 'Compte général', 'Compte auxiliaire', 'Libellé', 'Débit TND', 'Crédit TND', 'Devise'],
+      ...lines.map((line) => [
+        line.journalCode,
+        line.pieceNumero,
+        line.dateEcriture.toISOString().split('T')[0],
+        line.compte,
+        line.compteAuxiliaire ?? '',
+        line.libelle,
+        line.debit,
+        line.credit,
+        line.devise,
+      ]),
+    ];
+    const worksheet = XLSX.utils.aoa_to_sheet(rows);
+    worksheet['!cols'] = [
+      { wch: 12 }, { wch: 20 }, { wch: 16 }, { wch: 18 }, { wch: 20 },
+      { wch: 60 }, { wch: 18 }, { wch: 18 }, { wch: 10 },
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Écritures');
+    return XLSX.write(workbook, { bookType: 'xlsx', type: 'base64' });
   }
 
   private formatDateSage(d: Date): string {

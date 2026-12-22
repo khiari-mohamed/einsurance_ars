@@ -53,6 +53,17 @@ export class ComptabiliteController {
   @RequirePermissions(Permission.COMPTABILITE_READ)
   getEntry(@Param('id') id: string) { return this.service.findOne(id); }
 
+  @Get('treaty-statement')
+  @RequirePermissions(Permission.COMPTABILITE_READ)
+  @ApiQuery({ name: 'affaireId', required: true })
+  @ApiQuery({ name: 'dateFrom', required: true, description: 'Date comptable incluse (YYYY-MM-DD)' })
+  @ApiQuery({ name: 'dateTo', required: true, description: 'Date comptable incluse (YYYY-MM-DD)' })
+  getTreatyStatement(
+    @Query('affaireId') affaireId?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) { return this.service.getTreatyStatement({ affaireId, dateFrom, dateTo }); }
+
   @Patch('entries/:id/validate')
   @RequirePermissions(Permission.COMPTABILITE_VALIDATE)
   @HttpCode(HttpStatus.OK)
