@@ -8,6 +8,29 @@ jest.mock('../../shared/services/storage.service', () => ({
 }));
 
 describe('BordereauxService FAC XOL cession guard', () => {
+  it('persists the complete line snapshot and the bordereau currency', () => {
+    const service = Object.create(BordereauxService.prototype) as any;
+    const line = {
+      libelle: 'Layer 1',
+      layerId: 'layer-id',
+      primePourOrdre: '10.000',
+      recours: '1.250',
+      capitauxLibelle: 'AS PLACEMENT DETAILS',
+    };
+
+    const scalar = service.lineScalarData(line, 0, 'EUR');
+    expect(scalar).toMatchObject({
+      currency: 'EUR',
+      layerId: 'layer-id',
+      primePourOrdre: '10.000',
+      recours: '1.250',
+      capitauxLibelle: 'AS PLACEMENT DETAILS',
+    });
+    const nested = service.lineData(line, 0, 'EUR');
+    expect(nested.currencyRef).toEqual({ connect: { code: 'EUR' } });
+    expect(nested.layer).toEqual({ connect: { id: 'layer-id' } });
+  });
+
   it('rejects FAC XOL reinsurer cessions in the shared document-creation path', async () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),

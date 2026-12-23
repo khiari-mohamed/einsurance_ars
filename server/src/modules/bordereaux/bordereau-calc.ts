@@ -10,7 +10,8 @@
 //                       CREDIT: primesCedees, recLiberes, sapLiberes, interets
 //                       DEBIT : commissionCedante("Comm"), sinistresPayes, recConstitues,
 //                               sapConstitues, participationsBenef, taxes, brokerage
-//                       credit > debit → the counterparty owes ARS (CEDANTE_DOIT); debit > credit → ARS owes (ARS_DOIT)
+//                       CEDANTE side: credit > debit → ARS_DOIT; debit > credit → CEDANTE_DOIT
+//                       REASSUREUR side: credit > debit → ARS_DOIT_REASSUREUR; debit > credit → REASSUREUR_DOIT
 //   Invoice-like types  total = Σ net (net = brute − commissions)
 
 import {
@@ -29,7 +30,13 @@ export type BordereauTypeName =
   | 'FACTURE_PRIME_REASSURANCE_DEPOT'
   | 'FACTURE_PRIME_REASSURANCE_AJUSTEMENT';
 
-export type SoldeDirectionName = 'CEDANTE_DOIT' | 'ARS_DOIT' | 'EQUILIBRE';
+export type SituationCoteName = 'CEDANTE' | 'REASSUREUR';
+export type SoldeDirectionName =
+  | 'CEDANTE_DOIT'
+  | 'ARS_DOIT'
+  | 'ARS_DOIT_REASSUREUR'
+  | 'REASSUREUR_DOIT'
+  | 'EQUILIBRE';
 
 export class BordereauCalcError extends Error {
   constructor(message: string) {
@@ -60,9 +67,10 @@ export const DEBIT_COLUMNS = [
 ] as const;
 
 export const MONEY_FIELDS = [
-  'priorite', 'portee', 'capitaux100', 'prime100', 'primeBrute', 'commissionCedante', 'commissionCourtage', 'primeNette',
+  'priorite', 'portee', 'capitaux100', 'prime100', 'primePourOrdre', 'primeBrute',
+  'commissionCedante', 'commissionCourtage', 'primeNette',
   'montantPaye100', 'montantPart', 'sinistresPayes', 'recConstitues', 'sapConstitues',
-  'participationsBenef', 'taxes', 'brokerage', 'primesCedees', 'recLiberes', 'sapLiberes', 'interets',
+  'participationsBenef', 'taxes', 'brokerage', 'primesCedees', 'recLiberes', 'sapLiberes', 'interets', 'recours',
 ] as const;
 export const RATE_FIELDS = ['tauxCession', 'partPct'] as const;
 
@@ -181,7 +189,11 @@ export interface Totals {
   soldeSigned: string | null;
 }
 
-export function computeTotals(type: BordereauTypeName, lines: NormalisedLine[]): Totals {
+export function computeTotals(
+  type: BordereauTypeName,
+  lines: NormalisedLine[],
+  cote: SituationCoteName = 'CEDANTE',
+): Totals {
   const getM = (l: NormalisedLine, f: string): bigint => (has(l[f]) ? toMillimes(l[f] as MoneyInput) : 0n);
   const financialLines = lines.filter((line) => line.isGlobal !== true);
 
@@ -205,7 +217,11 @@ export function computeTotals(type: BordereauTypeName, lines: NormalisedLine[]):
       const credit = sumMillimes(financialLines.flatMap((l) => CREDIT_COLUMNS.map((c) => getM(l, c))));
       const debit = sumMillimes(financialLines.flatMap((l) => DEBIT_COLUMNS.map((c) => getM(l, c))));
       const solde = credit - debit;
-      const direction: SoldeDirectionName = solde > 0n ? 'CEDANTE_DOIT' : solde < 0n ? 'ARS_DOIT' : 'EQUILIBRE';
+      const direction: SoldeDirectionName = solde > 0n
+        ? (cote === 'REASSUREUR' ? 'ARS_DOIT_REASSUREUR' : 'ARS_DOIT')
+        : solde < 0n
+          ? (cote === 'REASSUREUR' ? 'REASSUREUR_DOIT' : 'CEDANTE_DOIT')
+          : 'EQUILIBRE';
       return {
         montantTotal: millimesToString(absMillimes(solde)),
         soldeDirection: direction,

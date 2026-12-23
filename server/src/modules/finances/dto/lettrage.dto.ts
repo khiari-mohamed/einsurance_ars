@@ -1,13 +1,14 @@
 // FIX (Finances pass): the POST /finances/lettrage body was previously
 // three raw @Body('field') params with no class-validator coverage at all —
 // `matches` in particular was typed but never validated. Real DTO now.
-import { IsString, IsOptional, IsArray, IsNumber, Min, ValidateNested, ArrayMinSize } from 'class-validator';
+import { IsString, IsOptional, IsArray, ValidateNested, ArrayMinSize } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { MoneyField } from '../../bordereaux/dto/dto-decorators';
 
 export class LettrageMatchItemDto {
   @ApiProperty() @IsString() bordereauId: string;
-  @ApiProperty() @IsNumber() @Min(0.001) montant: number;
+  @ApiProperty() @MoneyField({ min: 0.001 }) montant: number | string;
 }
 
 export class CreateLettrageDto {

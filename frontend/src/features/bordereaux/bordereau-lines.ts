@@ -251,7 +251,7 @@ export function toLinePayloads(type: string, lines: LineForm[]): BordereauLineIn
           primeBrute: toWireNumber(inst.primeBrute) ?? 0,
           commissionCedante: toWireNumber(inst.commissionCedante) ?? 0,
           commissionCourtage: toWireNumber(inst.commissionCourtage) ?? 0,
-          primeNette: net === undefined ? 0 : Number(millimesToDecimalString(net)),
+          primeNette: net === undefined ? '0.000' : millimesToDecimalString(net),
         };
       });
     }

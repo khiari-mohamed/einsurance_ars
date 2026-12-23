@@ -1,0 +1,92 @@
+ARS — Bordereaux / Finance Integration V4 — Surgical Implementation Prompt
+
+Objective
+Correct the confirmed V3 Finance/Lettrage integration defects before acceptance.
+Preserve existing Bordereau document calculations, templates, Comptabilité formulas,
+Affaire/Sinistre workflows and approved direct/Lettrage allocation decisions.
+
+Read-only audit basis
+- Direct pay() and Lettrage are competing compensation entry paths.
+- Lettrage does not enforce Encaissement validation/bank reconciliation.
+- Lettrage uses Number/Float arithmetic.
+- Movement allocation usage in direct pay() counts encaissement/decaissement bordereauPayments
+  but Lettrage-created rows are not linked to the movement in direct pay().
+- Shared movement rows are not locked before available-balance checks.
+- Migration lettrageItem ON DELETE SET NULL conflicts with compensation CHECK.
+- Constraints are NOT VALID and need controlled historical reconciliation.
+- Normal lettrageItem index and unique index both exist in one migration design.
+
+Tasks
+
+1. Unify movement usage
+- Count allocations from:
+  (a) direct BordereauPayment rows linked to Encaissement/Decaissement, and
+  (b) LettrageItem economic allocations (and exactly one derived BordereauPayment projection).
+- Do not count the same allocation twice.
+- Prefer LettrageItem as authoritative for compensation; BordereauPayment is its projection.
+- Direct non-compensation payment must not allocate a movement already used by LettrageItem.
+
+2. Lettrage eligibility
+- Encaissement lettrage requires isValidated=true, validatedAt/by present, and linked
+  reconciled BankMovement.
+- Recheck inside Lettrage transaction.
+- Decaissement Lettrage: implement only if actual existing workflow supports it; do not
+  invent a lifecycle. If unsupported, explicitly disable/block it and document.
+
+3. Exact arithmetic
+- Replace affected Lettrage Number/Float calculations with BigInt millimes.
+- Exact zero ACQUITTE: no 0.001 tolerance.
+- Movement and Bordereau available balances exact.
+- Keep database Decimal precision.
+
+4. Concurrency
+- Lock the shared movement and Bordereau in the established global lock order.
+- Re-read/recalculate available balances inside the transaction.
+- Direct and Lettrage paths must share allocation rules.
+- Add row/advisory locks appropriate to repository conventions.
+- Do not rely on $transaction alone.
+
+5. Compensation canonical workflow
+- Lettrage creation creates LettrageItem and exactly one derived BordereauPayment atomically.
+- Direct pay() compensation branch must not create a second payment:
+  - reject LettrageItems already projected;
+  - or be removed for compensation if Lettrage owns it.
+- Manual direct compensation must not bypass Lettrage canonical creation.
+
+6. Migration integrity
+- Remove ON DELETE SET NULL or make compensation reference deletion impossible for
+  compensation rows.
+- Reconcile existing rows, then validate constraints without silently making invalid data
+  look valid.
+- Remove redundant normal index if the unique lettrageItemId index already supplies lookup.
+- Add/adjust cross-record constraints only if they can be enforced correctly.
+- Do not edit already-applied migrations.
+
+7. Reversal
+Explicitly tracked follow-up unless safely implementable:
+- no destructive history deletion;
+- release one economic allocation once;
+- recalculate Bordereau balance/status;
+- prevent double release.
+
+8. Frontend
+Movement selection/ID entry is follow-up unless required for safe V4 tests.
+Do not claim production-ready if raw-ID entry remains for operators.
+
+Mandatory tests
+- Lettrage unreconciled Encaissement rejected.
+- Lettrage validated/reconciled Encaissement accepted.
+- Lettrage followed by direct payment cannot overallocate or double-count.
+- Multiple Bordereaux sharing one movement.
+- Concurrent direct/Lettrage allocation.
+- exact ACQUITTE at millime zero.
+- compensation exact LettrageItem, no direct second projection.
+- parent Lettrage-only compensation rejected.
+- Decaissement APPROUVE/EXECUTE/reconciled cases.
+- migration historical rows and constraint validation.
+
+No implementation changes made by this report.
+
+Implementation verification note
+- The attached V3 report was static and the 49 passing suite count may not cover V3.
+- Do not claim builds/tests/migrations passed unless rerun in the actual checkout.

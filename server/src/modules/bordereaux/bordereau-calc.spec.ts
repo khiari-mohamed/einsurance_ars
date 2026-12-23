@@ -78,14 +78,23 @@ describe('bordereau-calc', () => {
   describe('treaty statements (CREDIT − DEBIT)', () => {
     const stmt = (o: Record<string, number>) => normaliseLine('SITUATION_TRAITE', { libelle: 't', ...o }, 3);
 
-    it('credit > debit → counterparty owes ARS', () => {
+    it('credit > debit on the cedante side → ARS owes the cedante', () => {
       const t = computeTotals('SITUATION_TRAITE', [stmt({ primesCedees: 1000, sinistresPayes: 300, taxes: 50 })]);
-      expect(t).toEqual({ montantTotal: '650.000', soldeDirection: 'CEDANTE_DOIT', soldeSigned: '650.000' });
+      expect(t).toEqual({ montantTotal: '650.000', soldeDirection: 'ARS_DOIT', soldeSigned: '650.000' });
     });
 
-    it('debit > credit → ARS owes; amount stays positive, sign carried by direction', () => {
+    it('debit > credit on the cedante side → the cedante owes ARS', () => {
       const t = computeTotals('SITUATION_TRAITE', [stmt({ primesCedees: 100, sinistresPayes: 300 })]);
-      expect(t).toEqual({ montantTotal: '200.000', soldeDirection: 'ARS_DOIT', soldeSigned: '-200.000' });
+      expect(t).toEqual({ montantTotal: '200.000', soldeDirection: 'CEDANTE_DOIT', soldeSigned: '-200.000' });
+    });
+
+    it('maps the same signed balance to the reinsurer-side directions', () => {
+      const creditExcess = stmt({ primesCedees: 1000, sinistresPayes: 300 });
+      const debitExcess = stmt({ primesCedees: 100, sinistresPayes: 300 });
+      expect(computeTotals('SITUATION_TRAITE', [creditExcess], 'REASSUREUR').soldeDirection)
+        .toBe('ARS_DOIT_REASSUREUR');
+      expect(computeTotals('SITUATION_TRAITE', [debitExcess], 'REASSUREUR').soldeDirection)
+        .toBe('REASSUREUR_DOIT');
     });
 
     it('balanced → EQUILIBRE', () => {
@@ -117,6 +126,16 @@ describe('bordereau-calc', () => {
   });
 
   describe('invoice-like types', () => {
+    it('normalises additional schema money fields without dropping them', () => {
+      const line = normaliseLine('FACTURE_DEPOT_PRIME', {
+        primeBrute: '100.000',
+        primePourOrdre: '70.125',
+        recours: '2.500',
+      }, 3);
+      expect(line.primePourOrdre).toBe('70.125');
+      expect(line.recours).toBe('2.500');
+    });
+
     it('credit note total is the net (was: only the courtage because it was summed as a "debit")', () => {
       const n = normaliseLine('NOTE_DE_CREDIT', { primeBrute: 10000, commissionCourtage: 500 }, 3);
       expect(n.primeNette).toBe('9500.000');

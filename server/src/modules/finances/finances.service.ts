@@ -29,7 +29,11 @@ export class FinancesService {
     const [data, total] = await Promise.all([
       this.prisma.encaissement.findMany({
         where,
-        include: { affaire: { select: { numero: true } }, cedante: { select: { raisonSociale: true } } },
+        include: {
+          bankMovement: { select: { id: true, isReconciled: true } },
+          affaire: { select: { numero: true } },
+          cedante: { select: { raisonSociale: true } },
+        },
         skip, take: limit, orderBy: { dateEncaissement: 'desc' },
       }),
       this.prisma.encaissement.count({ where }),
@@ -133,7 +137,16 @@ export class FinancesService {
     const where: any = {};
     if (affaireId) where.affaireId = affaireId;
     const [data, total] = await Promise.all([
-      this.prisma.decaissement.findMany({ where, skip, take: limit, orderBy: { dateDecaissement: 'desc' } }),
+      this.prisma.decaissement.findMany({
+        where,
+        include: {
+          bankMovement: { select: { id: true, isReconciled: true } },
+          reassureur: { select: { id: true, code: true, raisonSociale: true } },
+        },
+        skip,
+        take: limit,
+        orderBy: { dateDecaissement: 'desc' },
+      }),
       this.prisma.decaissement.count({ where }),
     ]);
     return { data, total, page, limit };

@@ -28,9 +28,9 @@ import {
   isXolInvoiceType,
 } from './bordereau-output.utils';
 import { assertFacXolReinsurerCessionAllowed } from './fac-xol-cession.guard';
-import { lockAffaireForMutation } from '../affaires/affaire-mutation-lock';
+import { acquireContractMutationLock, lockAffaireForMutation } from '../affaires/affaire-mutation-lock';
 import {
-  BordereauCalcError, BordereauTypeName, MONEY_FIELDS, RATE_FIELDS, computeTotals, normaliseLine, resolveAmountScale,
+  BordereauCalcError, BordereauTypeName, MONEY_FIELDS, RATE_FIELDS, SituationCoteName, STATEMENT_TYPES, computeTotals, normaliseLine, resolveAmountScale,
 } from './bordereau-calc';
 import {
   MoneyError, MoneyInput, millimesToString, percentOf, sumMillimes, toMillimes, toScaled,
@@ -83,15 +83,15 @@ const TYPE_TITLES: Record<BordereauType, string> = {
 
 const DEFAULT_PAYMENT_TERM_DAYS = 30;
 const DAY_MS = 86_400_000;
-const ISSUED_DOCUMENT_TYPE = DocumentTypeCode.AUTRE;
+const ISSUED_DOCUMENT_TYPE = DocumentTypeCode.BORDEREAU_EMIS;
 const DOCUMENTS_DIR = 'bordereaux';
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const REMINDER_COOLDOWN_MS = 10 * 60 * 1000;
 const CLAIM_STATUSES = ['VALIDE', 'DECLARE_REASSUREURS', 'EN_RECUPERATION', 'RECUPERE', 'CLOS'] as const;
 
-const LINE_TEXT = ['numeroSinistre', 'assure', 'branche', 'couverture'] as const;
+const LINE_TEXT = ['numeroSinistre', 'assure', 'branche', 'couverture', 'capitauxLibelle'] as const;
 const LINE_DATES = ['dateSinistre', 'periodeDebut', 'periodeFin'] as const;
-const LINE_IDS = ['sinistreId', 'sinistrePaymentId', 'sectionId', 'reassureurId'] as const;
+const LINE_IDS = ['sinistreId', 'sinistrePaymentId', 'sectionId', 'layerId', 'reassureurId'] as const;
 
 /** Statuses of a document that has been released to the partner (immutable content). */
 const ISSUED_STATUSES: BordereauStatut[] = [
@@ -204,14 +204,45 @@ export class BordereauxService {
     throw new NotFoundException('Bordereau introuvable');
   }
 
+  private async assertCurrencyExists(currency: string, db: Db = this.prisma): Promise<void> {
+    const found = await db.currency.findUnique({ where: { code: currency }, select: { code: true } });
+    if (!found) throw new BadRequestException(`Devise inconnue: ${currency}`);
+  }
+
   /** Normalises every line and computes totals; calculation errors become 400s. */
-  private prepare(type: BordereauType, rawLines: any[], currency: string) {
+  private prepare(
+    type: BordereauType,
+    rawLines: any[],
+    currency: string,
+    cote: SituationCoteName = 'CEDANTE',
+  ) {
     const scale = resolveAmountScale();
     try {
       const lines = rawLines.map((line, i) =>
         normaliseLine(type as BordereauTypeName, this.prepareInstallments(line, i), scale, i),
       );
-      const totals = computeTotals(type as BordereauTypeName, lines);
+      const globalLines = lines.filter((line) => line.isGlobal === true);
+      if (globalLines.length > 1) {
+        throw new BordereauCalcError('Un seul total global est autorisé par bordereau');
+      }
+      if (globalLines.length) {
+        if (!isXolInvoiceType(type)) {
+          throw new BordereauCalcError('Une ligne globale est autorisée uniquement sur une facture XOL');
+        }
+        const global = globalLines[0] as any;
+        if (global.layerId || global.sinistreId || global.sinistrePaymentId || global.sectionId || global.reassureurId) {
+          throw new BordereauCalcError('La ligne globale ne peut pas être rattachée à un risque, une couche ou un tiers');
+        }
+        const expectedLines = deriveXolGlobalLine(lines.filter((line) => line.isGlobal !== true) as any[]);
+        const expected = expectedLines[expectedLines.length - 1];
+        if (!expected) throw new BordereauCalcError('Une ligne globale nécessite au moins une ligne de couche');
+        for (const field of ['prime100', 'primeBrute', 'commissionCedante', 'commissionCourtage', 'primeNette']) {
+          if (toMillimes(global[field] ?? 0) !== toMillimes(expected[field] ?? 0)) {
+            throw new BordereauCalcError(`La ligne globale n'est pas égale au total des couches (${field})`);
+          }
+        }
+      }
+      const totals = computeTotals(type as BordereauTypeName, lines, cote);
       const montantEnLettres = this.amountToWords.toWords(totals.montantTotal, currency);
       return { lines, ...totals, montantEnLettres };
     } catch (err) {
@@ -275,8 +306,9 @@ export class BordereauxService {
   private lineScalarData(
     l: any,
     i: number,
+    currency: string,
   ): Omit<Prisma.BordereauLineCreateManyInput, 'bordereauId'> {
-    const out: Record<string, unknown> = { libelle: String(l.libelle ?? '') };
+    const out: Record<string, unknown> = { libelle: String(l.libelle ?? ''), currency };
     for (const f of LINE_TEXT) if (has(l[f])) out[f] = String(l[f]);
     for (const f of LINE_IDS) if (has(l[f])) out[f] = String(l[f]);
     for (const f of LINE_DATES) if (has(l[f])) out[f] = new Date(l[f]);
@@ -288,19 +320,27 @@ export class BordereauxService {
     return out as Omit<Prisma.BordereauLineCreateManyInput, 'bordereauId'>;
   }
 
-  private lineData(l: any, i: number): Prisma.BordereauLineCreateWithoutBordereauInput {
-    const scalar = this.lineScalarData(l, i);
+  private lineData(
+    l: any,
+    i: number,
+    lineCurrency: string,
+  ): Prisma.BordereauLineCreateWithoutBordereauInput {
+    const scalar = this.lineScalarData(l, i, lineCurrency);
     const {
       sinistreId,
       sinistrePaymentId,
       sectionId,
+      layerId,
       reassureurId,
+      currency: _currency,
       ...fields
     } = scalar;
     const out: Record<string, unknown> = { ...fields };
+    out.currencyRef = { connect: { code: lineCurrency } };
     if (sinistreId) out.sinistre = { connect: { id: sinistreId } };
     if (sinistrePaymentId) out.sinistrePayment = { connect: { id: sinistrePaymentId } };
     if (sectionId) out.section = { connect: { id: sectionId } };
+    if (layerId) out.layer = { connect: { id: layerId } };
     if (reassureurId) out.reassureur = { connect: { id: reassureurId } };
     return out as Prisma.BordereauLineCreateWithoutBordereauInput;
   }
@@ -312,12 +352,13 @@ export class BordereauxService {
   }
 
   /** Foreign keys are checked up front so the caller gets a 400, not a Prisma P2003 500. */
-  private async assertReferences(input: CreateInput, db: Db = this.prisma) {
+  private async assertReferences(input: CreateInput, db: Db = this.prisma): Promise<SituationCoteName | null> {
     const checks: Array<Promise<void>> = [];
     let situationScope: {
       affaireId: string | null;
       cedanteId: string | null;
       reassureurId: string | null;
+      cote: SituationCoteName;
     } | null = null;
     let headerReassureurId: string | null = null;
     if (input.affaireId) {
@@ -335,6 +376,7 @@ export class BordereauxService {
           id: true,
           cedanteId: true,
           reassureurId: true,
+          cote: true,
           traite: { select: { affaireId: true } },
         },
       }).then((situation) => {
@@ -343,6 +385,7 @@ export class BordereauxService {
           affaireId: situation.traite?.affaireId ?? null,
           cedanteId: situation.cedanteId,
           reassureurId: situation.reassureurId,
+          cote: situation.cote,
         };
       }));
     }
@@ -378,10 +421,11 @@ export class BordereauxService {
       [...new Set(lines.map((line) => line[field]).filter((id) => typeof id === 'string'))] as string[];
     const sinistreIds = idsFor('sinistreId');
     const sectionIds = idsFor('sectionId');
+    const layerIds = idsFor('layerId');
     const reassureurIds = idsFor('reassureurId');
     const paymentIds = idsFor('sinistrePaymentId');
 
-    const [sinistres, sections, reassureurs, payments] = await Promise.all([
+    const [sinistres, sections, layers, reassureurs, payments] = await Promise.all([
       sinistreIds.length
         ? db.sinistre.findMany({
             where: { id: { in: sinistreIds } },
@@ -391,7 +435,7 @@ export class BordereauxService {
               sectionId: true,
               anneeSouscription: true,
               affaire: { select: { cedanteId: true } },
-              participations: { select: { reassureurId: true } },
+              participations: { select: { reassureurId: true, layerId: true, partPct: true, montantPart: true } },
             },
           })
         : [],
@@ -400,6 +444,17 @@ export class BordereauxService {
             where: { id: { in: sectionIds } },
             select: {
               id: true,
+              traite: { select: { affaireId: true } },
+              placements: { select: { reassureurId: true } },
+            },
+          })
+        : [],
+      layerIds.length
+        ? db.nonProportionalLine.findMany({
+            where: { id: { in: layerIds } },
+            select: {
+              id: true,
+              facultative: { select: { affaireId: true } },
               traite: { select: { affaireId: true } },
               placements: { select: { reassureurId: true } },
             },
@@ -417,14 +472,15 @@ export class BordereauxService {
             select: {
               id: true,
               sinistreId: true,
+              montant100: true,
               sinistre: {
                 select: {
                   affaireId: true,
                   affaire: { select: { cedanteId: true } },
-                  participations: { select: { reassureurId: true } },
+                  participations: { select: { reassureurId: true, layerId: true, partPct: true, montantPart: true } },
                 },
               },
-              participations: { select: { reassureurId: true } },
+              participations: { select: { reassureurId: true, layerId: true, partPct: true, montantPart: true } },
             },
           })
         : [],
@@ -432,6 +488,7 @@ export class BordereauxService {
 
     const sinistreById = new Map(sinistres.map((sinistre) => [sinistre.id, sinistre] as const));
     const sectionById = new Map(sections.map((section) => [section.id, section] as const));
+    const layerById = new Map(layers.map((layer) => [layer.id, layer] as const));
     const reassureurById = new Map(reassureurs.map((reassureur) => [reassureur.id, reassureur] as const));
     const paymentById = new Map(payments.map((payment) => [payment.id, payment] as const));
 
@@ -471,6 +528,22 @@ export class BordereauxService {
           throw new BadRequestException(`Ligne ${index + 1}: le réassureur n'est pas placé dans cette section`);
         }
       }
+      if (line.layerId) {
+        const layer = layerById.get(line.layerId);
+        if (!layer) throw new BadRequestException(`Ligne ${index + 1}: couche non proportionnelle introuvable`);
+        const layerAffaireId = layer.facultative?.affaireId ?? layer.traite?.affaireId;
+        const ownerAffaireId =
+          input.affaireId ??
+          situationScope?.affaireId ??
+          (line.sinistreId ? sinistreById.get(line.sinistreId)?.affaireId : undefined) ??
+          (line.sinistrePaymentId ? paymentById.get(line.sinistrePaymentId)?.sinistre.affaireId : undefined);
+        if (ownerAffaireId && layerAffaireId !== ownerAffaireId) {
+          throw new BadRequestException(`Ligne ${index + 1}: la couche n'appartient pas à cette affaire`);
+        }
+        if (line.reassureurId && !layer.placements.some((placement) => placement.reassureurId === line.reassureurId)) {
+          throw new BadRequestException(`Ligne ${index + 1}: le réassureur n'est pas placé dans cette couche`);
+        }
+      }
       if (line.reassureurId) {
         const reassureur = reassureurById.get(line.reassureurId);
         if (!reassureur) throw new BadRequestException(`Ligne ${index + 1}: réassureur introuvable`);
@@ -488,8 +561,23 @@ export class BordereauxService {
         ) {
           throw new BadRequestException(`Ligne ${index + 1}: le réassureur ne participe pas à ce sinistre`);
         }
+        if (line.sinistreId && line.layerId) {
+          const matchingLayerParticipation = sinistreById
+            .get(line.sinistreId)
+            ?.participations.some(
+              (participation) =>
+                participation.reassureurId === line.reassureurId &&
+                participation.layerId === line.layerId,
+            );
+          if (!matchingLayerParticipation) {
+            throw new BadRequestException(`Ligne ${index + 1}: la couche ne correspond pas à la participation au sinistre`);
+          }
+        }
       }
       if (line.sinistrePaymentId) {
+        if (input.type !== BordereauType.SINISTRE_FACULTATIVE) {
+          throw new BadRequestException(`Ligne ${index + 1}: un paiement ne peut être rattaché qu'à un bordereau de sinistre facultatif`);
+        }
         const payment = paymentById.get(line.sinistrePaymentId);
         if (!payment) throw new BadRequestException(`Ligne ${index + 1}: paiement de sinistre introuvable`);
         if (!line.sinistreId || !line.reassureurId || payment.sinistreId !== line.sinistreId) {
@@ -497,11 +585,36 @@ export class BordereauxService {
             `Ligne ${index + 1}: le paiement doit correspondre au sinistre et au réassureur de la ligne`,
           );
         }
-        const allowedReinsurers = payment.participations.length
+        const allowedParticipations = payment.participations.length
           ? payment.participations
           : payment.sinistre.participations;
-        if (!allowedReinsurers.some((part) => part.reassureurId === line.reassureurId)) {
-          throw new BadRequestException(`Ligne ${index + 1}: le réassureur n'est pas participant au paiement`);
+        const matchingParticipation = allowedParticipations.find(
+          (part) => part.reassureurId === line.reassureurId && part.layerId === (line.layerId ?? null),
+        );
+        if (!matchingParticipation) {
+          throw new BadRequestException(`Ligne ${index + 1}: aucune participation correspondante au paiement, réassureur et couche`);
+        }
+        if (
+          line.montantPaye100 == null ||
+          toMillimes(line.montantPaye100 as MoneyInput) !== toMillimes(payment.montant100)
+        ) {
+          throw new BadRequestException(`Ligne ${index + 1}: le montant payé doit correspondre au paiement source`);
+        }
+        if (
+          line.partPct == null ||
+          toScaled(line.partPct as MoneyInput, 4) !== toScaled(matchingParticipation.partPct, 4)
+        ) {
+          throw new BadRequestException(`Ligne ${index + 1}: la part doit correspondre à la participation au paiement`);
+        }
+        const expectedPart =
+          matchingParticipation.montantPart != null
+            ? toMillimes(matchingParticipation.montantPart)
+            : percentOf(payment.montant100, matchingParticipation.partPct as MoneyInput);
+        if (
+          line.montantPart == null ||
+          toMillimes(line.montantPart as MoneyInput) !== expectedPart
+        ) {
+          throw new BadRequestException(`Ligne ${index + 1}: le montant de part doit correspondre à la participation au paiement`);
         }
         const ownerAffaireId = input.affaireId ?? situationScope?.affaireId;
         if (ownerAffaireId && payment.sinistre.affaireId !== ownerAffaireId) {
@@ -512,6 +625,7 @@ export class BordereauxService {
         }
       }
     }
+    return situationScope?.cote ?? null;
   }
 
   private translateClaimPaymentConflict(error: unknown): void {
@@ -537,7 +651,7 @@ export class BordereauxService {
     const scale = resolveAmountScale();
     try {
       const lines = (b.lines ?? []).map((l: any, i: number) => normaliseLine(b.type, l, scale, i));
-      const totals = computeTotals(b.type, lines);
+      const totals = computeTotals(b.type, lines, b.situation?.cote ?? 'CEDANTE');
       if (toMillimes(totals.montantTotal) !== toMillimes(b.montantTotal ?? 0) || (totals.soldeDirection ?? null) !== (b.soldeDirection ?? null)) {
         throw new BadRequestException(
           `Total enregistré (${millimesToString(toMillimes(b.montantTotal ?? 0))}) différent du total recalculé (${totals.montantTotal}) — modifiez et enregistrez le bordereau`,
@@ -702,10 +816,11 @@ export class BordereauxService {
   private async createInternal(input: CreateInput, userId: string | undefined, tx: Prisma.TransactionClient) {
     this.assertPeriod(input.datePeriodeDebut, input.datePeriodeFin);
     await assertFacXolReinsurerCessionAllowed(input.type, input.affaireId, input.situationId, tx);
-    await this.assertReferences(input, tx);
+    const cote = await this.assertReferences(input, tx);
 
     const currency = input.currency ?? 'TND';
-    const prepared = this.prepare(input.type, input.lines ?? [], currency);
+    await this.assertCurrencyExists(currency, tx);
+    const prepared = this.prepare(input.type, input.lines ?? [], currency, cote ?? 'CEDANTE');
     // Numbering restarts every year: BCC-2026-0001 (client decision). Year = year of creation in Tunis time.
     const year = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Tunis', year: 'numeric' }).format(new Date()));
     const numero = await this.sequence.nextYearly(this.sequenceKeyFor(input.type), year, tx);
@@ -740,7 +855,7 @@ export class BordereauxService {
           soldeDirection: prepared.soldeDirection as any,
           ...this.cessionHeaderTotals(input.type, prepared.lines),
           createdByUserId: userId,
-          lines: { create: prepared.lines.map((l, i) => this.lineData(l, i)) },
+          lines: { create: prepared.lines.map((l, i) => this.lineData(l, i, currency)) },
         },
         include: { lines: true },
       });
@@ -776,7 +891,7 @@ export class BordereauxService {
       datePeriodeFin: dto.datePeriodeFin ?? existing.datePeriodeFin,
     };
     this.assertPeriod(merged.datePeriodeDebut, merged.datePeriodeFin);
-    await this.assertReferences({
+    const cote = await this.assertReferences({
       ...merged,
       lines: dto.lines ?? existing.lines,
     });
@@ -788,6 +903,7 @@ export class BordereauxService {
       : null;
 
     const currency = dto.currency ?? existing.currency;
+    await this.assertCurrencyExists(currency);
     // Changing the currency (or the lines) re-derives totals and words from the lines that will be stored.
     const cessionType =
       existing.type === BordereauType.CESSION_CEDANTE
@@ -798,8 +914,13 @@ export class BordereauxService {
       || existing.montantNet == null
     );
     const linesChanged = dto.lines !== undefined || (dto.currency !== undefined && dto.currency !== existing.currency);
-    const prepareLines = linesChanged || missingCessionSnapshot;
-    const prepared = prepareLines ? this.prepare(existing.type, dto.lines ?? existing.lines, currency) : null;
+    const prepareLines =
+      linesChanged ||
+      missingCessionSnapshot ||
+      STATEMENT_TYPES.has(existing.type as BordereauTypeName);
+    const prepared = prepareLines
+      ? this.prepare(existing.type, dto.lines ?? existing.lines, currency, cote ?? 'CEDANTE')
+      : null;
 
     const b = await this.prisma.$transaction(async (tx) => {
       const current = await tx.bordereau.findUniqueOrThrow({
@@ -849,8 +970,8 @@ export class BordereauxService {
       if (prepared) {
         await tx.bordereauLine.deleteMany({ where: { bordereauId: id } });
         await tx.bordereauLine.createMany({
-          data: prepared.lines.map((l, i) => ({
-            ...this.lineScalarData(l, i),
+            data: prepared.lines.map((l, i) => ({
+            ...this.lineScalarData(l, i, currency),
             bordereauId: id,
           })),
         });
@@ -1233,7 +1354,18 @@ export class BordereauxService {
       if (affaires.length === 0) throw new BadRequestException('Aucune affaire facultative placée pour cette cédante');
       affaireIds = affaires.map((a) => a.id);
     } else {
-      affaireIds = [scope.affaireId];
+      const affaire = await this.prisma.affaire.findUnique({
+        where: { id: scope.affaireId },
+        select: { id: true, type: true, statut: true },
+      });
+      if (!affaire) throw new NotFoundException('Affaire introuvable');
+      if (affaire.type !== AffaireType.FACULTATIVE) {
+        throw new BadRequestException('Un bordereau de sinistre facultatif ne peut être généré que pour une affaire facultative');
+      }
+      if (affaire.statut !== 'PLACEMENT_REALISE') {
+        throw new BadRequestException("L'affaire doit être placée pour générer un bordereau de sinistre");
+      }
+      affaireIds = [affaire.id];
     }
     this.assertPeriod(dto.datePeriodeDebut, dto.datePeriodeFin);
 
@@ -1265,16 +1397,24 @@ export class BordereauxService {
       for (const payment of sinistre.payments) {
         if (from && payment.datePaiement < from) continue;
         if (to && payment.datePaiement > to) continue;
-        const parts: Array<{ reassureurId: string; reassureurCode: string; partPct: unknown; montantPart: unknown }> = payment.participations.length
+        const parts: Array<{
+          reassureurId: string;
+          reassureurCode: string;
+          layerId: string | null;
+          partPct: unknown;
+          montantPart: unknown;
+        }> = payment.participations.length
           ? payment.participations.map((p) => ({
               reassureurId: p.reassureurId,
               reassureurCode: p.reassureur.code,
+              layerId: p.layerId,
               partPct: p.partPct,
               montantPart: p.montantPart,
             }))
           : sinistre.participations.map((p) => ({
               reassureurId: p.reassureurId,
               reassureurCode: p.reassureur.code,
+              layerId: p.layerId,
               partPct: p.partPct,
               // exact: montant100 × part% (4-dec rate), half-away rounding
               montantPart: millimesToString(percentOf(toMillimes(payment.montant100), p.partPct as MoneyInput)),
@@ -1297,6 +1437,7 @@ export class BordereauxService {
             sinistreId: sinistre.id,
             sinistrePaymentId: payment.id,
             sectionId: sinistre.sectionId,
+            layerId: part.layerId ?? undefined,
             reassureurId: part.reassureurId,
             anneeSouscription: sinistre.anneeSouscription,
             numeroSinistre: ref,
@@ -1561,6 +1702,7 @@ export class BordereauxService {
         portee: line.portee,
         prime100: line.primeAnnuelle,
         partPct: placement.partPct,
+        primePourOrdre: placement.primePourOrdre,
         primeBrute: placement.primePourOrdre,
         commissionCedante: placement.commissionCedante,
         commissionCourtage: placement.commissionArs,
@@ -1589,7 +1731,10 @@ export class BordereauxService {
   // ───────────────────────────────────────────────────────────────────────────
 
   async submitForValidation(id: string, userId?: string) {
-    const b = await this.prisma.bordereau.findUnique({ where: { id }, include: { lines: true } });
+    const b = await this.prisma.bordereau.findUnique({
+      where: { id },
+      include: { lines: true, situation: { select: { cote: true } } },
+    });
     if (!b) this.notFound();
     if (b.statut !== BordereauStatut.BROUILLON) {
       throw new BadRequestException(`Action impossible depuis le statut ${b.statut} (attendu: BROUILLON)`);
@@ -1739,7 +1884,15 @@ export class BordereauxService {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const result = await this.prisma.$transaction(async (tx) => {
-          const b = await tx.bordereau.findUnique({ where: { id } });
+          await acquireContractMutationLock(tx);
+          await tx.$queryRaw`SELECT "id" FROM "Bordereau" WHERE "id" = ${id} FOR UPDATE`;
+          const b = await tx.bordereau.findUnique({
+            where: { id },
+            include: {
+              cedante: { select: { id: true } },
+              reassureur: { select: { id: true } },
+            },
+          });
           if (!b) this.notFound();
           if (b.statut !== BordereauStatut.EMIS) {
             throw new BadRequestException(`Action impossible depuis le statut ${b.statut} (attendu: EMIS)`);
@@ -1752,6 +1905,120 @@ export class BordereauxService {
           if (amount > outstanding) {
             throw new BadRequestException(`Le paiement (${millimesToString(amount)}) dépasse le solde restant (${millimesToString(outstanding)})`);
           }
+
+          let encaissementId: string | undefined;
+          let decaissementId: string | undefined;
+          let lettrageItemId: string | undefined;
+          let lettrageId: string | undefined;
+
+          if (dto.lettrageItemId) {
+            if (dto.modePaiement !== 'COMPENSATION' || dto.encaissementId || dto.decaissementId) {
+              throw new BadRequestException('Une compensation doit référencer uniquement un LettrageItem');
+            }
+            await tx.$queryRaw`SELECT "id" FROM "LettrageItem" WHERE "id" = ${dto.lettrageItemId} FOR UPDATE`;
+            const item = await tx.lettrageItem.findUnique({
+              where: { id: dto.lettrageItemId },
+              include: {
+                lettrage: { select: { id: true } },
+                encaissement: { include: { bankMovement: true } },
+                decaissement: { include: { bankMovement: true } },
+                bordereauPayments: { select: { id: true, montant: true } },
+              },
+            });
+            if (!item || item.bordereauId !== id) {
+              throw new BadRequestException('LettrageItem incompatible avec ce bordereau');
+            }
+            if (item.bordereauPayments.length > 0) {
+              throw new ConflictException('Ce LettrageItem est déjà affecté à un paiement');
+            }
+            if (item.montant.toString() !== millimesToString(amount)) {
+              throw new BadRequestException('Le montant doit égaler le montant du LettrageItem');
+            }
+            const movement = item.encaissement ?? item.decaissement;
+            if (!movement) throw new BadRequestException('LettrageItem sans mouvement financier');
+            if (item.encaissement) {
+              const enc = item.encaissement;
+              if (!enc.isValidated || !enc.validatedAt || !enc.validatedByUserId
+                || !enc.bankMovementId || !enc.bankMovement?.isReconciled) {
+                throw new BadRequestException("L'encaissement du LettrageItem n'est pas confirmé bancaireement");
+              }
+              encaissementId = enc.id;
+            } else {
+              const dec = item.decaissement!;
+              if (dec.statut !== 'EXECUTE' || !dec.bankMovementId || !dec.bankMovement?.isReconciled) {
+                throw new BadRequestException("Le décaissement du LettrageItem n'est pas confirmé bancaireement");
+              }
+              decaissementId = dec.id;
+            }
+            if (movement.currency !== b.currency) throw new BadRequestException('Devise du mouvement incompatible avec le bordereau');
+            lettrageItemId = item.id;
+            lettrageId = item.lettrage.id;
+          } else if (dto.modePaiement === 'COMPENSATION') {
+            throw new BadRequestException('Une compensation exige lettrageItemId');
+          } else if (dto.encaissementId) {
+            if (dto.decaissementId) throw new BadRequestException('Un paiement ne peut référencer qu’un encaissement ou décaissement');
+            await tx.$queryRaw`SELECT "id" FROM "Encaissement" WHERE "id" = ${dto.encaissementId} FOR UPDATE`;
+            const enc = await tx.encaissement.findUnique({
+              where: { id: dto.encaissementId },
+              include: { bankMovement: true, bordereauPayments: { select: { montant: true, bordereauId: true } } },
+            });
+            if (!enc) throw new NotFoundException('Encaissement introuvable');
+            if (!enc.isValidated || !enc.validatedAt || !enc.validatedByUserId
+              || !enc.bankMovementId || !enc.bankMovement?.isReconciled) {
+              throw new BadRequestException("L'encaissement n'est pas confirmé bancaireement");
+            }
+            const compensationAllocation = await tx.lettrageItem.findFirst({
+              where: { bordereauId: id, encaissementId: enc.id },
+              select: { id: true },
+            });
+            if (compensationAllocation) {
+              throw new BadRequestException('Ce mouvement est déjà affecté à ce bordereau via LettrageItem');
+            }
+            if (enc.currency !== b.currency) throw new BadRequestException('Devise incompatible avec le bordereau');
+            if (enc.cedanteId !== b.cedante?.id) throw new BadRequestException('Encaissement incompatible avec la cédante du bordereau');
+            const allocated = enc.bordereauPayments.reduce((sum, payment) => sum + toMillimes(payment.montant), 0n);
+            const itemAllocations = await tx.lettrageItem.findMany({
+              where: { encaissementId: enc.id, bordereauPayments: { some: {} } },
+              select: { montant: true },
+            });
+            const allocatedItems = sumMillimes(itemAllocations.map((item) => toMillimes(item.montant)));
+            if (allocated + allocatedItems + amount > toMillimes(enc.montant)) {
+              throw new BadRequestException('Allocation dépasse le montant disponible de l’encaissement');
+            }
+            encaissementId = enc.id;
+          } else if (dto.decaissementId) {
+            await tx.$queryRaw`SELECT "id" FROM "Decaissement" WHERE "id" = ${dto.decaissementId} FOR UPDATE`;
+            const dec = await tx.decaissement.findUnique({
+              where: { id: dto.decaissementId },
+              include: { bankMovement: true, bordereauPayments: { select: { montant: true } } },
+            });
+            if (!dec) throw new NotFoundException('Décaissement introuvable');
+            if (dec.statut !== 'EXECUTE' || !dec.bankMovementId || !dec.bankMovement?.isReconciled) {
+              throw new BadRequestException("Le décaissement n'est pas confirmé bancaireement");
+            }
+            const compensationAllocation = await tx.lettrageItem.findFirst({
+              where: { bordereauId: id, decaissementId: dec.id },
+              select: { id: true },
+            });
+            if (compensationAllocation) {
+              throw new BadRequestException('Ce mouvement est déjà affecté à ce bordereau via LettrageItem');
+            }
+            if (dec.currency !== b.currency) throw new BadRequestException('Devise incompatible avec le bordereau');
+            if (dec.reassureurId !== b.reassureur?.id) throw new BadRequestException('Décaissement incompatible avec le réassureur du bordereau');
+            const allocated = dec.bordereauPayments.reduce((sum, payment) => sum + toMillimes(payment.montant), 0n);
+            const itemAllocations = await tx.lettrageItem.findMany({
+              where: { decaissementId: dec.id, bordereauPayments: { some: {} } },
+              select: { montant: true },
+            });
+            const allocatedItems = sumMillimes(itemAllocations.map((item) => toMillimes(item.montant)));
+            if (allocated + allocatedItems + amount > toMillimes(dec.montant)) {
+              throw new BadRequestException('Allocation dépasse le montant disponible du décaissement');
+            }
+            decaissementId = dec.id;
+          } else {
+            throw new BadRequestException('encaissementId ou decaissementId est requis');
+          }
+
           const newSettled = settled + amount;
           const closes = newSettled === total;
 
@@ -1770,6 +2037,10 @@ export class BordereauxService {
               referenceBancaire: dto.referenceBancaire,
               notes: dto.notes,
               recordedByUserId: userId,
+              encaissementId,
+              decaissementId,
+              lettrageItemId,
+              lettrageId,
             },
           });
           await this.logAudit(
@@ -1789,16 +2060,38 @@ export class BordereauxService {
     throw new ConflictException('Bordereau modifié simultanément — réessayez');
   }
 
+  private requiredSignedDocumentType(type: BordereauType): DocumentTypeCode | null {
+    switch (type) {
+      case BordereauType.CESSION_CEDANTE:
+        return DocumentTypeCode.BORDEREAU_CESSION_CEDANTE;
+      case BordereauType.CESSION_REASSUREUR:
+        return DocumentTypeCode.BORDEREAU_CESSION_REASSUREUR;
+      case BordereauType.SINISTRE_FACULTATIVE:
+        return DocumentTypeCode.BORDEREAU_SINISTRE_SIGNE;
+      default:
+        // CDC/PR24 does not define a signed-document type for other statement/invoice records.
+        return null;
+    }
+  }
+
   async archive(id: string, userId?: string) {
     await this.prisma.$transaction(async (tx) => {
-      const signedCount = await tx.documentLink.count({
-        where: {
-          bordereauId: id,
-          document: { documentType: DocumentTypeCode.BORDEREAU_SINISTRE_SIGNE, statut: { not: DocumentStatut.REJETE } },
-        },
+      const current = await tx.bordereau.findUnique({
+        where: { id },
+        select: { type: true },
       });
-      if (signedCount === 0) {
-        throw new BadRequestException('Ajoutez le bordereau contresigné dans les documents GED avant archivage');
+      if (!current) this.notFound();
+      const requiredDocumentType = this.requiredSignedDocumentType(current.type);
+      if (requiredDocumentType) {
+        const signedCount = await tx.documentLink.count({
+          where: {
+            bordereauId: id,
+            document: { documentType: requiredDocumentType, statut: { not: DocumentStatut.REJETE } },
+          },
+        });
+        if (signedCount === 0) {
+          throw new BadRequestException('Ajoutez le bordereau contresigné dans les documents GED avant archivage');
+        }
       }
       await this.transition(tx, id, [BordereauStatut.ACQUITTE], { statut: BordereauStatut.ARCHIVE });
       await this.logAudit(userId, id, 'ARCHIVE', 'Bordereau archivé', tx, true);
@@ -1905,7 +2198,10 @@ export class BordereauxService {
       if (link && this.storage.fileExists(link.document.filePath)) {
         return { buffer: await this.storage.getFileBuffer(link.document.filePath), fileName };
       }
-      this.logger.warn(`Issued snapshot missing for bordereau ${b.numero}; re-rendering from current data`);
+      this.logger.error(`Issued snapshot missing for bordereau ${b.numero}`);
+      throw new ServiceUnavailableException(
+        `Le PDF émis de ${b.numero} est introuvable; la réimpression depuis les données courantes est interdite.`,
+      );
     }
     return { buffer: await this.renderPdf(b, new Date()), fileName };
   }
@@ -1955,7 +2251,7 @@ export class BordereauxService {
   async uploadDocument(bordereauId: string, file: UploadedFile | undefined, dto: AttachDocumentDto, userId?: string) {
     if (!file || !Buffer.isBuffer(file.buffer) || file.buffer.length === 0) throw new BadRequestException('Fichier requis');
     if (file.buffer.length > MAX_UPLOAD_BYTES) throw new BadRequestException('Fichier trop volumineux (10 Mo maximum)');
-    if (RESERVED_DOCUMENT_TYPES.includes(dto.documentType.toUpperCase())) {
+    if (RESERVED_DOCUMENT_TYPES.includes(dto.documentType)) {
       throw new BadRequestException('Ce type de document est réservé au système');
     }
     const kind = this.sniff(file.buffer);
@@ -2032,11 +2328,17 @@ export class BordereauxService {
   }
 
   async validateDocuments(bordereauId: string) {
-    await this.assertExists(bordereauId);
+    const bordereau = await this.prisma.bordereau.findUnique({
+      where: { id: bordereauId },
+      select: { type: true },
+    });
+    if (!bordereau) this.notFound();
+    const requiredDocumentType = this.requiredSignedDocumentType(bordereau.type);
+    if (!requiredDocumentType) return { complete: true, missing: [] };
     const signedCount = await this.prisma.documentLink.count({
       where: {
         bordereauId,
-        document: { documentType: DocumentTypeCode.BORDEREAU_SINISTRE_SIGNE, statut: { not: DocumentStatut.REJETE } },
+        document: { documentType: requiredDocumentType, statut: { not: DocumentStatut.REJETE } },
       },
     });
     const complete = signedCount > 0;

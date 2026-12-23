@@ -1,0 +1,134 @@
+ARS Bordereaux V5 — actual checkout audit
+
+Scope
+- Read-only inspection of live checkout.
+- Frontend and shared lock helper are present and inspected.
+- No repository changes.
+
+VERDICT
+Conditional pass on source controls, not production-ready.
+
+CORRECTED FINDINGS FROM THE PASTED AUDIT
+
+1. Lettrage stale Bordereau balance
+Status: substantially corrected.
+Evidence:
+- LettrageService.lettre() locks Encaissement, lists/locks target Bordereaux, then re-reads
+  locked Bordereaux and calculates remaining from fresh montantTotal/montantRegle.
+- Opposite lock order with direct pay is serialized for allocation participants by
+  acquireContractMutationLock(), which is a transaction-scoped advisory lock.
+- Concurrency remains unverified because no disposable-DB direct-vs-Lettrage/unreconcile
+  test was identified.
+
+2. Compensation trigger
+Status: substantially strengthened, but F05 database-compensation invariant needs care.
+- V5 migration checks payment parent Lettrage, item/parent Bordereau, amount and exactly
+  one item movement.
+- The trigger explicitly starts `IF lettrageItemId IS NULL THEN RETURN NEW`; it is not
+  the only protection if the earlier NOT VALID CHECK from 202612221430 is enforced for
+  newly inserted rows. The database must be introspected/constraint-validated to establish
+  that all relevant NOT VALID checks are still present and effective.
+- An item mutation guard prohibits canonical item fields changing after projection.
+
+3. Prisma/migration alignment
+Status: improved.
+- The live schema declares onDelete Restrict for lettrageItem and no redundant normal index.
+- This is consistent with the live V5 migration intent. A full Prisma migration diff was
+  not run in this audit.
+
+4. Frontend
+Status: the files are present and selectors exist.
+- BordereauPaymentModal uses eligible Encaissement/Decaissement selects and a LettrageItem
+  select instead of raw IDs.
+- LettrageView encaissement select is not filtered by isValidated/bank reconciliation;
+  backend remains authoritative, but the UI can offer movements the backend rejects.
+
+ACTIVE FINDINGS
+
+V5-F01 — Compensation unreconciliation bypass
+P1 confirmed.
+- BankReconciliationService.unreconcile() searches direct encaissementId/decaissementId
+  BordereauPayment rows.
+- Lettrage compensation payments intentionally carry LettrageItem and normally null
+  encaissementId/decaissementId, so this query can miss compensation allocations.
+- The guard must inspect LettrageItems linked to the movement and their projections.
+- No shared allocation lock/helper is used in unreconcile.
+
+V5-F02 — unreconciliation concurrency
+P1 confirmed.
+- Movement is read before transaction.
+- Allocation checks occur in transaction without locking/re-reading the BankMovement or
+  linked Encaissement/Decaissement and without acquireContractMutationLock().
+- Concurrent allocation/unreconciliation remains unsafe/unverified.
+
+V5-F03 — Lettrage cédante ownership/currency
+P1 mostly corrected in live LettrageService:
+- cedanteId conditional check is present.
+- Encaissement/Bordereau currency and ownership checks are present.
+- If cedanteId is omitted, route relies on Encaissement.cedanteId/Bordereau checks.
+  For this cédante route, safer behavior is to require and match an actual cedanteId
+  and partyType, rather than optional weakening.
+- LettrageView backend/UI data should be filtered consistently.
+
+V5-F04 — historical LettrageItems omitted
+P1 confirmed.
+- Movement usage includes LettrageItems only when projection exists.
+- No historical reconciliation/backfill is demonstrated.
+
+V5-F05 — compensation DB invariant
+P1 partially mitigated.
+- Trigger returns early for lettrageItemId null.
+- Earlier NOT VALID CHECK constraints may reject new compensation-without-item rows;
+  actual database constraint introspection/validation is needed.
+- Do not claim the trigger alone enforces this.
+
+V5-F06 — lock-order deadlock
+P1/P2 reduced but unverified.
+- Direct pay and Lettrage both use acquireContractMutationLock(), so the shared advisory
+  lock serializes those known allocation participants.
+- Row order can still differ, but cannot reach competing row locks simultaneously in the
+  tested participants if advisory lock acquisition is identical and transaction scoped.
+- Bank unreconcile does not use it.
+- PostgreSQL concurrency tests are needed.
+
+V5-F07 — bank unreconcile
+P1 confirmed as above.
+
+V5-F08 — remaining Float/Number precision
+P2.
+- Lettrage service persistence now uses normalized millimes in the corrected version.
+- Bordereau update increment at lettrage.service.ts still uses match.montant (Number)
+  rather than normalized matchAmounts[index] millimes string.
+- Frontend LettrageView uses Number allocations and must not be used for financial decisions
+  unless exact wire/calculation rules are guaranteed.
+
+SHARED LOCK HELPER
+- acquireContractMutationLock() executes pg_advisory_xact_lock(...) transactionally.
+- It is shared by direct pay and Lettrage; no other allocation/unreconcile lock order is
+  proven.
+- It is not an Encaissement/Decaissement/Bordereau available-balance lock by itself.
+
+EVIDENCE
+- server/src/modules/affaires/affaire-mutation-lock.ts
+- server/src/modules/bordereaux/bordereaux.service.ts direct pay
+- server/src/modules/finances/lettrage.service.ts
+- server/src/modules/finances/bank-reconciliation.service.ts unreconcile
+- server/prisma/migrations/20261223100000_bordereau_v5_hardening/migration.sql
+- frontend/src/features/bordereaux/BordereauPaymentModal.tsx
+- frontend/src/features/finances/LettrageView.tsx
+
+RECOMMENDED V6
+1. Include LettrageItem/payment projections in unreconciliation.
+2. Lock and re-read bank movement/linked Finance rows inside a transaction shared with allocations.
+3. Require cédante and party type for cédante Lettrage.
+4. Introspect/validate compensation CHECK/trigger in actual PostgreSQL.
+5. Historical LettrageItem/payment reconciliation/backfill.
+6. PostgreSQL direct-vs-Lettrage-vs-unreconcile concurrency tests.
+7. Replace Lettrage match.montant increment with normalized millimes.
+8. Filter Lettrage UI eligible/reconciled Encaissements and avoid Number financial decisions.
+
+NOT CLAIMED
+- PostgreSQL constraints/trigger behavior verified in live DB.
+- Concurrency proven.
+- Frontend end-to-end runtime.
+- Production-ready.

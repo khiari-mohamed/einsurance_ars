@@ -437,6 +437,7 @@ enum DocumentTypeCode {
   CONVENTION_CO_COURTIER
   DECLARATION_SINISTRE
   BORDEREAU_SINISTRE_SIGNE
+  BORDEREAU_EMIS // immutable system-generated PDF snapshot [PR24 p.9]
   SWIFT
   CONTRAT
   KYC
@@ -2339,6 +2340,7 @@ model LettrageItem {
   montant  Decimal   @db.Decimal(20, 3)
   isLettre Boolean   @default(false)
   lettreAt DateTime?
+  bordereauPayments BordereauPayment[]
 
   @@index([lettrageId])
   @@index([bordereauId])
@@ -2755,6 +2757,8 @@ model BordereauPayment {
   decaissement   Decaissement? @relation(fields: [decaissementId], references: [id])
   lettrageId     String? // required when modePaiement = COMPENSATION
   lettrage       Lettrage?     @relation(fields: [lettrageId], references: [id])
+  lettrageItemId String?
+  lettrageItem   LettrageItem? @relation(fields: [lettrageItemId], references: [id], onDelete: Restrict)
 
   recordedByUserId String?
   recordedByUser   User?   @relation("bpRecorder", fields: [recordedByUserId], references: [id])
@@ -2766,6 +2770,7 @@ model BordereauPayment {
   @@index([decaissementId])
   @@index([lettrageId])
   @@index([recordedByUserId])
+  @@unique([lettrageItemId])
 }
 
 model BordereauLine {

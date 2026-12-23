@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { FinancialMovementType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ImportBankMovementDto } from './dto/import-bank-movement.dto';
@@ -79,11 +79,32 @@ export class BankReconciliationService {
     });
     if (!movement) throw new NotFoundException('Mouvement bancaire introuvable');
 
-    await this.prisma.$transaction([
-      ...movement.encaissements.map((e) => this.prisma.encaissement.update({ where: { id: e.id }, data: { bankMovementId: null } })),
-      ...movement.decaissements.map((d) => this.prisma.decaissement.update({ where: { id: d.id }, data: { bankMovementId: null } })),
-      this.prisma.bankMovement.update({ where: { id: bankMovementId }, data: { isReconciled: false, reconciledAt: null } }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      const allocated = await tx.bordereauPayment.findMany({
+        where: {
+          OR: [
+            { encaissementId: { in: movement.encaissements.map((e) => e.id) } },
+            { decaissementId: { in: movement.decaissements.map((d) => d.id) } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (allocated.length > 0) {
+        throw new BadRequestException('Impossible d’annuler un rapprochement avec des allocations de bordereaux actives');
+      }
+      await tx.encaissement.updateMany({
+        where: { id: { in: movement.encaissements.map((e) => e.id) } },
+        data: { bankMovementId: null },
+      });
+      await tx.decaissement.updateMany({
+        where: { id: { in: movement.decaissements.map((d) => d.id) } },
+        data: { bankMovementId: null },
+      });
+      await tx.bankMovement.update({
+        where: { id: bankMovementId },
+        data: { isReconciled: false, reconciledAt: null },
+      });
+    });
 
     return { message: 'Rapprochement annulé' };
   }

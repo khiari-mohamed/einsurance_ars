@@ -1,0 +1,45 @@
+ARS — Bordereaux / Finance Integration V4 — Implementation Report
+Generated: 2026-12-22
+
+EXECUTIVE SUMMARY
+- Lettrage eligibility now requires reconciled/validated Encaissement.
+- Lettrage financial calculations use BigInt millimes and exact zero checks.
+- Direct and Lettrage movement usage is unified in direct pay for Encaissement/Decaissement plus LettrageItems with projections.
+- Compensation direct/Lettrage flow has canonical LettrageItem and parent Lettrage linkage.
+- Forward migration 202612221500... restricts LettrageItem FK and adds payment/item integrity trigger.
+- Backend build passed.
+- Frontend build passed.
+- Focused tests: 51 passed, 2 skipped.
+- Prisma validate passed; migration status up to date on configured local ars_reinsurance database.
+- PostgreSQL concurrency tests, disposable-DB constraint validation and reversal tests were not run.
+- Frontend movement/item selectors remain follow-up: raw IDs are still used.
+- Decaissement Lettrage coverage remains not implemented.
+
+VERIFICATION
+1. cd server && npm run build — PASS
+2. cd frontend && npm run build — PASS
+3. cd server && npx jest --runInBand src/modules/bordereaux src/modules/finances/lettrage.service.spec.ts — 51 passed, 2 skipped
+4. cd server && npx prisma validate — PASS
+5. cd server && npx prisma migrate status — 72 migrations, database schema up to date
+6. git diff --check — PASS (line-ending warnings only)
+7. Disposable PostgreSQL concurrency/constraint suite — NOT RUN
+
+CHANGED FILES
+- server/src/modules/finances/lettrage.service.ts
+- server/src/modules/finances/lettrage.service.spec.ts
+- server/src/modules/finances/dto/lettrage.dto.ts
+- server/src/modules/bordereaux/bordereaux.service.ts
+- server/src/modules/bordereaux/dto/pay-bordereau.dto.ts
+- server/prisma/schema.prisma
+- server/prisma/migrations/20261222143000_bordereau_payment_lettrage_item/migration.sql
+- server/prisma/migrations/20261222150000_bordereau_payment_lettrage_item_integrity/migration.sql
+- frontend/src/features/bordereaux/BordereauPaymentModal.tsx
+- frontend/src/types/bordereau.types.ts
+
+REMAINING
+- Reversal/cancellation safety not implemented.
+- Decaissement Lettrage path not implemented.
+- Eligible movement/item selectors remain follow-up.
+- NOT VALID legacy constraints require controlled historical reconciliation before validation.
+- PostgreSQL concurrency and constraint validation not executed.
+

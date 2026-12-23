@@ -77,11 +77,11 @@ export function hasTooManyDecimals(value: number | null | undefined, scale = 3):
   return Math.abs(value * factor - Math.round(value * factor)) > 1e-6;
 }
 
-/** Number to send over the wire: exactly the millimes the user typed (no float drift). */
-export function toWireNumber(value: number | null | undefined): number | undefined {
+/** Exact decimal string to send over the wire. */
+export function toWireNumber(value: MoneyValue): string | undefined {
   if (value === null || value === undefined) return undefined;
   const m = toMillimes(value);
-  return m === undefined ? undefined : Number(millimesToDecimalString(m));
+  return m === undefined ? undefined : millimesToDecimalString(m);
 }
 
 function roundDiv(numerator: bigint, denominator: bigint): bigint {

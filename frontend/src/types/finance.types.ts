@@ -83,6 +83,7 @@ export interface Encaissement {
   isValidated: boolean;
   validatedAt?: string;
   validatedByUserId?: string;
+  bankMovement?: { id: string; isReconciled: boolean } | null;
   amlFlagged?: boolean;
   amlReason?: string;
   createdAt: string;
@@ -107,6 +108,7 @@ export interface Decaissement {
   settlementId?: string;
   bankMovementId?: string;
   statut: DecaissementStatut;
+  bankMovement?: { id: string; isReconciled: boolean } | null;
   approvedAt?: string;
   approvedByUserId?: string;
   executedAt?: string;

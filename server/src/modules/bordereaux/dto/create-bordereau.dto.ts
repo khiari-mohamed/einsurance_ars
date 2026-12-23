@@ -1,5 +1,5 @@
 import {
-  ArrayMaxSize, IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min,
+  ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -11,10 +11,10 @@ export const MAX_LINES = 500;
 export class BordereauInstallmentDto {
   @IsInt() @Min(1) @Max(100) numeroTranche!: number;
   @IsDateString() dateEcheance!: string;
-  @MoneyField({ min: 0 }) primeBrute!: number;
-  @MoneyField({ min: 0 }) commissionCedante!: number;
-  @MoneyField({ min: 0 }) commissionCourtage!: number;
-  @MoneyField({ min: 0 }) primeNette!: number;
+  @MoneyField({ min: 0 }) primeBrute!: number | string;
+  @MoneyField({ min: 0 }) commissionCedante!: number | string;
+  @MoneyField({ min: 0 }) commissionCourtage!: number | string;
+  @MoneyField({ min: 0 }) primeNette!: number | string;
 }
 
 export class BordereauLineDto {
@@ -22,37 +22,42 @@ export class BordereauLineDto {
   @IsOptional() @IsUUID() sinistreId?: string;
   @IsOptional() @IsUUID() sinistrePaymentId?: string;
   @IsOptional() @IsUUID() sectionId?: string;
+  @IsOptional() @IsUUID() layerId?: string;
   @IsOptional() @IsUUID() reassureurId?: string;
   @IsOptional() @IsInt() @Min(1900) @Max(2200) anneeSouscription?: number;
   @IsOptional() @Trim() @IsString() @MaxLength(100) numeroSinistre?: string;
   @IsOptional() @Trim() @IsString() @MaxLength(255) assure?: string;
   @IsOptional() @Trim() @IsString() @MaxLength(100) branche?: string;
   @IsOptional() @IsDateString() dateSinistre?: string;
-  @MoneyField() montantPaye100?: number;
-  @RateField() partPct?: number;
-  @MoneyField() montantPart?: number;
+  @MoneyField() montantPaye100?: number | string;
+  @RateField() partPct?: number | string;
+  @MoneyField() montantPart?: number | string;
   @IsOptional() @Trim() @IsString() @MaxLength(255) couverture?: string;
+  @IsOptional() @Trim() @IsString() @MaxLength(500) capitauxLibelle?: string;
   @IsOptional() @IsDateString() periodeDebut?: string;
   @IsOptional() @IsDateString() periodeFin?: string;
-  @MoneyField({ min: 0 }) priorite?: number;
-  @MoneyField({ min: 0 }) portee?: number;
-  @MoneyField() capitaux100?: number;
-  @MoneyField() prime100?: number;
-  @RateField() tauxCession?: number;
-  @MoneyField() primeBrute?: number;
-  @MoneyField({ min: 0 }) commissionCedante?: number;
-  @MoneyField({ min: 0 }) commissionCourtage?: number;
-  @MoneyField() primeNette?: number;
-  @MoneyField() sinistresPayes?: number;
-  @MoneyField() recConstitues?: number;
-  @MoneyField() sapConstitues?: number;
-  @MoneyField() participationsBenef?: number;
-  @MoneyField() taxes?: number;
-  @MoneyField() brokerage?: number;
-  @MoneyField() primesCedees?: number;
-  @MoneyField() recLiberes?: number;
-  @MoneyField() sapLiberes?: number;
-  @MoneyField() interets?: number;
+  @MoneyField({ min: 0 }) priorite?: number | string;
+  @MoneyField({ min: 0 }) portee?: number | string;
+  @MoneyField() capitaux100?: number | string;
+  @MoneyField() prime100?: number | string;
+  @MoneyField({ min: 0 }) primePourOrdre?: number | string;
+  @RateField() tauxCession?: number | string;
+  @MoneyField() primeBrute?: number | string;
+  @MoneyField({ min: 0 }) commissionCedante?: number | string;
+  @MoneyField({ min: 0 }) commissionCourtage?: number | string;
+  @MoneyField() primeNette?: number | string;
+  @MoneyField() sinistresPayes?: number | string;
+  @MoneyField() recConstitues?: number | string;
+  @MoneyField() sapConstitues?: number | string;
+  @MoneyField() participationsBenef?: number | string;
+  @MoneyField() taxes?: number | string;
+  @MoneyField() brokerage?: number | string;
+  @MoneyField() primesCedees?: number | string;
+  @MoneyField() recLiberes?: number | string;
+  @MoneyField() sapLiberes?: number | string;
+  @MoneyField() interets?: number | string;
+  @MoneyField() recours?: number | string;
+  @IsOptional() @IsBoolean() isGlobal?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => BordereauInstallmentDto)
   installments?: BordereauInstallmentDto[];
   @IsOptional() @IsInt() @Min(1) @Max(MAX_LINES) ordre?: number;

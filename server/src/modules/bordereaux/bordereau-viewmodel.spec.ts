@@ -50,6 +50,25 @@ describe('formatDateFr', () => {
 describe('buildBordereauViewModel', () => {
   const now = new Date('2026-11-24T09:00:00Z');
 
+  it('uses the persisted side-aware treaty balance direction for the statement label', () => {
+    const cedanteSide = buildBordereauViewModel({
+      type: 'SITUATION_TRAITE',
+      statut: 'BROUILLON',
+      soldeDirection: 'ARS_DOIT',
+      lines: [{ primesCedees: '1000.000', sinistresPayes: '300.000' }],
+    }, { scale: 3, now });
+    expect(cedanteSide.soldeDirectionLabel).toBe('ARS DOIT');
+
+    const reinsurerSide = buildBordereauViewModel({
+      type: 'SITUATION_TRAITE',
+      statut: 'BROUILLON',
+      situation: { cote: 'REASSUREUR' },
+      soldeDirection: 'ARS_DOIT_REASSUREUR',
+      lines: [{ primesCedees: '1000.000', sinistresPayes: '300.000' }],
+    }, { scale: 3, now });
+    expect(reinsurerSide.soldeDirectionLabel).toBe('ARS DOIT AU RÉASSUREUR');
+  });
+
   it('prints the totals of the client sample exactly and the lines foot', () => {
     const vm = buildBordereauViewModel(reinsurerBordereau(), { scale: 3, now });
     expect(vm.primeDueFmt).toBe(`18${NBSP}314,592`);

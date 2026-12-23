@@ -1,0 +1,191 @@
+ARS Bordereaux — Cross-Module Investigation V1
+QUESTION 2 — BordereauPayment and real financial movements
+
+1. VERDICT
+CONFIRMED DEFECT / PARTIALLY IMPLEMENTED
+
+The schema exposes encaissementId, decaissementId and lettrageId and the FK migrations
+exist, but the inspected backend payment paths do not populate or reconcile them:
+
+- Direct Bordereaux pay() creates an unlinked BordereauPayment.
+- Lettrage creates unlinked BordereauPayment rows, even though the Lettrage and
+  LettrageItem already reference the Encaissement.
+- No matching BordereauPayment conditional SQL constraint/trigger was found in the
+  migrations for the documented mode / exactly-one-movement contract.
+- A Bordereau can become ACQUITTE from internal montantRegle updates without these links.
+
+2. ACTUAL IMPLEMENTATION
+
+A. Cédante pays ARS
+- Bordereaux direct endpoint: POST /bordereaux/:id/pay, controller.
+- BordereauxService.pay(), bordereaux.service.ts:1880-1934.
+- It reads the Bordereau, checks EMIS and outstanding balance, compare-and-swaps
+  montantRegle, optionally sets ACQUITTE, and creates BordereauPayment.
+- Pay DTO contains amount, mode, date, reference and notes only:
+  dto/pay-bordereau.dto.ts.
+- No encaissementId is accepted or stored.
+- It can therefore create an Encaissement-free payment record.
+- Whether a separate Encaissement exists is not checked.
+- Encaissement itself is a Finance/receipt record with party/currency/amount fields;
+  accounting and lettrage code are separate. No service call creates or links an
+  Encaissement in BordereauxService.pay().
+
+B. ARS pays reinsurer
+- Bordereaux direct pay() is the only inspected standalone Bordereaux payment path.
+- It also does not accept/store decaissementId.
+- No Decaissement creation or movement lookup occurs.
+- The same payment record can be recorded without an actual Decaissement.
+
+C. Compensation / lettrage
+- Finance LettrageService.lettre() creates Lettrage + LettrageItem rows tied to
+  encaissementId and bordereauId, then creates BordereauPayment rows:
+  lettrage.service.ts:52-154.
+- Its created BordereauPayment rows omit encaissementId and lettrageId.
+- LettrageItem is tied to encaissementId and BordereauId, and is inside the same
+  Finance transaction. The Lettrage row is also created in that transaction.
+- However, BordereauPayment is not linked back to Lettrage or Encaissement.
+- It is not demonstrated that all three representations are mutually consistent at DB
+  level.
+- The direct Bordereaux compensation mode can also create an unlinked BordereauPayment
+  because Pay DTO has no lettrageId.
+
+Creation order:
+- Direct pay:
+  1. Bordereau read/check.
+  2. Bordereau montantRegle CAS update.
+  3. BordereauPayment create.
+  No Encaissement/Decaissement/Lettrage creation.
+- Lettrage:
+  1. Encaissement read.
+  2. Lettrage + LettrageItem create.
+  3. For each match, unlinked BordereauPayment create.
+  4. Bordereau montantRegle increment/status update.
+  5. Audit log.
+  One transaction, but incomplete cross-record linkage.
+
+3. EVIDENCE
+- Controller payment route:
+  BordereauxController @Post(':id/pay'), bordereaux.controller.ts around lines 183-192.
+- Direct payment: BordereauxService.pay(), bordereaux.service.ts:1880-1934.
+- DTO: pay-bordereau.dto.ts.
+- Lettrage: LettrageService.lettre(), finances/lettrage.service.ts:52-154.
+- Prisma schema: BordereauPayment, encaissementId, decaissementId, lettrageId,
+  prisma/schema.prisma:2742-2770.
+- Migration columns/FKs:
+  prisma/migrations/20261206160000_schema_v4_additive_reconciliation/migration.sql:
+  lines 98-100 and 1169-1175.
+- Migration initial payment table:
+  prisma/migrations/20260725182353_add_bordereau_payment/migration.sql:28-40.
+- Contract migration global lock includes BordereauPayment:
+  20261206171636_contract_v5/migration.sql:47-60.
+- The global lock only serializes writes; no inspected BordereauPayment mode/exclusive
+  movement trigger was found in 20261206171636_contract_v5/migration.sql.
+- The schema comment documents intended conditional rules but comments are not enforced
+  by Prisma unless represented in SQL constraints/triggers.
+
+4. DATABASE CONTRACT
+The Prisma FK fields are optional and no conditional CHECK/trigger was found for:
+- modePaiement <> COMPENSATION exactly one of encaissementId/decaissementId.
+- lettrageId null outside compensation.
+- compensation lettrageId required.
+- movement party/currency/date/amount reconciliation.
+- duplicate movement association.
+
+Foreign-key relationships only prove that, where populated, IDs reference existing
+Encaissement/Decaissement/Lettrage rows. They do not prove the intended relationship or
+exclusivity.
+
+Can a payment exist without a movement?
+Yes.
+Can the same movement be associated with multiple BordereauPayment records?
+No unique/conditional database constraint was found in the inspected migrations.
+Prisma relations have no @@unique on encaissementId, decaissementId or lettrageId.
+
+5. PARTY/CURRENCY/AMOUNT/DATE
+Direct pay:
+- Amount is reconciled against Bordereau total/montantRegle exactly.
+- Currency/date/party are not reconciled against an Encaissement/Decaissement.
+- No movement exists to reconcile.
+
+Lettrage:
+- Amount is compared to Encaissement and remaining Bordereau amounts using Float/Number
+  in LettrageService before the transaction.
+- Encaissement and Lettrage party/currency/date checks are not established in the shown
+  path.
+- BordereauPayment uses Encaissement date/reference through LettrageService, but it is
+  not linked to the Encaissement or Lettrage row.
+
+6. REVERSALS/CANCELLATIONS
+No dedicated reversal for standalone BordereauPayment was found in the inspected
+Bordereaux pay/cancel flows.
+The Bordereau can become ACQUITTE and later be archived; payment movement absence is not
+blocked.
+Lettrage and Encaissement reversal workflows would need cross-module reconciliation not
+demonstrated here.
+
+7. CONCRETE EXAMPLE
+ARS issues CESSION_CEDANTE BDR-1 for 10,000 TND.
+A user calls POST /bordereaux/BDR-1/pay with 10,000.
+The direct service:
+- updates montantRegle to 10,000;
+- sets ACQUITTE;
+- creates BordereauPayment for 10,000;
+- leaves encaissementId = null, decaissementId = null, lettrageId = null.
+
+No Encaissement/Decaissement/Lettrage must exist.
+The document is financially settled from an internal tracker, not a proven financial
+movement.
+
+In LettrageService, an Encaissement of 10,000 can lettrer BDR-1:
+- Lettrage + LettrageItem are created.
+- BordereauPayment is created unlinked.
+- The Bordereau is ACQUITTE.
+The database proves only a LettrageItem/Encaissement/Bordereau relation and separate
+BordereauPayment/Bordereau relation, not a direct Payment/Lettrage/Encaissement identity.
+
+8. OFFICIAL SOURCE COMPARISON
+CDC/PR24 sources supplied with the investigation do not specify the database payment
+linking contract. PR24 describes signed bordereaux and follow-up/accounting copies but
+does not establish mandatory Encaissement/Decaissement/Lettrage fields.
+The nullable-field and FK/movement contract is therefore an application/database design
+requirement, not a rule established as official ARS policy.
+
+9. RISK
+P1.
+
+Financial consequences:
+- Internal Bordereau settlement can be recorded without corresponding cash/movement.
+- The same movement could potentially be allocated to multiple payment records.
+- Reconciliation, audit and reversal are weaker than implied.
+- ACQUITTE can represent internal tracking rather than proven settlement.
+
+10. RECOMMENDED ACTION
+Fix in Bordereaux and Finance together, subject to ARS confirming whether standalone
+Bordereaux pay() is intended to be a real settlement or an internal tracking action.
+
+At minimum, the implementation should be verified against a chosen policy:
+- Direct pay: require/accept movement reference and reconcile.
+- Lettrage: populate the direct BordereauPayment references or add an equivalent
+  deterministic Lettrage relation, and enforce consistency.
+- Compensation: require Lettrage and reconcile one or both movements consistently.
+- Add DB constraints/triggers matching backend policy.
+
+No implementation changes made.
+
+11. MISSING TESTS
+- Cédante payment creates/uses Encaissement and BordereauPayment links.
+- Reinsurer payment creates/uses Decaissement and BordereauPayment links.
+- COMPENSATION requires Lettrage and expected movement reference.
+- Unlinked payment is impossible under the selected policy.
+- Same movement cannot be double-associated or overallocated.
+- Amount/currency/date/party reconciled.
+- Atomic Finance/Bordereaux transaction rollback.
+- ACQUITTE only after actual/approved movement per policy.
+- Lettrage: payment, encaissement, lettrage and Bordereau balances agree.
+- Reversal/cancellation of movement and Bordereau payment.
+- DB constraint/trigger tests for nullable exclusivity.
+
+FINAL SUMMARY
+
+Question | Verdict | Severity | Responsible module | Next action
+Payment and financial movement links | CONFIRMED DEFECT | P1 | Bordereaux + Finance | Requires policy/ARS clarification and linked-movement implementation

@@ -1,0 +1,234 @@
+ARS — Bordereaux / Finance Integration: Read-Only Investigation V2
+
+Scope: actual repository, read-only. No code/schema/migration/database changes.
+
+Executive summary
+-----------------
+- Encaissement: internal creation + explicit isValidated validation flag; bank reconciliation is optional in the model/service and not required by the current validate method.
+- Decaissement: BROUILLON -> APPROUVE -> EXECUTE; APPROUVE is authorization, EXECUTE is only an application-set execution timestamp/status, with no bank-movement requirement in the execute method.
+- Lettrage: creates Lettrage/LettrageItem and currently supports partial lettrage; items are not canonical BordereauPayment allocations in the current code.
+- BordereauPayment: direct pay() and Lettrage currently create unlinked records; no enforced payment-movement SQL contract was found.
+- Canonical compensation should be LettrageItem as the allocation record, but the current schema points BordereauPayment to parent Lettrage, not LettrageItem.
+
+FIN-A-01 — Encaissement creation and validation
+Verdict: CONFIRMED
+Severity: P1
+
+Actual behavior:
+- Creation: FinancesService.createEncaissement(), finances.service.ts:39-87.
+- Creates an Encaissement row, calculates/ resolves exchange rate and montantTnd, and runs AML check.
+- It does not require isValidated or bankMovementId.
+- Validation: FinancesService.validateEncaissement(), finances.service.ts:89-107.
+- Sets isValidated=true, validatedAt, validatedByUserId and audit log.
+- isValidated=true guarantees only the application validation action was completed; it does not establish actual bank reconciliation or receipt execution.
+
+Bank reconciliation:
+- Encaissement has optional bankMovementId and the dedicated reconciliation service can set it,
+  bank-reconciliation.service.ts:46-64.
+- It is not required by create or validate.
+
+Allocation:
+- Lettrage consumes an Encaissement across one or more Bordereaux.
+- No robust movement-level available-balance field exists; Lettrage uses Encaissement montant and application calculations.
+- Cancellation/reversal: no dedicated Encaissement reversal workflow was established in inspected
+  create/validate/update methods. Deletion guards are elsewhere and validated encaissements cannot be updated/deleted by the shown service.
+
+Evidence:
+- finances.service.ts:39-107.
+- finances.service.ts find/update/delete guards around Encaissement.
+- bank-reconciliation.service.ts:46-64.
+- prisma/schema.prisma Encaissement model.
+
+FIN-A-02 — Encaissement partial allocation and precision
+Verdict: PARTIALLY IMPLEMENTED
+Severity: P1
+
+Actual behavior:
+- Lettrage.getOpenItems exposes partially paid Bordereaux.
+- Lettrage can allocate the Encaissement across matches.
+- LettrageService uses Number and 0.001 tolerance, not exact BigInt millimes.
+- An available Encaissement amount is not stored; residual is derived by totalMatched.
+- Over-allocation guards exist in application code but are not sufficient proof of transactional concurrency.
+
+FIN-D-01 — Decaissement lifecycle
+Verdict: CONFIRMED
+Severity: P1
+
+Actual behavior:
+- create: BROUILLON.
+- approve: BROUILLON -> APPROUVE, approvedAt/by.
+- execute: APPROUVE -> EXECUTE, executedAt.
+- reject: any non-EXECUTE record can be REJETE in the inspected service.
+- delete/update: only BROUILLON can be modified/deleted.
+- executeDecaissement() only checks APPROUVE and sets status/time; it does not require
+  bankMovementId or another proof of execution.
+- APPROUVE is authorization/approval, not actual execution.
+- Under current code, EXECUTE is an application status confirming the execution action was
+  recorded, not independently bank-confirmed. Approved Bordereaux rule should require
+  EXECUTE (or stricter ARS-confirmed state) rather than APPROUVE, but reconciliation/actual
+  execution evidence is not enforced.
+
+Evidence:
+- finances.service.ts:148-260.
+- create-decaissement.dto.ts, approve-decaissement.dto.ts.
+- prisma/schema.prisma Decaissement model.
+
+FIN-D-02 — Decaissement allocation
+Verdict: PARTIALLY IMPLEMENTED
+Severity: P1
+
+Actual behavior:
+- Decaissement/LettrageItem support may exist in schema, but the inspected LettrageService
+  is Encaissement-only (CreateLettrageDto has encaissementId, no decaissement allocation).
+- No robust Decaissement available-balance/allocated-balance model was established.
+- No concurrent over-allocation proof was found.
+
+FIN-L-01 — LettrageItem creation and consumption
+Verdict: CONFIRMED
+Severity: P1
+
+Actual behavior:
+- LettrageService.lettre() creates parent Lettrage and nested LettrageItems for each match.
+- It creates items with bordereauId, encaissementId, montant, isLettre=true.
+- DecaissementId exists in schema but is not used by inspected Encaissement LettrageService.
+- One movement can be represented by multiple items; one Bordereau can receive multiple items.
+- Items appear allocation records, not an existing available-balance token.
+- IsLettre=true is set on creation, so it is not demonstrated as partial-consumable; partial
+  allocation is represented by an item's montant, and subsequent Lettrage calls may create
+  additional items for the remaining Bordereau/Encaissement.
+
+FIN-L-02 — Lettrage reversals/cancellation
+Verdict: NOT IMPLEMENTED in inspected LettrageService
+Severity: P1
+
+No dedicated Lettrage cancel/reverse service was found in lettrage.service.ts. The
+transaction creates Lettrage, Items, BordereauPayments and updates Bordereau. Reversal
+would require coordinated updates not present in inspected code.
+
+FIN-L-03 — Atomicity
+Verdict: PARTIALLY IMPLEMENTED
+Severity: P1
+
+Lettrage/Items/BordereauPayments/montantRegle/status/audit are created in one Prisma
+transaction, so local writes are atomic. Pre-transaction checks use snapshots and Float
+Number calculations; concurrency and exact millime CAS/invariants are not established.
+
+FIN-AI-01 — Existing allocation integrity
+Verdict: NOT IMPLEMENTED / UNVERIFIED
+Severity: P1
+
+- BordereauPayment can reference Encaissement, Decaissement or Lettrage via nullable FKs.
+- No unique constraint was found preventing:
+  * same Encaissement associated with multiple BordereauPayments;
+  * same Decaissement associated with multiple BordereauPayments;
+  * same Lettrage associated with multiple payments;
+  * both direct and Lettrage double allocation.
+- This is not necessarily invalid: an approved movement may legitimately allocate across
+  several Bordereaux. It requires allocation-level sums, not row uniqueness.
+- No found migration CHECK enforces mode/movement exclusivity.
+- The contract_v5 migration global lock serializes writes but contains no inspected
+  BordereauPayment conditional ownership/amount trigger.
+
+FIN-AI-02 — counterparty/currency/amount/ownership
+Verdict: UNVERIFIED
+Severity: P1
+
+No matching BordereauPayment trigger was found that reconciles:
+- movement party vs Bordereau cedante/reassureur;
+- currency;
+- date;
+- amount against allocation;
+- direct-vs-Lettrage double allocation.
+
+FIN-C-01 — Canonical compensation architecture
+Verdict: PARTIALLY IMPLEMENTED
+Severity: P1
+
+Current schema:
+- Lettrage has bordereauPayments relation to parent Lettrage.
+- BordereauPayment has lettrageId to parent Lettrage.
+- LettrageItem is the row that explicitly references Encaissement/Decaissement, Bordereau
+  and montant.
+
+Approved decision says compensation must reference exact LettrageItem. The safest canonical
+relationship is:
+- LettrageItem = allocation record.
+- BordereauPayment is the posting/snapshot or, preferably, redundant payment cache
+  derived from LettrageItem. It should not independently own another editable amount.
+- Directly linking BordereauPayment to LettrageItem would be the closest design to the
+  approved decision.
+
+This does not exist. Compensation currently points BordereauPayment to parent Lettrage,
+not exact Item, and its amount is duplicated.
+
+Required answers
+----------------
+1. Valid Encaissement: `isValidated=true` and validatedAt/by set by validateEncaissement().
+   This is internal confirmation/data approval, not proven bank reconciliation because
+   bankMovementId is optional and reconcile is separate.
+
+2. Valid Decaissement under existing lifecycle: APPROUVE is approval only; EXECUTE is the
+   existing application execution status. The approved Bordereaux "validated movement"
+   decision should map at minimum to EXECUTE, subject to ARS confirmation of whether bank
+   reconciliation/actual execution evidence is required.
+
+3. LettrageItem partial allocation: current Encaissement Lettrage creates allocation rows
+   with montant. It can use partial amounts across multiple rows, so the item is not
+   necessarily consumed once in the sense of fixed parent movement. No separate remaining-
+   balance field or canonical item identity prevents double use. The exact semantics are
+   not fully protected.
+
+4. Safest canonical relationship:
+   LettrageItem (encaissement/decaissement + bordereau + montant) is canonical. A
+   BordereauPayment should reference that exact LettrageItem, or be clearly a derived
+   projection rather than a second editable allocation. Parent Lettrage-only reference is
+   insufficient for approved compensation semantics.
+
+5. Existing protections reusable:
+- FKs for Encaissement/Decaissement/Lettrage/LettrageItem and Bordereau.
+- Prisma transaction for Lettrage.
+- Bordereau outstanding checks and amount/status updates.
+- Encaissement isValidated.
+- Decaissement lifecycle.
+- BordereauPayment/Bordereau parent lock.
+
+Genuinely missing:
+- Exact LettrageItem link on BordereauPayment.
+- Conditional payment/movement/parent Lettrage SQL contract.
+- Available/allocated balance and concurrent allocation protection.
+- Direct pay movement references and reconciliation.
+- Decaissement lettrage path.
+- Reversal/cancellation.
+- Exact millime calculations/concurrency in Lettrage.
+- Party/currency/date/amount/ownership guards.
+
+Required regression tests
+-------------------------
+- Encaissement isValidated is required and bank reconciliation policy enforced/clear.
+- Encaissement partial allocations across Bordereaux and over-allocation/concurrency.
+- Decaissement APPROUVE vs EXECUTE eligibility.
+- Decaissement bank reconciliation optional/required behavior.
+- LettrageItem exact Encaissement/Decaissement/Bordereau/montant.
+- Multiple items to/from one movement; no double direct-via-lettrage allocation.
+- One Bordereau multiple movements and one movement multiple Bordereaux.
+- ACQUITTE only at exact zero through confirmed allocations.
+- Lettrage reversal/cancellation and Bordereau rollback.
+- Millime precision/Number removal.
+- DB constraints/triggers for exclusivity and ownership.
+
+Unresolved ARS decisions
+------------------------
+- Does isValidated Encaissement mean internal approval or confirmed receipt?
+- Is EXECUTE enough for Decaissement settlement or is bank reconciliation/receipt needed?
+- Is direct Bordereaux pay() a real movement or only tracking?
+- Compensation item granularity and partial reuse semantics.
+- One movement allocation across multiple Bordereaux and reversals.
+
+FINAL TABLE
+Area | Verdict | Severity | Owning module | Next action
+Encaissement eligibility | CONFIRMED/PARTIAL | P1 | Finance | Confirm isValidated/bank reconciliation policy
+Decaissement eligibility | CONFIRMED/PARTIAL | P1 | Finance | Confirm APPROUVE/EXECUTE/reconciliation policy
+LettrageItem allocation | PARTIAL | P1 | Finance | Add exact canonical item-to-payment relationship
+BordereauPayment movement links | CONFIRMED DEFECT | P1 | Bordereaux + Finance | Add policy/links/constraints
+Available-balance/concurrency | NOT IMPLEMENTED/UNVERIFIED | P1 | Finance | Implement exact allocated balance protections
+Cancellation/reversal | NOT IMPLEMENTED | P1 | Finance + Bordereaux | ARS policy and coordinated reversal

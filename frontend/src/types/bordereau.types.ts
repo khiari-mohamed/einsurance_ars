@@ -97,7 +97,7 @@ export type BordereauLineInput = Omit<BordereauLine, 'id'>;
 export interface BordereauPayment {
   id: string;
   bordereauId: string;
-  montant: number; // numeric string at runtime
+  montant: number | string;
   modePaiement: PaymentMode;
   datePaiement: string;
   referenceBancaire?: string;
@@ -225,11 +225,14 @@ export interface SendDto {
 }
 
 export interface PayDto {
-  montant: number; // 0.001 – 999 999 999 999.999, max 3 decimals
+  montant: number | string; // decimal string preferred; 0.001 – 999 999 999 999.999
   modePaiement: PaymentMode;
   datePaiement: string;
   referenceBancaire?: string;
   notes?: string;
+  encaissementId?: string;
+  decaissementId?: string;
+  lettrageItemId?: string;
 }
 
 export interface CurrencyTotals {

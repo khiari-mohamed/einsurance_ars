@@ -3,6 +3,8 @@ import { PaymentMode } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { CreateLettrageDto } from './dto/lettrage.dto';
+import { acquireContractMutationLock } from '../affaires/affaire-mutation-lock';
+import { millimesToString, sumMillimes, toMillimes } from '../../utils/money.util';
 
 @Injectable()
 export class LettrageService {
@@ -25,10 +27,10 @@ export class LettrageService {
       orderBy: { dateEmission: 'asc' },
     });
 
-    return bordereaux.map((b) => ({
-      ...b,
-      montantRestant: Math.round((Number(b.montantTotal ?? 0) - Number(b.montantRegle ?? 0)) * 1000) / 1000,
-    }));
+    return bordereaux.map((b) => {
+      const remaining = toMillimes(b.montantTotal ?? 0) - toMillimes(b.montantRegle ?? 0);
+      return { ...b, montantRestant: millimesToString(remaining > 0n ? remaining : 0n) };
+    });
   }
 
   /**
@@ -52,60 +54,106 @@ export class LettrageService {
   async lettre(dto: CreateLettrageDto, userId?: string) {
     const { encaissementId, matches, cedanteId, reassureurCode } = dto;
 
-    const enc = await this.prisma.encaissement.findUnique({ where: { id: encaissementId } });
-    if (!enc) throw new NotFoundException('Encaissement introuvable');
-
-    const totalMatched = matches.reduce((s, m) => s + m.montant, 0);
-    if (totalMatched <= 0) throw new BadRequestException('Montant lettré doit être > 0');
-    if (totalMatched > Number(enc.montant) + 0.001) {
-      throw new BadRequestException('Le montant total lettré ne peut pas dépasser le montant encaissé');
+    const matchAmounts = matches.map((match) => toMillimes(match.montant));
+    if (matchAmounts.some((amount) => amount <= 0n)) {
+      throw new BadRequestException('Montant lettré doit être > 0');
     }
-
-    const bordereaux = await this.prisma.bordereau.findMany({
-      where: { id: { in: matches.map((m) => m.bordereauId) } },
-    });
-    const byId = new Map(bordereaux.map((b) => [b.id, b]));
-
-    for (const m of matches) {
-      const b = byId.get(m.bordereauId);
-      if (!b) throw new NotFoundException(`Bordereau ${m.bordereauId} introuvable`);
-      if (b.statut === 'ACQUITTE' || b.statut === 'ARCHIVE') {
-        throw new BadRequestException(
-          `Le bordereau ${b.numero} est déjà ${b.statut === 'ACQUITTE' ? 'acquitté' : 'archivé'}`,
-        );
-      }
-      const restant = Number(b.montantTotal ?? 0) - Number(b.montantRegle ?? 0);
-      if (m.montant > restant + 0.001) {
-        throw new BadRequestException(
-          `Le montant lettré (${m.montant}) dépasse le solde restant du bordereau ${b.numero} (${restant})`,
-        );
-      }
-    }
-
-    const reference = await this.sequence.next('LETTRAGE');
-    const residuel = Math.round((Number(enc.montant) - totalMatched) * 1000) / 1000;
-    const reassureur = reassureurCode
-      ? await this.prisma.reassureur.findUnique({ where: { code: reassureurCode }, select: { id: true } })
-      : null;
-    if (reassureurCode && !reassureur) {
-      throw new BadRequestException(`Réassureur introuvable: ${reassureurCode}`);
-    }
+    const totalMatched = sumMillimes(matchAmounts);
 
     return this.prisma.$transaction(async (tx) => {
+      await acquireContractMutationLock(tx);
+      await tx.$queryRaw`SELECT "id" FROM "Encaissement" WHERE "id" = ${encaissementId} FOR UPDATE`;
+      const enc = await tx.encaissement.findUnique({
+        where: { id: encaissementId },
+        include: { bankMovement: true },
+      });
+      if (!enc) throw new NotFoundException('Encaissement introuvable');
+      if (!enc.isValidated || !enc.validatedAt || !enc.validatedByUserId
+        || !enc.bankMovementId || !enc.bankMovement?.isReconciled) {
+        throw new BadRequestException("L'encaissement n'est pas confirmé bancaireement");
+      }
+      if (cedanteId && enc.cedanteId !== cedanteId) {
+        throw new BadRequestException('Encaissement incompatible avec la cédante demandée');
+      }
+      const encAmount = toMillimes(enc.montant);
+      if (totalMatched > encAmount) {
+      throw new BadRequestException('Le montant total lettré ne peut pas dépasser le montant encaissé');
+      }
+
+      const encAllocatedDirect = await tx.bordereauPayment.findMany({
+        where: { encaissementId },
+        select: { montant: true },
+      });
+      const encAllocatedItems = await tx.lettrageItem.findMany({
+        where: { encaissementId },
+        select: { montant: true, bordereauPayments: { select: { id: true } } },
+      });
+      const allocatedDirect = sumMillimes(encAllocatedDirect.map((payment) => toMillimes(payment.montant)));
+      const allocatedItems = sumMillimes(encAllocatedItems
+        .filter((item) => item.bordereauPayments.length > 0)
+        .map((item) => toMillimes(item.montant)));
+      if (allocatedDirect + allocatedItems + totalMatched > encAmount) {
+        throw new BadRequestException("L'allocation dépasse le montant disponible de l'encaissement");
+      }
+
+      const bordereaux = await tx.bordereau.findMany({
+        where: { id: { in: matches.map((m) => m.bordereauId) } },
+      });
+      const byId = new Map(bordereaux.map((b) => [b.id, b]));
+      const uniqueBordereaux = new Set(matches.map((match) => match.bordereauId));
+      if (uniqueBordereaux.size !== matches.length) {
+        throw new BadRequestException('Chaque bordereau ne peut apparaître qu’une fois dans un lettrage');
+      }
+      for (let index = 0; index < matches.length; index += 1) {
+        const match = matches[index];
+        const amount = matchAmounts[index];
+        await tx.$queryRaw`SELECT "id" FROM "Bordereau" WHERE "id" = ${match.bordereauId} FOR UPDATE`;
+        const locked = await tx.bordereau.findUnique({
+          where: { id: match.bordereauId },
+          include: { cedante: { select: { id: true } } },
+        });
+        if (!locked) throw new NotFoundException(`Bordereau ${match.bordereauId} introuvable`);
+        if (locked.statut === 'ACQUITTE' || locked.statut === 'ARCHIVE') {
+          throw new BadRequestException(`Le bordereau ${locked.numero} est déjà ${locked.statut === 'ACQUITTE' ? 'acquitté' : 'archivé'}`);
+        }
+        if (enc.cedanteId && locked.cedanteId !== enc.cedanteId) {
+          throw new BadRequestException('Bordereau incompatible avec la cédante de l’encaissement');
+        }
+        if (cedanteId && locked.cedanteId !== cedanteId) {
+          throw new BadRequestException('Bordereau incompatible avec la cédante demandée');
+        }
+        if (locked.currency !== enc.currency) {
+          throw new BadRequestException('Devise incompatible entre l’encaissement et le bordereau');
+        }
+        const remaining = toMillimes(locked.montantTotal ?? 0) - toMillimes(locked.montantRegle ?? 0);
+        if (amount > remaining) {
+          throw new BadRequestException(`Le montant lettré dépasse le solde restant du bordereau ${locked.numero}`);
+        }
+      }
+
+      const reference = await this.sequence.next('LETTRAGE', tx);
+      const residuel = encAmount - totalMatched;
+      const reassureur = reassureurCode
+        ? await tx.reassureur.findUnique({ where: { code: reassureurCode }, select: { id: true } })
+        : null;
+      if (reassureurCode && !reassureur) {
+        throw new BadRequestException(`Réassureur introuvable: ${reassureurCode}`);
+      }
+
       const l = await tx.lettrage.create({
         data: {
           reference,
           cedanteId,
           reassureurId: reassureur?.id,
           montantEncaisse: enc.montant,
-          montantLettre: totalMatched,
-          residuel,
-          isComplete: Math.abs(residuel) < 0.001,
+          montantLettre: millimesToString(totalMatched),
+          residuel: millimesToString(residuel),
+          isComplete: residuel === 0n,
           items: {
-            create: matches.map((m) => ({
+            create: matches.map((m, index) => ({
               bordereauId: m.bordereauId,
               encaissementId,
-              montant: m.montant,
+              montant: millimesToString(matchAmounts[index]),
               isLettre: true,
               lettreAt: new Date(),
             })),
@@ -114,18 +162,23 @@ export class LettrageService {
         include: { items: { include: { bordereau: true } } },
       });
 
-      for (const match of matches) {
+      for (let index = 0; index < matches.length; index += 1) {
+        const match = matches[index];
         const bdr = byId.get(match.bordereauId)!;
+        const item = l.items[index];
+        if (!item) throw new BadRequestException(`LettrageItem introuvable pour le bordereau ${bdr.numero}`);
 
         await tx.bordereauPayment.create({
           data: {
             bordereauId: match.bordereauId,
-            montant: match.montant,
-            modePaiement: PaymentMode.VIREMENT,
+            montant: millimesToString(matchAmounts[index]),
+            modePaiement: PaymentMode.COMPENSATION,
             datePaiement: enc.dateEncaissement,
             referenceBancaire: enc.reference,
             notes: `Lettrage ${reference}`,
             recordedByUserId: userId,
+            lettrageId: l.id,
+            lettrageItemId: item.id,
           },
         });
 
@@ -134,7 +187,7 @@ export class LettrageService {
           data: { montantRegle: { increment: match.montant } },
         });
 
-        if (Number(updated.montantRegle) >= Number(updated.montantTotal ?? bdr.montantTotal ?? 0) - 0.001) {
+        if (toMillimes(updated.montantRegle) === toMillimes(updated.montantTotal ?? 0)) {
           await tx.bordereau.update({ where: { id: match.bordereauId }, data: { statut: 'ACQUITTE' } });
         }
       }
@@ -146,7 +199,13 @@ export class LettrageService {
             action: 'LETTRAGE_CREATED',
             entityType: 'Lettrage',
             entityId: l.id,
-            after: { reference, encaissementId, totalMatched, residuel, bordereauIds: matches.map((m) => m.bordereauId) },
+            after: {
+              reference,
+              encaissementId,
+              totalMatched: millimesToString(totalMatched),
+              residuel: millimesToString(residuel),
+              bordereauIds: matches.map((m) => m.bordereauId),
+            },
           },
         });
       }

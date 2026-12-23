@@ -106,6 +106,7 @@ export function buildBordereauViewModel(b: any, { scale, now = new Date() }: Vie
     ...l,
     capitauxLineDisplay: formatCapitaux([l], scale),
     capitaux100Fmt: fmt(l.capitaux100),
+    primePourOrdreFmt: fmt(l.primePourOrdre),
     prime100Fmt: fmt(l.prime100),
     primeBruteFmt: fmt(l.primeBrute),
     prioriteFmt: fmt(l.priorite),
@@ -117,6 +118,7 @@ export function buildBordereauViewModel(b: any, { scale, now = new Date() }: Vie
     montantPaye100Fmt: fmt(l.montantPaye100),
     montantPartFmt: fmt(l.montantPart),
     sinistresPayesFmt: fmt(l.sinistresPayes),
+    recoursFmt: fmt(l.recours),
     partPctFmt: has(l.partPct) ? formatPercentFr(l.partPct) : '',
     tauxCessionFmt: has(l.tauxCession) ? formatPercentFr(l.tauxCession) : '',
     periodeLineDisplay: [l.periodeDebut ?? periodeDebut, l.periodeFin ?? periodeFin]
@@ -195,7 +197,16 @@ export function buildBordereauViewModel(b: any, { scale, now = new Date() }: Vie
     periodeDisplay: [periodStart, periodEnd].filter(Boolean).join(' — '),
     totals,
     soldeStatementFmt: formatAmountFr(millimesToString(statementBalance), scale),
-    soldeDirectionLabel: statementBalance > 0n ? 'CEDANTE DOIT' : statementBalance < 0n ? 'ARS DOIT' : 'EQUILIBRE',
+    soldeDirectionLabel: (() => {
+      switch (b.soldeDirection) {
+        case 'CEDANTE_DOIT': return 'CÉDANTE DOIT';
+        case 'ARS_DOIT': return 'ARS DOIT';
+        case 'ARS_DOIT_REASSUREUR': return 'ARS DOIT AU RÉASSUREUR';
+        case 'REASSUREUR_DOIT': return 'RÉASSUREUR DOIT';
+        case 'EQUILIBRE': return 'ÉQUILIBRÉ';
+        default: return statementBalance === 0n ? 'ÉQUILIBRÉ' : '';
+      }
+    })(),
     isInvoice: INVOICE_TYPES.has(b.type),
     isAjustement: b.type === 'FACTURE_PRIME_REASSURANCE_AJUSTEMENT',
     isCedante,

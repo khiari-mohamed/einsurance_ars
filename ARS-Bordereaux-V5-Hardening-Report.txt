@@ -1,0 +1,53 @@
+ARS — Bordereaux / Finance Integration V5 — Hardening Report
+Generated: 2026-12-23
+
+EXECUTIVE SUMMARY
+- Lettrage now requires a validated, bank-reconciled Encaissement.
+- Lettrage checks requested/Encaissement/Bordereau counterparty and currency ownership.
+- Lettrage locks/re-reads target Bordereaux and calculates remaining balances from locked fresh rows.
+- Open-item and Lettrage financial residual/remaining values use millimes where corrected.
+- Bank unreconciliation is blocked when active BordereauPayment allocations exist.
+- Prisma lettrageItem relation uses Restrict and the redundant normal index was removed.
+- Backend and frontend builds passed.
+- Focused tests passed: 51 passed, 2 skipped.
+- Prisma validate passed.
+- Migration status: 72 migrations found; configured local database schema up to date.
+- PostgreSQL concurrency/constraint and reversal tests were not run.
+
+CHANGES
+- server/src/modules/finances/lettrage.service.ts
+  - reconciled Encaissement eligibility
+  - counterparty/currency ownership checks
+  - movement and Bordereau locks
+  - fresh locked Bordereau re-read
+  - millime remaining/rest residual
+- server/src/modules/finances/bank-reconciliation.service.ts
+  - blocks unreconciliation while active BordereauPayment allocations exist
+- server/prisma/schema.prisma
+  - LettrageItem relation Restrict
+  - redundant lettrageItemId normal index removed
+- server/src/modules/finances/lettrage.service.spec.ts
+  - reconciled/rejected Encaissement and exact allocation tests
+
+VERIFICATION ACTUAL
+1. cd server && npx prisma generate && npm run build — PASS
+2. cd frontend && npm run build — PASS
+3. cd server && npx jest --runInBand src/modules/finances/lettrage.service.spec.ts src/modules/bordereaux — 51 passed, 2 skipped
+4. cd server && npx prisma validate — PASS
+5. cd server && npx prisma migrate status — 72 migrations, database schema up to date
+6. git diff --check — PASS
+7. PostgreSQL disposable concurrency/constraint suite — NOT RUN
+8. Reversal/cancellation suite — NOT RUN
+
+REMAINING
+- Direct/Lettrage lock order should receive a PostgreSQL deadlock/concurrency test.
+- Reconciliation unallocation test and transaction concurrency remain.
+- Reversal/cancellation remains.
+- Eligible movement/item selectors remain follow-up; frontend still needs careful UX review.
+- Decaissement through Lettrage remains not implemented.
+- Historical LettrageItem reconciliation/backfill remains to be determined.
+
+NOT CLAIMED
+- Production-ready.
+- PostgreSQL concurrency safe solely from unit tests/builds.
+- Database constraints validated against historical data.

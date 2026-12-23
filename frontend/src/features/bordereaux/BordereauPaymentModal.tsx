@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X, DollarSign } from 'lucide-react';
 import { bordereauxApi } from '../../api/bordereaux.api';
 import type { Bordereau, PaymentMode, PayDto } from '../../types/bordereau.types';
@@ -10,6 +10,8 @@ import DecimalInput from '../../components/ui/DecimalInput';
 import BordereauErrorBanner from './BordereauErrorBanner';
 import { PAYMENT_MODES } from './bordereau-constants';
 import { todayLocal, toErrorMessages } from './bordereau-helpers';
+import { financesApi } from '../../api/finances.api';
+import { DecaissementStatut } from '../../types/finance.types';
 
 interface Props { isOpen: boolean; onClose: () => void; bordereau: Bordereau }
 
@@ -33,6 +35,38 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
   const [referenceBancaire, setReferenceBancaire] = useState('');
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
+  const [encaissementId, setEncaissementId] = useState('');
+  const [decaissementId, setDecaissementId] = useState('');
+  const [lettrageItemId, setLettrageItemId] = useState('');
+
+  const encaissementsQuery = useQuery({
+    queryKey: ['eligible-bordereau-encaissements', bordereau.cedanteId ?? null],
+    queryFn: async () => (await financesApi.getEncaissements({ cedanteId: bordereau.cedanteId, limit: 100 })).data.data,
+  });
+  const decaissementsQuery = useQuery({
+    queryKey: ['eligible-bordereau-decaissements'],
+    queryFn: async () => (await financesApi.getDecaissements({ limit: 100 })).data.data,
+  });
+  const lettragesQuery = useQuery({
+    queryKey: ['eligible-bordereau-lettrage-items', bordereau.id],
+    queryFn: async () => (await financesApi.getLettrages({ limit: 100 })).data.data,
+  });
+  const eligibleEncaissements = (encaissementsQuery.data ?? []).filter((encaissement) =>
+    encaissement.isValidated
+    && Boolean(encaissement.validatedAt)
+    && Boolean(encaissement.validatedByUserId)
+    && encaissement.bankMovement?.isReconciled === true
+    && encaissement.currency === bordereau.currency
+    && (!bordereau.cedanteId || encaissement.cedanteId === bordereau.cedanteId));
+  const eligibleDecaissements = (decaissementsQuery.data ?? []).filter((decaissement) =>
+    decaissement.statut === DecaissementStatut.EXECUTE
+    && decaissement.bankMovement?.isReconciled === true
+    && decaissement.currency === bordereau.currency
+    && (!!bordereau.reassureurCode ? decaissement.reassureurCode === bordereau.reassureurCode : true));
+  const eligibleLettrageItems = (lettragesQuery.data ?? []).flatMap((lettrage) =>
+    (lettrage.items ?? [])
+      .filter((item) => item.bordereauId === bordereau.id && item.isLettre)
+      .map((item) => ({ item, lettrage })));
 
   const mode = PAYMENT_MODES.find((m) => m.value === modePaiement)!;
   const typed = toMillimes(montant);
@@ -66,6 +100,15 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
     if (mode.referenceRequired && !ref) problems.push(`La référence bancaire est requise pour un paiement par ${mode.label.toLowerCase()}.`);
     if (ref.length > 100) problems.push('La référence est limitée à 100 caractères.');
     if (notes.length > 1000) problems.push('Les notes sont limitées à 1000 caractères.');
+    if (modePaiement === 'COMPENSATION' && !lettrageItemId.trim()) {
+      problems.push('LettrageItem requis pour une compensation.');
+    }
+    if (modePaiement !== 'COMPENSATION' && !encaissementId.trim() && !decaissementId.trim()) {
+      problems.push('Encaissement ou décaissement requis.');
+    }
+    if (encaissementId.trim() && decaissementId.trim()) {
+      problems.push("Sélectionnez un encaissement ou un décaissement, pas les deux.");
+    }
     if (problems.length > 0) { setErrors(problems); return; }
 
     setErrors([]);
@@ -75,6 +118,9 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
       datePaiement,
       ...(ref && { referenceBancaire: ref }),
       ...(notes.trim() && { notes: notes.trim() }),
+      ...(encaissementId.trim() && { encaissementId: encaissementId.trim() }),
+      ...(decaissementId.trim() && { decaissementId: decaissementId.trim() }),
+      ...(lettrageItemId.trim() && { lettrageItemId: lettrageItemId.trim() }),
     });
   };
 
@@ -112,6 +158,44 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
+            {modePaiement === 'COMPENSATION' ? (
+              <div>
+                <label className="mb-2 block text-sm font-medium">LettrageItem <span className="text-destructive">*</span></label>
+                <select value={lettrageItemId} onChange={(event) => setLettrageItemId(event.target.value)} className={fieldCls} disabled={pending}>
+                  <option value="">Sélectionner un LettrageItem éligible</option>
+                  {eligibleLettrageItems.map(({ item, lettrage }) => (
+                    <option key={item.id} value={item.id}>
+                      {lettrage.reference} — {item.bordereauId} — {formatAmount(item.montant, bordereau.currency)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Encaissement</label>
+                  <select value={encaissementId} onChange={(event) => { setEncaissementId(event.target.value); setDecaissementId(''); }} className={fieldCls} disabled={pending}>
+                    <option value="">Sélectionner un encaissement éligible</option>
+                    {eligibleEncaissements.map((encaissement) => (
+                      <option key={encaissement.id} value={encaissement.id}>
+                        {encaissement.reference} — {formatAmount(encaissement.montant, encaissement.currency)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Décaissement</label>
+                  <select value={decaissementId} onChange={(event) => { setDecaissementId(event.target.value); setEncaissementId(''); }} className={fieldCls} disabled={pending}>
+                    <option value="">Sélectionner un décaissement éligible</option>
+                    {eligibleDecaissements.map((decaissement) => (
+                      <option key={decaissement.id} value={decaissement.id}>
+                        {decaissement.reference} — {formatAmount(decaissement.montant, decaissement.currency)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
             <div>
               <label className="mb-2 block text-sm font-medium">Montant du paiement <span className="text-destructive">*</span></label>
               <div className="relative">

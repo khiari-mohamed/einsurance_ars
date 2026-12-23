@@ -1,0 +1,57 @@
+ARS — Bordereaux / Finance Integration V5 — Hardening Implementation Report
+Generated: 2026-12-23
+
+EXECUTIVE SUMMARY
+- Lettrage ownership/currency checks implemented.
+- Lettrage re-locks/re-reads Bordereaux and uses fresh balances.
+- Direct pay and Lettrage use shared contract mutation lock; direct/Lettrage movement locking added.
+- LettrageItem trigger strengthened for parent Lettrage, amount and Bordereau consistency.
+- LettrageItem mutation guard prevents changing canonical fields after projection exists.
+- Bank unreconciliation blocked with active allocations.
+- Prisma relation Restrict and redundant index removed.
+- Direct payment frontend now uses eligible Encaissement/Decaissement selectors.
+- Compensation frontend uses LettrageItem selector instead of raw ID.
+- Backend build PASS.
+- Frontend build PASS.
+- Focused tests: 51 passed, 2 skipped.
+- Prisma validate PASS.
+- 73 migrations found; configured local database schema up to date.
+- git diff --check PASS (line-ending warnings only).
+- PostgreSQL concurrency/constraint and reversal suites NOT RUN.
+- Decaissement through Lettrage and historical backfill remain follow-up/blockers.
+
+ENVIRONMENT CHECK
+- COMPTABILITE_INTEGRITY_TEST_DATABASE_URL is neither set in the process nor in server/.env.
+- Disposable PostgreSQL concurrency/constraint suite could not be executed from this environment.
+
+CHANGED FILES
+- server/src/modules/finances/lettrage.service.ts
+- server/src/modules/finances/bank-reconciliation.service.ts
+- server/src/modules/finances/lettrage.service.spec.ts
+- server/src/modules/bordereaux/bordereaux.service.ts
+- server/prisma/schema.prisma
+- server/prisma/migrations/20261223100000_bordereau_v5_hardening/migration.sql
+- frontend/src/features/bordereaux/BordereauPaymentModal.tsx
+- frontend/src/types/finance.types.ts
+- server/src/modules/finances/finances.service.ts
+
+ACTUAL VERIFICATION
+cd server && npx prisma generate && npm run build — PASS
+cd frontend && npm run build — PASS
+cd server && npx jest --runInBand src/modules/finances/lettrage.service.spec.ts src/modules/bordereaux — 51 passed, 2 skipped
+cd server && npx prisma validate — PASS
+cd server && npx prisma migrate deploy — V5 migration applied
+cd server && npx prisma migrate status — 73 migrations, up to date
+git diff --check — PASS
+
+NOT RUN
+- PostgreSQL disposable concurrency suite
+- Database constraint historical-row reconciliation/validation
+- Reversal/cancellation suites
+- Decaissement-through-Lettrage flow
+
+NOT CLAIMED
+- Production-ready
+- Deadlock/concurrency proven by unit tests alone
+- Reversals safe
+
