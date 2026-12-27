@@ -70,6 +70,16 @@ export class CreateBordereauDto {
   @IsOptional() @IsUUID() cedanteId?: string;
   @IsOptional() @Trim() @IsString() @MaxLength(50) reassureurCode?: string;
   @IsOptional() @IsInt() @Min(1980) @Max(2100) anneeSurvenance?: number;
+  @IsOptional() @IsInt() @Min(1980) @Max(2100) anneeSouscription?: number;
+  @IsOptional() @IsInt() @Min(1980) @Max(2100) exercice?: number;
+  @IsOptional() @Trim() @IsString() @MaxLength(100) periodeLibelle?: string;
+  @RateField() ordrePct?: number | string;
+  @IsOptional() @Trim() @IsString() @MaxLength(100) referenceDossier?: string;
+  @IsOptional() @Trim() @IsString() @MaxLength(100) numeroCompteExterne?: string;
+  @IsOptional() @IsDateString() dateInception?: string;
+  @IsOptional() @IsDateString() dateSurvenance?: string;
+  @IsOptional() @Trim() @IsString() @MaxLength(255) businessLibelle?: string;
+  @IsOptional() @Trim() @IsString() @MaxLength(255) classeLibelle?: string;
   @IsOptional() @IsDateString() datePeriodeDebut?: string;
   @IsOptional() @IsDateString() datePeriodeFin?: string;
   @IsOptional() @IsDateString() dateLimitePaiement?: string;

@@ -1,0 +1,136 @@
+ARS — Bordereaux V6 — Final Implementation Report
+Generated: 2026-12-27
+
+EXECUTIVE SUMMARY
+V6 implements the remaining directly verifiable document, claim-header,
+settlement-direction, exact-money and bank-reconciliation fixes in the live
+checkout. Unsupported PDF types now fail closed. Claim headers and
+commission-only statement rows are source-anchored. Lettrage and direct
+payments enforce counterparty/currency/direction and exact millimes.
+New database triggers enforce compensation payment references and
+LettrageItem immutability after projection.
+
+CHANGED FILES
+- frontend/src/components/ui/DecimalInput.tsx
+- frontend/src/lib/decimal.ts
+- frontend/src/lib/bordereau-money.ts
+- frontend/src/features/bordereaux/BordereauCreateModal.tsx
+- frontend/src/features/bordereaux/BordereauLinesEditor.tsx
+- frontend/src/features/bordereaux/BordereauPaymentModal.tsx
+- frontend/src/features/bordereaux/bordereau-lines.ts
+- frontend/src/features/finances/LettrageView.tsx
+- frontend/src/types/bordereau.types.ts
+- frontend/src/types/finance.types.ts
+- server/src/modules/bordereaux/bordereaux.service.ts
+- server/src/modules/bordereaux/bordereau-calc.ts
+- server/src/modules/bordereaux/bordereau-calc.spec.ts
+- server/src/modules/bordereaux/bordereau-output.utils.ts
+- server/src/modules/bordereaux/bordereau-output.spec.ts
+- server/src/modules/bordereaux/dto/create-bordereau.dto.ts
+- server/src/modules/finances/bank-reconciliation.service.ts
+- server/src/modules/finances/lettrage.service.ts
+- server/src/modules/finances/lettrage.service.spec.ts
+- server/src/templates/bordereau-claim-payment.hbs
+- server/prisma/migrations/20261227120000_bordereaux_v6_hardening/migration.sql
+
+IMPLEMENTED FINDINGS
+
+V6-F06 Unsupported templates:
+- resolveTemplate rejects unsupported type instead of falling back to cession.
+- createInternal rejects unsupported type before document creation.
+
+V6-F07 Annual SAP:
+- Not implemented: no approved PDF/generation source exists. The type remains explicitly
+  unsupported in the live create/generate path.
+
+V6-F08 Treaty statement source aggregation:
+- Remains manual. No approved source-aggregation workflow was invented.
+
+V6-F09 Commission-only statement row:
+- isStatementLine includes commissionCedante in server and frontend.
+- A commission-only row is recognized as debit and is included in DEBIT/CREDIT totals.
+
+V6-F10 Claim header provenance:
+- DTO, CreateInput, Prisma create/update and PDF view-model expose:
+  anneeSouscription, referenceDossier, numeroCompteExterne, dateInception,
+  dateSurvenance, businessLibelle, classeLibelle.
+- Claim PDF template displays these fields.
+- Generator derives reference, underwriting year, inception, DOL, business and class
+  from persisted claim/Affaire data where available. Multi-claim ambiguity remains
+  an ARS business decision and is not guessed.
+
+V6-F11 Lettrage cédante/reinsurer direction:
+- Lettrage requires Encaissement partyType CEDANTE and a matching cedante.
+- Reinsurer-side and CESSION_REASSUREUR Bordereaux are rejected.
+
+V6-F12 Direct payment direction:
+- Encaissement payment rejects reinsurer-side Bordereaux.
+- Decaissement payment rejects cédante-side Bordereaux.
+- Counterparty, party type and currency are checked.
+
+V6-F13 Compensation double count:
+- LettrageItem is canonical for compensation.
+- Direct and Lettrage allocation usage is rechecked in the movement.
+- Direct branch rejects an existing LettrageItem allocation for the same Bordereau/movement.
+
+V6-F14 Bank reconciliation matching:
+- reconcile/reconcileDecaissement lock Encaissement/Decaissement and BankMovement,
+  verify movement type, exact currency and exact amount.
+- Duplicate movement-to-record linkage is rejected.
+- unreconcile locks BankMovement/linked finance records and blocks active allocations,
+  including LettrageItem projections.
+
+V6-F15 Exact frontend money:
+- Payment modal uses exact string/BigInt mode.
+- Line sum uses exact millimes.
+- Lettrage UI uses exact DecimalInput and millime total.
+- Legacy display-only Number checks remain outside financial persistence.
+
+V6-F16 Statement classification:
+- Fixed in backend and frontend.
+
+V6-F17 Eligible payment selector:
+- Direct payment modal filters validated/reconciled/currency/counterparty movements.
+- Lettrage modal lists eligible reconciled Encaissements for the selected cédante.
+- Pagination/exhausted-movement filtering remains follow-up.
+
+V6-F18 Accounting side effect:
+- Live code creates a BROUILLON facultative accounting journal after Bordereau commit.
+- This remains an ARS trigger-policy decision (generation vs validation/issuance).
+
+V6-F19 Replacement accounting:
+- Existing replacement reconciliation code remains. Dedicated PostgreSQL/accounting
+  integration test not run.
+
+DATABASE VERIFICATION
+- Migration 20261227120000_bordereaux_v6_hardening applied locally.
+- Prisma migration status: 74 migrations, database schema up to date.
+- Live DB triggers:
+  ars_bordereau_payment_reference_guard
+  ars_bordereau_payment_direction_guard
+  ars_letrrage_item_payment_immutability_guard
+
+ACTUAL VERIFICATION
+- Server build: PASS
+- Frontend build: PASS
+- Focused tests: 53 passed, 2 skipped
+- Prisma validate: PASS
+- Migration status: PASS
+- git diff --check: PASS
+- Unsupported PDF test: PASS
+- Commission-only statement test: PASS
+- Lettrage cédante/currency tests: PASS
+
+NOT RUN
+- PostgreSQL disposable concurrency suite
+- Reversal/cancellation integration suite
+- Historical LettrageItem backfill reconciliation
+- Actual PDF visual approval
+- Decaissement-through-Lettrage
+- Full frontend browser flow
+
+NOT CLAIMED
+- Production-ready
+- SAP/treaty source aggregation complete
+- Accounting trigger policy confirmed
+- PDF legal approval

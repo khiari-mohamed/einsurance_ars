@@ -1,26 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
-import { parseDecimalInput } from '../../lib/decimal';
+import { parseDecimalInput, parseDecimalInputExact } from '../../lib/decimal';
 
 interface DecimalInputProps {
-  value: number | null | undefined;
-  onChange: (value: number | undefined) => void;
+  value: number | string | null | undefined;
+  onChange?: (value: number | undefined) => void;
   className?: string;
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
   list?: string;
+  exact?: boolean;
+  onExactChange?: (value: string | undefined) => void;
 }
 
 // digits, spaces and separators only (the parser validates the final shape)
 const ALLOWED = /^-?[\d\s\u00A0\u202F.,]*$/;
-const toText = (v: number | null | undefined) =>
+const toText = (v: number | string | null | undefined) =>
   v === null || v === undefined ? '' : String(v).replace('.', ',');
 
 export default function DecimalInput({
-  value, onChange, className, placeholder, disabled, required, list,
+  value, onChange, className, placeholder, disabled, required, list, exact = false, onExactChange,
 }: DecimalInputProps) {
   const [text, setText] = useState<string>(toText(value));
-  const lastEmitted = useRef<number | undefined>(value ?? undefined);
+  const lastEmitted = useRef<number | string | undefined>(value ?? undefined);
 
   // Re-sync only when the parent changed the value for a reason other than typing
   useEffect(() => {
@@ -46,9 +48,15 @@ export default function DecimalInput({
         const raw = e.target.value;
         if (!ALLOWED.test(raw)) return;
         setText(raw);
+        if (exact) {
+          const parsedExact = parseDecimalInputExact(raw);
+          lastEmitted.current = parsedExact;
+          onExactChange?.(parsedExact);
+          return;
+        }
         const parsed = parseDecimalInput(raw);
         lastEmitted.current = parsed;
-        onChange(parsed);
+        onChange?.(parsed);
       }}
     />
   );

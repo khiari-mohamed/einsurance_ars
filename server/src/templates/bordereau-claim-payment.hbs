@@ -39,7 +39,7 @@
 {{#if bordereau.isAnnule}}<div class="replacement">ANNULÉ{{#if bordereau.replacedByNumero}} — remplacé par {{bordereau.replacedByNumero}}{{/if}}</div>{{/if}}
 <div class="header">
   <div><div class="brand">ARS</div><div class="subtitle">Réassurance Tunisie</div></div>
-  <div><div class="title">BORDEREAU DE SINISTRES RÉGLÉS</div><div class="ref">N° {{bordereau.numero}} — Émis le {{generatedAt}}{{#if bordereau.formRef}} — {{bordereau.formRef}}{{/if}}</div></div>
+  <div><div class="title">BORDEREAU DE SINISTRES RÉGLÉS</div><div class="ref">N° {{bordereau.numero}} — Émis le {{generatedAt}}{{#if bordereau.referenceDossierDisplay}} — REF {{bordereau.referenceDossierDisplay}}{{/if}}{{#if bordereau.numeroCompteExterneDisplay}} — Account N° {{bordereau.numeroCompteExterneDisplay}}{{/if}}{{#if bordereau.formRef}} — {{bordereau.formRef}}{{/if}}</div></div>
   <div style="text-align:right"><div>{{default company.raisonSociale 'ARS Réassurance'}}</div><div class="subtitle">MF: {{default company.matriculeFiscal '—'}}</div></div>
 </div>
 <div class="parties">
@@ -51,6 +51,11 @@
 </div>
 <div class="meta">
   <div class="party"><div class="label">Année de survenance</div><div class="value">{{default bordereau.anneeSurvenance '—'}}</div></div>
+  <div class="party"><div class="label">U/W year</div><div class="value">{{default bordereau.anneeSouscriptionDisplay '—'}}</div></div>
+  <div class="party"><div class="label">Inception date</div><div class="value">{{default bordereau.dateInceptionDisplay '—'}}</div></div>
+  <div class="party"><div class="label">DOL</div><div class="value">{{default bordereau.dateSurvenanceDisplay '—'}}</div></div>
+  <div class="party"><div class="label">Business</div><div class="value">{{default bordereau.businessLibelleDisplay '—'}}</div></div>
+  <div class="party"><div class="label">Class</div><div class="value">{{default bordereau.classeLibelleDisplay '—'}}</div></div>
   <div class="party"><div class="label">Période de règlement du</div><div class="value">{{formatDate bordereau.periodeDebutDisplay}}</div></div>
   <div class="party"><div class="label">Au</div><div class="value">{{formatDate bordereau.periodeFinDisplay}}</div></div>
   <div class="party"><div class="label">Capitaux assurés</div><div class="value">{{default bordereau.capitauxDisplay 'AS PLACEMENT DETAILS'}}</div></div>

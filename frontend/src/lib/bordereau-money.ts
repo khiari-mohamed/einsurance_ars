@@ -71,10 +71,12 @@ export function formatRate(value: MoneyValue, fallback = '—'): string {
 }
 
 /** true when a typed number carries more than `scale` decimals (it would be silently rounded by the server). */
-export function hasTooManyDecimals(value: number | null | undefined, scale = 3): boolean {
-  if (value === null || value === undefined || !Number.isFinite(value)) return false;
-  const factor = 10 ** scale;
-  return Math.abs(value * factor - Math.round(value * factor)) > 1e-6;
+export function hasTooManyDecimals(value: MoneyValue, scale = 3): boolean {
+  if (value === null || value === undefined || value === '') return false;
+  const text = String(value).trim().replace(',', '.');
+  const match = /^-?\d+(?:\.(\d*))?$/.exec(text);
+  if (!match) return true;
+  return (match[1]?.length ?? 0) > scale;
 }
 
 /** Exact decimal string to send over the wire. */
@@ -124,9 +126,9 @@ export type CalcLine = Partial<Record<string, MoneyValue>>;
 const m = (line: CalcLine, field: string): bigint | undefined => toMillimes(line[field]);
 const mz = (line: CalcLine, field: string): bigint => m(line, field) ?? ZERO;
 
-/** A statement line is one that uses a DEBIT/CREDIT column other than the commission. */
+/** A statement line uses a configured DEBIT/CREDIT column, including commission. */
 export function isStatementLine(line: CalcLine): boolean {
-  return [...CREDIT_COLUMNS, ...DEBIT_COLUMNS.filter((c) => c !== 'commissionCedante')]
+  return [...CREDIT_COLUMNS, ...DEBIT_COLUMNS]
     .some((c) => (m(line, c) ?? ZERO) !== ZERO);
 }
 

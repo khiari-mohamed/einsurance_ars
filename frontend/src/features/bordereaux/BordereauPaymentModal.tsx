@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X, DollarSign } from 'lucide-react';
 import { bordereauxApi } from '../../api/bordereaux.api';
 import type { Bordereau, PaymentMode, PayDto } from '../../types/bordereau.types';
-import { formatAmount, formatMillimes, hasTooManyDecimals, toMillimes, toWireNumber } from '../../lib/bordereau-money';
+import { formatAmount, formatMillimes, toMillimes, toWireNumber } from '../../lib/bordereau-money';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import DecimalInput from '../../components/ui/DecimalInput';
@@ -29,7 +29,8 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
     return rest > ZERO ? rest : ZERO;
   })();
 
-  const [montant, setMontant] = useState<number | undefined>(() => (outstanding > ZERO ? Number(formatMillimes(outstanding).replace(/[^\d,-]/g, '').replace(',', '.')) : undefined));
+  const [montant, setMontant] = useState<string | undefined>(() =>
+    outstanding > ZERO ? `${outstanding / BigInt(1000)}.${String(outstanding % BigInt(1000)).padStart(3, '0')}` : undefined);
   const [modePaiement, setModePaiement] = useState<PaymentMode>('VIREMENT');
   const [datePaiement, setDatePaiement] = useState(todayLocal());
   const [referenceBancaire, setReferenceBancaire] = useState('');
@@ -92,7 +93,6 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
     e.preventDefault();
     const problems: string[] = [];
     if (typed === undefined || typed <= ZERO) problems.push('Le montant doit être supérieur à 0.');
-    else if (hasTooManyDecimals(montant, 3)) problems.push('Le montant ne peut pas avoir plus de 3 décimales.');
     else if (typed > outstanding) problems.push(`Le paiement dépasse le solde restant (${formatAmount(formatMillimes(outstanding).replace(/\s/g, '').replace(',', '.'), bordereau.currency)}).`);
     if (!datePaiement) problems.push('La date de paiement est requise.');
     else if (datePaiement > todayLocal()) problems.push('La date de paiement ne peut pas être dans le futur.');
@@ -199,7 +199,14 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
             <div>
               <label className="mb-2 block text-sm font-medium">Montant du paiement <span className="text-destructive">*</span></label>
               <div className="relative">
-                <DecimalInput value={montant} onChange={setMontant} disabled={pending} required className={`${fieldCls} pr-16 text-right tabular-nums`} />
+                <DecimalInput
+                  value={montant}
+                  exact
+                  onExactChange={setMontant}
+                  disabled={pending}
+                  required
+                  className={`${fieldCls} pr-16 text-right tabular-nums`}
+                />
                 <span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground">{bordereau.currency}</span>
               </div>
               {isPartial && typed !== undefined && (

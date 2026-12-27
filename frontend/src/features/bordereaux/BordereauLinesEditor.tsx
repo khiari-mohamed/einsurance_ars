@@ -22,12 +22,12 @@ const inputCls = 'w-full rounded-2xl border border-border bg-background px-2 py-
 const labelCls = 'mb-0.5 block text-xs text-muted-foreground';
 
 function Money({ label, value, onChange, disabled, hint }: {
-  label: string; value: number | undefined; onChange: (v: number | undefined) => void; disabled?: boolean; hint?: string;
+  label: string; value: number | string | undefined; onChange: (v: number | string | undefined) => void; disabled?: boolean; hint?: string;
 }) {
   return (
     <div>
       <label className={labelCls}>{label}</label>
-      <DecimalInput value={value} onChange={onChange} disabled={disabled} className={`${inputCls} text-right tabular-nums`} placeholder={hint} />
+      <DecimalInput value={value} exact onExactChange={onChange} disabled={disabled} className={`${inputCls} text-right tabular-nums`} placeholder={hint} />
     </div>
   );
 }
@@ -47,7 +47,7 @@ export default function BordereauLinesEditor({ type, currency, lines, onChange, 
 
   const patch = (index: number, change: Partial<LineForm>) =>
     onChange(lines.map((l, i) => (i === index ? { ...l, ...change } : l)));
-  const setNum = (index: number, key: NumKey, value: number | undefined) =>
+  const setNum = (index: number, key: NumKey, value: number | string | undefined) =>
     onChange(lines.map((l, i) => (i === index ? { ...l, num: { ...l.num, [key]: value } } : l)));
   const addLine = () => { if (lines.length < MAX_LINES) onChange([...lines, emptyLineForm()]); };
   const removeLine = (index: number) => onChange(lines.length > 1 ? lines.filter((_, i) => i !== index) : [emptyLineForm()]);
@@ -62,8 +62,8 @@ export default function BordereauLinesEditor({ type, currency, lines, onChange, 
   /** line gross / commissions := sum of its instalments */
   const sumFromInstallments = (li: number) => {
     const rows = lines[li].installments;
-    const total = (pick: (i: InstallmentForm) => number | undefined) =>
-      Number(millimesToDecimalString(rows.reduce((s, i) => s + (toMillimes(pick(i)) ?? BigInt(0)), BigInt(0))));
+    const total = (pick: (i: InstallmentForm) => number | string | undefined) =>
+      millimesToDecimalString(rows.reduce((s, i) => s + (toMillimes(pick(i)) ?? BigInt(0)), BigInt(0)));
     onChange(lines.map((l, i) => (i === li ? {
       ...l,
       num: {

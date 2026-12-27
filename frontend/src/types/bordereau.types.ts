@@ -138,6 +138,16 @@ export interface Bordereau {
 
   affaireId?: string;
   anneeSurvenance?: number | null;
+  anneeSouscription?: number | null;
+  exercice?: number | null;
+  periodeLibelle?: string | null;
+  ordrePct?: number | string | null;
+  referenceDossier?: string | null;
+  numeroCompteExterne?: string | null;
+  dateInception?: string | null;
+  dateSurvenance?: string | null;
+  businessLibelle?: string | null;
+  classeLibelle?: string | null;
   affaire?: { numero: string; type: string };
   situationId?: string;
 
@@ -187,6 +197,16 @@ export interface CreateBordereauDto {
   cedanteId?: string;
   reassureurCode?: string;
   anneeSurvenance?: number;
+  anneeSouscription?: number;
+  exercice?: number;
+  periodeLibelle?: string;
+  ordrePct?: number | string;
+  referenceDossier?: string;
+  numeroCompteExterne?: string;
+  dateInception?: string;
+  dateSurvenance?: string;
+  businessLibelle?: string;
+  classeLibelle?: string;
   datePeriodeDebut?: string;
   datePeriodeFin?: string;
   dateLimitePaiement?: string;

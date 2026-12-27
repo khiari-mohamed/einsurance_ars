@@ -384,7 +384,7 @@ export interface CreateOrdrePaiementInput {
   signataires?: string[];
 }
 
-export interface LettrageMatchInput { bordereauId: string; montant: number }
+export interface LettrageMatchInput { bordereauId: string; montant: number | string }
 export interface CreateLettrageInput {
   encaissementId: string;
   matches: LettrageMatchInput[];

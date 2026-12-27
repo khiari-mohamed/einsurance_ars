@@ -118,6 +118,12 @@ describe('bordereau-calc', () => {
       expect(computeTotals('SITUATION_TRAITE', [l]).soldeSigned).toBe('1000.000');
     });
 
+    it('recognizes a commission-only debit statement row', () => {
+      const l = stmt({ commissionCedante: 125.500 });
+      expect(computeTotals('SITUATION_TRAITE', [l]).soldeSigned).toBe('-125.500');
+      expect(computeTotals('SITUATION_TRAITE', [l]).soldeDirection).toBe('CEDANTE_DOIT');
+    });
+
     it('rejects mixing statement-shaped and invoice-shaped lines', () => {
       const a = stmt({ primesCedees: 100 });
       const b = normaliseLine('SITUATION_TRAITE', { libelle: 'x', primeBrute: 50 }, 3);

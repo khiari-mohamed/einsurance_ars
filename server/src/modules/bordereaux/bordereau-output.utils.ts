@@ -12,6 +12,23 @@ export const PLACEMENT_DETAILS_FALLBACK = 'AS PLACEMENT DETAILS';
 
 const has = (v: unknown) => v !== null && v !== undefined && v !== '';
 
+export type BordereauTemplateName = 'bordereau-cession' | 'bordereau-traite' | 'bordereau-releve' | 'bordereau-claim-payment';
+
+export function isApprovedBordereauTemplateType(type: string): boolean {
+  return [
+    'CESSION_CEDANTE',
+    'CESSION_REASSUREUR',
+    'SITUATION_TRAITE',
+    'FACTURE_DEPOT_PRIME',
+    'FACTURE_PRIME_REASSURANCE_DEPOT',
+    'FACTURE_PRIME_REASSURANCE_AJUSTEMENT',
+    'ETAT_DE_TRANSFERT',
+    'SINISTRE_FACULTATIVE',
+    'NOTE_DE_CREDIT',
+    'SITUATION_FINANCIERE',
+  ].includes(type);
+}
+
 /**
  * Total insured capital at 100%, formatted for print ("150 000,000"), or the client's literal
  * "AS PLACEMENT DETAILS" when no capital is recorded (as on the 2024 scan).
@@ -176,6 +193,13 @@ export function buildBordereauViewModel(b: any, { scale, now = new Date() }: Vie
   return {
     ...b,
     lines: lineModels,
+    referenceDossierDisplay: b.referenceDossier ?? null,
+    numeroCompteExterneDisplay: b.numeroCompteExterne ?? null,
+    dateInceptionDisplay: b.dateInception ? formatDateFr(b.dateInception) : '',
+    dateSurvenanceDisplay: b.dateSurvenance ? formatDateFr(b.dateSurvenance) : '',
+    anneeSouscriptionDisplay: b.anneeSouscription ?? b.exercice ?? null,
+    businessLibelleDisplay: b.businessLibelle ?? '',
+    classeLibelleDisplay: b.classeLibelle ?? '',
 
     // ── backward-compatible display fields ──────────────────────────────
     assureDisplay:

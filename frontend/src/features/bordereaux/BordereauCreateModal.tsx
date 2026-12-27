@@ -129,6 +129,9 @@ export default function BordereauCreateModal({ isOpen, onClose }: Props) {
     if (formData.anneeSurvenance !== undefined && (formData.anneeSurvenance < 1980 || formData.anneeSurvenance > 2100)) {
       problems.unshift("L'année de survenance doit être comprise entre 1980 et 2100.");
     }
+    if (formData.anneeSouscription !== undefined && (formData.anneeSouscription < 1980 || formData.anneeSouscription > 2100)) {
+      problems.unshift("L'année de souscription doit être comprise entre 1980 et 2100.");
+    }
     if ((formData.notes ?? '').length > 2000) problems.unshift('Les notes sont limitées à 2000 caractères.');
     if (problems.length > 0) { setErrors(problems); return; }
 
@@ -142,6 +145,16 @@ export default function BordereauCreateModal({ isOpen, onClose }: Props) {
     if (formData.affaireId) dto.affaireId = formData.affaireId;
     if (needsReassureur && formData.reassureurCode) dto.reassureurCode = formData.reassureurCode;
     if (isClaim && formData.anneeSurvenance !== undefined) dto.anneeSurvenance = formData.anneeSurvenance;
+    if (formData.anneeSouscription !== undefined) dto.anneeSouscription = formData.anneeSouscription;
+    if (formData.exercice !== undefined) dto.exercice = formData.exercice;
+    if (formData.periodeLibelle) dto.periodeLibelle = formData.periodeLibelle;
+    if (formData.ordrePct !== undefined) dto.ordrePct = formData.ordrePct;
+    if (formData.referenceDossier) dto.referenceDossier = formData.referenceDossier;
+    if (formData.numeroCompteExterne) dto.numeroCompteExterne = formData.numeroCompteExterne;
+    if (formData.dateInception) dto.dateInception = formData.dateInception;
+    if (formData.dateSurvenance) dto.dateSurvenance = formData.dateSurvenance;
+    if (formData.businessLibelle) dto.businessLibelle = formData.businessLibelle;
+    if (formData.classeLibelle) dto.classeLibelle = formData.classeLibelle;
     if (formData.datePeriodeDebut) dto.datePeriodeDebut = formData.datePeriodeDebut;
     if (formData.datePeriodeFin) dto.datePeriodeFin = formData.datePeriodeFin;
     if (formData.dateLimitePaiement) dto.dateLimitePaiement = formData.dateLimitePaiement;
@@ -221,6 +234,39 @@ export default function BordereauCreateModal({ isOpen, onClose }: Props) {
                 </div>
               )}
             </div>
+
+            {isClaim && (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Année de souscription</label>
+                  <input type="number" min={1980} max={2100} disabled={locked} value={formData.anneeSouscription ?? ''} onChange={(e) => setFormData({ ...formData, anneeSouscription: e.target.value ? Number(e.target.value) : undefined })} className={fieldCls} />
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Référence dossier</label>
+                  <input maxLength={100} disabled={locked} value={formData.referenceDossier ?? ''} onChange={(e) => setFormData({ ...formData, referenceDossier: e.target.value || undefined })} className={fieldCls} />
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Account N°</label>
+                  <input maxLength={100} disabled={locked} value={formData.numeroCompteExterne ?? ''} onChange={(e) => setFormData({ ...formData, numeroCompteExterne: e.target.value || undefined })} className={fieldCls} />
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Date d’inception</label>
+                  <input type="date" disabled={locked} value={formData.dateInception ?? ''} onChange={(e) => setFormData({ ...formData, dateInception: e.target.value || undefined })} className={fieldCls} />
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Date des faits (DOL)</label>
+                  <input type="date" disabled={locked} value={formData.dateSurvenance ?? ''} onChange={(e) => setFormData({ ...formData, dateSurvenance: e.target.value || undefined })} className={fieldCls} />
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Business</label>
+                  <input maxLength={255} disabled={locked} value={formData.businessLibelle ?? ''} onChange={(e) => setFormData({ ...formData, businessLibelle: e.target.value || undefined })} className={fieldCls} placeholder="Business" />
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Classe</label>
+                  <input maxLength={255} disabled={locked} value={formData.classeLibelle ?? ''} onChange={(e) => setFormData({ ...formData, classeLibelle: e.target.value || undefined })} className={fieldCls} placeholder="Classe" />
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>

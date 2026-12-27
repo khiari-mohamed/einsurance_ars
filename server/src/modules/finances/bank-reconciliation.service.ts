@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { FinancialMovementType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ImportBankMovementDto } from './dto/import-bank-movement.dto';
+import { toMillimes } from '../../utils/money.util';
+import { acquireContractMutationLock } from '../affaires/affaire-mutation-lock';
 
 @Injectable()
 export class BankReconciliationService {
@@ -57,34 +59,88 @@ export class BankReconciliationService {
   }
 
   async reconcile(encaissementId: string, bankMovementId: string) {
-    await this.prisma.$transaction([
-      this.prisma.encaissement.update({ where: { id: encaissementId }, data: { bankMovementId } }),
-      this.prisma.bankMovement.update({ where: { id: bankMovementId }, data: { isReconciled: true, reconciledAt: new Date() } }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      await acquireContractMutationLock(tx);
+      await tx.$queryRaw`SELECT "id" FROM "Encaissement" WHERE "id" = ${encaissementId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "BankMovement" WHERE "id" = ${bankMovementId} FOR UPDATE`;
+      const enc = await tx.encaissement.findUnique({ where: { id: encaissementId } });
+      const movement = await tx.bankMovement.findUnique({ where: { id: bankMovementId } });
+      if (!enc) throw new NotFoundException('Encaissement introuvable');
+      if (!movement) throw new NotFoundException('Mouvement bancaire introuvable');
+      if (movement.type !== 'ENCAISSEMENT') throw new BadRequestException('Le mouvement bancaire n’est pas un encaissement');
+      if (movement.currency !== enc.currency) throw new BadRequestException('Devise incompatible entre encaissement et mouvement bancaire');
+      if (toMillimes(movement.montant) !== toMillimes(enc.montant)) {
+        throw new BadRequestException('Montant incompatible entre encaissement et mouvement bancaire');
+      }
+      if (enc.bankMovementId && enc.bankMovementId !== bankMovementId) {
+        throw new BadRequestException('Encaissement déjà rapproché avec un autre mouvement');
+      }
+      const alreadyLinked = await tx.encaissement.findFirst({
+        where: { bankMovementId, id: { not: encaissementId } },
+        select: { id: true },
+      });
+      if (alreadyLinked) throw new BadRequestException('Mouvement bancaire déjà rapproché avec un autre encaissement');
+      await tx.encaissement.update({ where: { id: encaissementId }, data: { bankMovementId } });
+      await tx.bankMovement.update({ where: { id: bankMovementId }, data: { isReconciled: true, reconciledAt: new Date() } });
+    });
     return { message: 'Rapprochement effectué' };
   }
 
   async reconcileDecaissement(decaissementId: string, bankMovementId: string) {
-    await this.prisma.$transaction([
-      this.prisma.decaissement.update({ where: { id: decaissementId }, data: { bankMovementId } }),
-      this.prisma.bankMovement.update({ where: { id: bankMovementId }, data: { isReconciled: true, reconciledAt: new Date() } }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      await acquireContractMutationLock(tx);
+      await tx.$queryRaw`SELECT "id" FROM "Decaissement" WHERE "id" = ${decaissementId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "BankMovement" WHERE "id" = ${bankMovementId} FOR UPDATE`;
+      const dec = await tx.decaissement.findUnique({ where: { id: decaissementId } });
+      const movement = await tx.bankMovement.findUnique({ where: { id: bankMovementId } });
+      if (!dec) throw new NotFoundException('Décaissement introuvable');
+      if (!movement) throw new NotFoundException('Mouvement bancaire introuvable');
+      if (movement.type !== 'DECAISSEMENT') throw new BadRequestException('Le mouvement bancaire n’est pas un décaissement');
+      if (movement.currency !== dec.currency) throw new BadRequestException('Devise incompatible entre décaissement et mouvement bancaire');
+      if (toMillimes(movement.montant) !== toMillimes(dec.montant)) {
+        throw new BadRequestException('Montant incompatible entre décaissement et mouvement bancaire');
+      }
+      if (dec.bankMovementId && dec.bankMovementId !== bankMovementId) {
+        throw new BadRequestException('Décaissement déjà rapproché avec un autre mouvement');
+      }
+      const alreadyLinked = await tx.decaissement.findFirst({
+        where: { bankMovementId, id: { not: decaissementId } },
+        select: { id: true },
+      });
+      if (alreadyLinked) throw new BadRequestException('Mouvement bancaire déjà rapproché avec un autre décaissement');
+      await tx.decaissement.update({ where: { id: decaissementId }, data: { bankMovementId } });
+      await tx.bankMovement.update({ where: { id: bankMovementId }, data: { isReconciled: true, reconciledAt: new Date() } });
+    });
     return { message: 'Rapprochement effectué' };
   }
 
   async unreconcile(bankMovementId: string) {
-    const movement = await this.prisma.bankMovement.findUnique({
-      where: { id: bankMovementId },
-      include: { encaissements: true, decaissements: true },
-    });
-    if (!movement) throw new NotFoundException('Mouvement bancaire introuvable');
-
     await this.prisma.$transaction(async (tx) => {
+      await acquireContractMutationLock(tx);
+      await tx.$queryRaw`SELECT "id" FROM "BankMovement" WHERE "id" = ${bankMovementId} FOR UPDATE`;
+      const movement = await tx.bankMovement.findUnique({
+        where: { id: bankMovementId },
+        include: { encaissements: true, decaissements: true },
+      });
+      if (!movement) throw new NotFoundException('Mouvement bancaire introuvable');
+      for (const enc of movement.encaissements) {
+        await tx.$queryRaw`SELECT "id" FROM "Encaissement" WHERE "id" = ${enc.id} FOR UPDATE`;
+      }
+      for (const dec of movement.decaissements) {
+        await tx.$queryRaw`SELECT "id" FROM "Decaissement" WHERE "id" = ${dec.id} FOR UPDATE`;
+      }
       const allocated = await tx.bordereauPayment.findMany({
         where: {
           OR: [
             { encaissementId: { in: movement.encaissements.map((e) => e.id) } },
             { decaissementId: { in: movement.decaissements.map((d) => d.id) } },
+            { lettrageItem: {
+                OR: [
+                  { encaissementId: { in: movement.encaissements.map((e) => e.id) } },
+                  { decaissementId: { in: movement.decaissements.map((d) => d.id) } },
+                ],
+              },
+            },
           ],
         },
         select: { id: true },

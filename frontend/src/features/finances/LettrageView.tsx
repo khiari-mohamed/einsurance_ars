@@ -8,6 +8,8 @@ import masterDataApi from '@/api/master-data.api';
 import { financesApi } from '@/api/finances.api';
 import { toast } from 'sonner';
 import { formatCurrency, formatDate } from '@/lib/currency';
+import DecimalInput from '@/components/ui/DecimalInput';
+import { formatMillimes, toMillimes } from '@/lib/bordereau-money';
 
 // FIX (Finances pass): full rewrite. There is no "lettrage automatique"
 // endpoint — POST /finances/lettrage/auto doesn't exist. The real workflow
@@ -19,7 +21,7 @@ export default function LettrageView() {
   const queryClient = useQueryClient();
   const [cedanteId, setCedanteId] = useState('');
   const [encaissementId, setEncaissementId] = useState('');
-  const [allocations, setAllocations] = useState<Record<string, number>>({});
+  const [allocations, setAllocations] = useState<Record<string, string>>({});
 
   const { data: cedantes = [] } = useQuery({
     queryKey: ['cedantes-lite'],
@@ -44,13 +46,25 @@ export default function LettrageView() {
   });
 
   const selectedEncaissement = encaissements.find((e) => e.id === encaissementId);
-  const totalAllocated = Object.values(allocations).reduce((s, v) => s + (v || 0), 0);
+  const eligibleEncaissements = encaissements.filter((encaissement: any) =>
+    encaissement.isValidated
+    && Boolean(encaissement.validatedAt)
+    && Boolean(encaissement.validatedByUserId)
+    && encaissement.bankMovement?.isReconciled === true
+    && encaissement.partyType === 'CEDANTE'
+    && encaissement.cedanteId === cedanteId);
+  const totalAllocated = Object.values(allocations).reduce(
+    (sum, value) => sum + (toMillimes(value) ?? BigInt(0)),
+    BigInt(0),
+  );
 
   const lettrageMutation = useMutation({
     mutationFn: () => financesApi.createLettrage({
       encaissementId,
       cedanteId,
-      matches: Object.entries(allocations).filter(([, v]) => v > 0).map(([bordereauId, montant]) => ({ bordereauId, montant })),
+      matches: Object.entries(allocations)
+        .filter(([, value]) => (toMillimes(value) ?? BigInt(0)) > BigInt(0))
+        .map(([bordereauId, montant]) => ({ bordereauId, montant })),
     }),
     onSuccess: ({ data }) => {
       toast.success(`Lettrage ${data.reference} enregistré — résiduel: ${data.residuel}`);
@@ -80,7 +94,7 @@ export default function LettrageView() {
               <Select value={encaissementId} onValueChange={setEncaissementId} disabled={!cedanteId}>
                 <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
                 <SelectContent>
-                  {encaissements.map((e) => <SelectItem key={e.id} value={e.id}>{e.reference} — {formatCurrency(e.montant, e.currency)}</SelectItem>)}
+                  {eligibleEncaissements.map((e: any) => <SelectItem key={e.id} value={e.id}>{e.reference} — {formatCurrency(e.montant, e.currency)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -101,10 +115,10 @@ export default function LettrageView() {
                           <td className="px-3 py-2 font-mono">{b.numero}</td>
                           <td className="px-3 py-2 text-right">{formatCurrency(b.montantRestant, b.currency)}</td>
                           <td className="px-3 py-2 text-right">
-                            <input
-                              type="number" step="0.001" min="0" max={b.montantRestant}
-                              value={allocations[b.id] || ''}
-                              onChange={(e) => setAllocations((prev) => ({ ...prev, [b.id]: parseFloat(e.target.value) || 0 }))}
+                            <DecimalInput
+                              exact
+                              value={allocations[b.id]}
+                              onExactChange={(value) => setAllocations((prev) => ({ ...prev, [b.id]: value ?? '' }))}
                               disabled={!encaissementId}
                               className="w-32 border rounded-2xl px-2 py-1 text-right text-sm"
                             />
@@ -119,9 +133,9 @@ export default function LettrageView() {
           )}
 
           {selectedEncaissement && (
-            <div className={`p-3 rounded-2xl text-sm flex items-center justify-between ${totalAllocated > selectedEncaissement.montant ? 'bg-destructive/10' : 'bg-primary/10'}`}>
-              <span>Montant encaissé: <strong>{formatCurrency(selectedEncaissement.montant, selectedEncaissement.currency)}</strong> — Alloué: <strong>{formatCurrency(totalAllocated, selectedEncaissement.currency)}</strong></span>
-              <Button size="sm" onClick={() => lettrageMutation.mutate()} disabled={totalAllocated <= 0 || totalAllocated > selectedEncaissement.montant || lettrageMutation.isPending}>
+            <div className={`p-3 rounded-2xl text-sm flex items-center justify-between ${totalAllocated > (toMillimes(selectedEncaissement.montant) ?? BigInt(0)) ? 'bg-destructive/10' : 'bg-primary/10'}`}>
+              <span>Montant encaissé: <strong>{formatCurrency(selectedEncaissement.montant, selectedEncaissement.currency)}</strong> — Alloué: <strong>{formatMillimes(totalAllocated)} {selectedEncaissement.currency}</strong></span>
+              <Button size="sm" onClick={() => lettrageMutation.mutate()} disabled={totalAllocated <= BigInt(0) || totalAllocated > (toMillimes(selectedEncaissement.montant) ?? BigInt(0)) || lettrageMutation.isPending}>
                 {lettrageMutation.isPending ? 'Lettrage...' : 'Confirmer le Lettrage'}
               </Button>
             </div>

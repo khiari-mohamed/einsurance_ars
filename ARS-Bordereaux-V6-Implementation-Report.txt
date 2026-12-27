@@ -1,0 +1,105 @@
+ARS — Bordereaux V6 — Implementation Report
+Generated: 2026-12-27
+
+EXECUTIVE SUMMARY
+- Unsupported Bordereau PDF types now fail instead of silently using cession template.
+- Statement commission-only debit classification fixed in server and frontend.
+- Claim Bordereau header fields added to DTO, creation/update, generator and PDF view model/template.
+- Cédante/reinsurer settlement direction guards added to Lettrage and direct payment.
+- Lettrage now re-reads/re-locks target Bordereaux and uses millime exact balances.
+- Lettrage frontend allocation UI now uses exact decimal strings.
+- Payment and claim exact-line form values are preserved as strings through the V6 exact DecimalInput path.
+- Bank reconciliation matching now checks movement type, currency and exact amount.
+- Bank unreconciliation remains guarded against active allocations and now locks movement/linked records.
+- No new migration was required for V6.
+
+CHANGED FILES
+- frontend/src/components/ui/DecimalInput.tsx
+- frontend/src/lib/decimal.ts
+- frontend/src/lib/bordereau-money.ts
+- frontend/src/features/bordereaux/BordereauCreateModal.tsx
+- frontend/src/features/bordereaux/BordereauLinesEditor.tsx
+- frontend/src/features/bordereaux/BordereauPaymentModal.tsx
+- frontend/src/features/bordereaux/bordereau-lines.ts
+- frontend/src/features/finances/LettrageView.tsx
+- frontend/src/types/bordereau.types.ts
+- frontend/src/types/finance.types.ts
+- server/src/modules/bordereaux/bordereaux.service.ts
+- server/src/modules/bordereaux/bordereau-calc.ts
+- server/src/modules/bordereaux/bordereau-calc.spec.ts
+- server/src/modules/bordereaux/bordereau-output.utils.ts
+- server/src/modules/bordereaux/bordereau-output.spec.ts
+- server/src/modules/bordereaux/dto/create-bordereau.dto.ts
+- server/src/modules/finances/bank-reconciliation.service.ts
+- server/src/modules/finances/lettrage.service.ts
+- server/src/modules/finances/lettrage.service.spec.ts
+- server/src/templates/bordereau-claim-payment.hbs
+
+V6 FINDING STATUS
+V6-F06 Unsupported templates:
+FIXED — resolveTemplate throws for unsupported types; manual creation also rejects unsupported types.
+
+V6-F07 Annual treaty SAP workflow:
+NOT IMPLEMENTED — no approved PDF/generation source exists. The type remains explicitly unsupported.
+
+V6-F08 Source-driven treaty statement:
+PARTIALLY IMPLEMENTED — manual statement remains; no automatic source aggregation added.
+
+V6-F09 Statement commission-only row:
+FIXED in server and frontend: commissionCedante is included in DEBIT detection.
+
+V6-F10 Claim header provenance:
+FIXED for exposed Bordereau fields and claim PDF view model/template:
+referenceDossier, numeroCompteExterne, dateInception, dateSurvenance,
+anneeSouscription, businessLibelle, classeLibelle. Generator populates values
+from persisted Sinistre/Affaire data where available.
+
+V6-F11 Lettrage cédante/reinsurer direction:
+FIXED — Encaissement Lettrage rejects reinsurer-side Bordereaux.
+
+V6-F12 Direct payment direction:
+FIXED — Encaissement rejects reinsurer-side Bordereaux; Decaissement rejects cédante-side Bordereaux.
+
+V6-F13 Compensation double count:
+PARTIALLY/previously fixed — LettrageItem remains canonical and direct branch rejects existing item allocation.
+PostgreSQL double-allocation/concurrency tests remain not run.
+
+V6-F14 Bank reconciliation matching:
+FIXED for amount/currency/type/duplicates in reconcile/reconcileDecaissement.
+
+V6-F15 Frontend exact money:
+PARTIAL/FIXED for payment and line sums through exact decimal mode; broad legacy form state still needs focused audit.
+
+V6-F16 Statement classification:
+FIXED server/frontend.
+
+V6-F17 Payment selector eligible/exhausted:
+PARTIALLY FIXED — frontend selectors now use eligible source lists; exhausted movement filtering and pagination remain follow-up.
+
+V6-F18 Accounting side effect:
+NOT CHANGED — accounting engine creates BROUILLON after Bordereau generation in live code; ARS trigger remains business clarification.
+
+V6-F19 Replacement accounting:
+NOT CHANGED — existing replacement reconciliation remains to be integration-tested.
+
+ACTUAL VERIFICATION
+1. cd server && npm run build — PASS
+2. cd server && npx jest --runInBand src/modules/finances/lettrage.service.spec.ts src/modules/bordereaux — 53 passed, 2 skipped
+3. cd server && npx prisma generate — PASS
+4. cd server && npx prisma validate — PASS
+5. cd server && npx prisma migrate status — 73 migrations, database schema up to date
+6. cd frontend && npm run build — PASS
+7. git diff --check — PASS
+
+NOT RUN
+- Disposable PostgreSQL migration/constraint/concurrency suite
+- Reversal/cancellation integration suite
+- Actual PDF visual/template approval
+- Decaissement-through-Lettrage workflow
+- Full frontend browser flow
+
+NOT CLAIMED
+- Production-ready
+- SAP/treaty-period aggregation complete
+- Accounting posting trigger approved
+- PostgreSQL concurrency proven

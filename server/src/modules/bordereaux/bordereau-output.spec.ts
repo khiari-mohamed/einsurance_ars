@@ -4,10 +4,15 @@ import {
   deriveXolGlobalLine,
   formatCapitaux,
   isXolInvoiceType,
+  isApprovedBordereauTemplateType,
   PLACEMENT_DETAILS_FALLBACK,
 } from './bordereau-output.utils';
 
 describe('bordereau output', () => {
+  it('rejects unsupported PDF document types instead of falling back to cession', () => {
+    expect(isApprovedBordereauTemplateType('NOTE_DE_DEBIT')).toBe(false);
+    expect(isApprovedBordereauTemplateType('ETAT_SAP_ANNUEL_TRAITE')).toBe(false);
+  });
   it('uses the placement-details fallback only when no insured capital is available', () => {
     expect(formatCapitaux([])).toBe(PLACEMENT_DETAILS_FALLBACK);
     expect(formatCapitaux([{ capitaux100: 1000.125 }, { capitaux100: 25.875 }])).toBe('1\u00a0026,000');

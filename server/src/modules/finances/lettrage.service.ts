@@ -23,11 +23,18 @@ export class LettrageService {
   async getOpenItems(cedanteId: string) {
     const bordereaux = await this.prisma.bordereau.findMany({
       where: { cedanteId, statut: 'EMIS' },
-      include: { affaire: { select: { numero: true } } },
+      include: {
+        affaire: { select: { numero: true } },
+        situation: { select: { cote: true } },
+      },
       orderBy: { dateEmission: 'asc' },
     });
 
-    return bordereaux.map((b) => {
+    const cédantePayable = (b: typeof bordereaux[number]) =>
+      b.type !== 'CESSION_REASSUREUR'
+      && b.situation?.cote !== 'REASSUREUR';
+
+    return bordereaux.filter(cédantePayable).map((b) => {
       const remaining = toMillimes(b.montantTotal ?? 0) - toMillimes(b.montantRegle ?? 0);
       return { ...b, montantRestant: millimesToString(remaining > 0n ? remaining : 0n) };
     });
@@ -72,6 +79,9 @@ export class LettrageService {
         || !enc.bankMovementId || !enc.bankMovement?.isReconciled) {
         throw new BadRequestException("L'encaissement n'est pas confirmé bancaireement");
       }
+      if (enc.partyType !== 'CEDANTE' || !enc.cedanteId) {
+        throw new BadRequestException('Encaissement incompatible: un paiement cédante doit être associé à une cédante');
+      }
       if (cedanteId && enc.cedanteId !== cedanteId) {
         throw new BadRequestException('Encaissement incompatible avec la cédante demandée');
       }
@@ -98,6 +108,10 @@ export class LettrageService {
 
       const bordereaux = await tx.bordereau.findMany({
         where: { id: { in: matches.map((m) => m.bordereauId) } },
+        include: {
+          cedante: { select: { id: true } },
+          situation: { select: { cote: true } },
+        },
       });
       const byId = new Map(bordereaux.map((b) => [b.id, b]));
       const uniqueBordereaux = new Set(matches.map((match) => match.bordereauId));
@@ -110,11 +124,18 @@ export class LettrageService {
         await tx.$queryRaw`SELECT "id" FROM "Bordereau" WHERE "id" = ${match.bordereauId} FOR UPDATE`;
         const locked = await tx.bordereau.findUnique({
           where: { id: match.bordereauId },
-          include: { cedante: { select: { id: true } } },
+          include: {
+            cedante: { select: { id: true } },
+            situation: { select: { cote: true } },
+          },
         });
         if (!locked) throw new NotFoundException(`Bordereau ${match.bordereauId} introuvable`);
         if (locked.statut === 'ACQUITTE' || locked.statut === 'ARCHIVE') {
           throw new BadRequestException(`Le bordereau ${locked.numero} est déjà ${locked.statut === 'ACQUITTE' ? 'acquitté' : 'archivé'}`);
+        }
+        if (locked.type === 'CESSION_REASSUREUR'
+          || locked.situation?.cote === 'REASSUREUR') {
+          throw new BadRequestException('Ce bordereau n’est pas payable par une cédante');
         }
         if (enc.cedanteId && locked.cedanteId !== enc.cedanteId) {
           throw new BadRequestException('Bordereau incompatible avec la cédante de l’encaissement');
@@ -184,7 +205,7 @@ export class LettrageService {
 
         const updated = await tx.bordereau.update({
           where: { id: match.bordereauId },
-          data: { montantRegle: { increment: match.montant } },
+          data: { montantRegle: { increment: millimesToString(matchAmounts[index]) } },
         });
 
         if (toMillimes(updated.montantRegle) === toMillimes(updated.montantTotal ?? 0)) {

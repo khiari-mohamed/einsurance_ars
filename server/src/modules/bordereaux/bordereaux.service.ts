@@ -42,7 +42,7 @@ import {
 
 type TemplateName = 'bordereau-cession' | 'bordereau-traite' | 'bordereau-releve' | 'bordereau-claim-payment';
 
-function resolveTemplate(type: BordereauType): TemplateName {
+export function resolveTemplate(type: BordereauType): TemplateName {
   switch (type) {
     case BordereauType.CESSION_CEDANTE:
     case BordereauType.CESSION_REASSUREUR:
@@ -59,7 +59,9 @@ function resolveTemplate(type: BordereauType): TemplateName {
     case BordereauType.SITUATION_FINANCIERE:
       return 'bordereau-releve';
     default:
-      return 'bordereau-cession';
+      throw new BadRequestException(
+        `Le type de bordereau ${type} n’a pas de modèle PDF approuvé dans l’application`,
+      );
   }
 }
 
@@ -115,6 +117,16 @@ interface CreateInput {
   cedanteId?: string | null;
   reassureurCode?: string | null;
   anneeSurvenance?: number | null;
+  anneeSouscription?: number | null;
+  exercice?: number | null;
+  periodeLibelle?: string | null;
+  ordrePct?: number | string | null;
+  referenceDossier?: string | null;
+  numeroCompteExterne?: string | null;
+  dateInception?: string | Date | null;
+  dateSurvenance?: string | Date | null;
+  businessLibelle?: string | null;
+  classeLibelle?: string | null;
   datePeriodeDebut?: string | Date | null;
   datePeriodeFin?: string | Date | null;
   dateLimitePaiement?: string | Date | null;
@@ -814,6 +826,23 @@ export class BordereauxService {
 
   /** Shared by create(), generate() and replaceIssued(). The sequence number is consumed in `tx`. */
   private async createInternal(input: CreateInput, userId: string | undefined, tx: Prisma.TransactionClient) {
+    const approvedPdfTypes = new Set<BordereauType>([
+      BordereauType.CESSION_CEDANTE,
+      BordereauType.CESSION_REASSUREUR,
+      BordereauType.SINISTRE_FACULTATIVE,
+      BordereauType.SITUATION_TRAITE,
+      BordereauType.FACTURE_DEPOT_PRIME,
+      BordereauType.NOTE_DE_CREDIT,
+      BordereauType.ETAT_DE_TRANSFERT,
+      BordereauType.SITUATION_FINANCIERE,
+      BordereauType.FACTURE_PRIME_REASSURANCE_DEPOT,
+      BordereauType.FACTURE_PRIME_REASSURANCE_AJUSTEMENT,
+    ]);
+    if (!approvedPdfTypes.has(input.type)) {
+      throw new BadRequestException(
+        `Le type ${input.type} n'a pas de modèle PDF approuvé; aucune création ne doit masquer cette lacune`,
+      );
+    }
     this.assertPeriod(input.datePeriodeDebut, input.datePeriodeFin);
     await assertFacXolReinsurerCessionAllowed(input.type, input.affaireId, input.situationId, tx);
     const cote = await this.assertReferences(input, tx);
@@ -845,6 +874,16 @@ export class BordereauxService {
           cedanteId: input.cedanteId ?? undefined,
           reassureurId: reassureur?.id,
           anneeSurvenance: input.anneeSurvenance ?? undefined,
+          anneeSouscription: input.anneeSouscription ?? undefined,
+          exercice: input.exercice ?? undefined,
+          periodeLibelle: input.periodeLibelle ?? undefined,
+          ordrePct: input.ordrePct == null ? undefined : String(input.ordrePct),
+          referenceDossier: input.referenceDossier ?? undefined,
+          numeroCompteExterne: input.numeroCompteExterne ?? undefined,
+          dateInception: input.dateInception ? new Date(input.dateInception) : undefined,
+          dateSurvenance: input.dateSurvenance ? new Date(input.dateSurvenance) : undefined,
+          businessLibelle: input.businessLibelle ?? undefined,
+          classeLibelle: input.classeLibelle ?? undefined,
           datePeriodeDebut: input.datePeriodeDebut ? new Date(input.datePeriodeDebut) : undefined,
           datePeriodeFin: input.datePeriodeFin ? new Date(input.datePeriodeFin) : undefined,
           dateLimitePaiement: input.dateLimitePaiement ? new Date(input.dateLimitePaiement) : undefined,
@@ -887,6 +926,17 @@ export class BordereauxService {
       situationId: dto.situationId ?? existing.situationId,
       cedanteId: dto.cedanteId ?? existing.cedanteId,
       reassureurCode: dto.reassureurCode ?? existing.reassureur?.code,
+      anneeSurvenance: dto.anneeSurvenance ?? existing.anneeSurvenance,
+      anneeSouscription: dto.anneeSouscription ?? existing.anneeSouscription,
+      exercice: dto.exercice ?? existing.exercice,
+      periodeLibelle: dto.periodeLibelle ?? existing.periodeLibelle,
+      ordrePct: dto.ordrePct ?? existing.ordrePct?.toString(),
+      referenceDossier: dto.referenceDossier ?? existing.referenceDossier,
+      numeroCompteExterne: dto.numeroCompteExterne ?? existing.numeroCompteExterne,
+      dateInception: dto.dateInception ?? existing.dateInception,
+      dateSurvenance: dto.dateSurvenance ?? existing.dateSurvenance,
+      businessLibelle: dto.businessLibelle ?? existing.businessLibelle,
+      classeLibelle: dto.classeLibelle ?? existing.classeLibelle,
       datePeriodeDebut: dto.datePeriodeDebut ?? existing.datePeriodeDebut,
       datePeriodeFin: dto.datePeriodeFin ?? existing.datePeriodeFin,
     };
@@ -953,6 +1003,16 @@ export class BordereauxService {
           cedanteId: dto.cedanteId,
           reassureurId: reassureur?.id,
           anneeSurvenance: dto.anneeSurvenance,
+          anneeSouscription: dto.anneeSouscription,
+          exercice: dto.exercice,
+          periodeLibelle: dto.periodeLibelle,
+          ordrePct: dto.ordrePct == null ? undefined : String(dto.ordrePct),
+          referenceDossier: dto.referenceDossier,
+          numeroCompteExterne: dto.numeroCompteExterne,
+          dateInception: dto.dateInception ? new Date(dto.dateInception) : undefined,
+          dateSurvenance: dto.dateSurvenance ? new Date(dto.dateSurvenance) : undefined,
+          businessLibelle: dto.businessLibelle,
+          classeLibelle: dto.classeLibelle,
           datePeriodeDebut: dto.datePeriodeDebut ? new Date(dto.datePeriodeDebut) : undefined,
           datePeriodeFin: dto.datePeriodeFin ? new Date(dto.datePeriodeFin) : undefined,
           dateLimitePaiement: dto.dateLimitePaiement ? new Date(dto.dateLimitePaiement) : undefined,
@@ -1390,6 +1450,13 @@ export class BordereauxService {
       year: number;
       currency: string;
       affaireId: string | null;
+      anneeSouscription: number | null;
+      referenceDossier: string;
+      dateInception: Date | null;
+      dateSurvenance: Date;
+      businessLibelle: string | null;
+      classeLibelle: string | null;
+      ordrePct: number | string | null;
       lines: any[];
     }>();
 
@@ -1430,6 +1497,13 @@ export class BordereauxService {
             year,
             currency,
             affaireId: 'affaireId' in scope ? scope.affaireId : null,
+            anneeSouscription: sinistre.anneeSouscription ?? null,
+            referenceDossier: ref,
+            dateInception: sinistre.affaire.facultativeData?.dateEffet ?? null,
+            dateSurvenance: sinistre.dateSurvenance,
+            businessLibelle: sinistre.affaire.facultativeData?.assure?.raisonSociale ?? null,
+            classeLibelle: sinistre.affaire.facultativeData?.branche ?? sinistre.affaire.facultativeData?.garantie ?? null,
+            ordrePct: part.partPct == null ? null : String(part.partPct),
             lines: [],
           };
           group.lines.push({
@@ -1495,6 +1569,13 @@ export class BordereauxService {
                 cedanteId: cedanteId ?? undefined,
                 reassureurCode: g.reassureurCode,
                 anneeSurvenance: g.year,
+                anneeSouscription: g.anneeSouscription,
+                referenceDossier: g.referenceDossier,
+                dateInception: g.dateInception,
+                dateSurvenance: g.dateSurvenance,
+                businessLibelle: g.businessLibelle,
+                classeLibelle: g.classeLibelle,
+                ordrePct: g.ordrePct,
                 datePeriodeDebut: dto.datePeriodeDebut,
                 datePeriodeFin: dto.datePeriodeFin,
                 dateLimitePaiement: dto.dateLimitePaiement,
@@ -1891,6 +1972,7 @@ export class BordereauxService {
             include: {
               cedante: { select: { id: true } },
               reassureur: { select: { id: true } },
+              situation: { select: { cote: true } },
             },
           });
           if (!b) this.notFound();
@@ -1957,6 +2039,10 @@ export class BordereauxService {
             throw new BadRequestException('Une compensation exige lettrageItemId');
           } else if (dto.encaissementId) {
             if (dto.decaissementId) throw new BadRequestException('Un paiement ne peut référencer qu’un encaissement ou décaissement');
+            if (b.type === BordereauType.CESSION_REASSUREUR
+              || b.situation?.cote === 'REASSUREUR') {
+              throw new BadRequestException('Un Encaissement ne peut pas payer un bordereau réassureur');
+            }
             await tx.$queryRaw`SELECT "id" FROM "Encaissement" WHERE "id" = ${dto.encaissementId} FOR UPDATE`;
             const enc = await tx.encaissement.findUnique({
               where: { id: dto.encaissementId },
@@ -1966,6 +2052,9 @@ export class BordereauxService {
             if (!enc.isValidated || !enc.validatedAt || !enc.validatedByUserId
               || !enc.bankMovementId || !enc.bankMovement?.isReconciled) {
               throw new BadRequestException("L'encaissement n'est pas confirmé bancaireement");
+            }
+            if (enc.partyType !== 'CEDANTE' || !enc.cedanteId) {
+              throw new BadRequestException('Encaissement incompatible: seul un encaissement de cédante peut payer ce bordereau');
             }
             const compensationAllocation = await tx.lettrageItem.findFirst({
               where: { bordereauId: id, encaissementId: enc.id },
@@ -1987,6 +2076,10 @@ export class BordereauxService {
             }
             encaissementId = enc.id;
           } else if (dto.decaissementId) {
+            if (b.type === BordereauType.CESSION_CEDANTE
+              || b.situation?.cote === 'CEDANTE') {
+              throw new BadRequestException('Un Décaissement ne peut pas payer un bordereau cédante');
+            }
             await tx.$queryRaw`SELECT "id" FROM "Decaissement" WHERE "id" = ${dto.decaissementId} FOR UPDATE`;
             const dec = await tx.decaissement.findUnique({
               where: { id: dto.decaissementId },
@@ -1995,6 +2088,9 @@ export class BordereauxService {
             if (!dec) throw new NotFoundException('Décaissement introuvable');
             if (dec.statut !== 'EXECUTE' || !dec.bankMovementId || !dec.bankMovement?.isReconciled) {
               throw new BadRequestException("Le décaissement n'est pas confirmé bancaireement");
+            }
+            if (dec.partyType !== 'REASSUREUR' || !dec.reassureurId) {
+              throw new BadRequestException('Décaissement incompatible: seul un décaissement réassureur peut payer ce bordereau');
             }
             const compensationAllocation = await tx.lettrageItem.findFirst({
               where: { bordereauId: id, decaissementId: dec.id },

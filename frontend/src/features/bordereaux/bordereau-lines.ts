@@ -1,7 +1,7 @@
 // Form-state model, validation and wire mapping for bordereau lines (no JSX — unit-testable).
 import type { BordereauLine, BordereauLineInput, BordereauInstallment } from '../../types/bordereau.types';
 import {
-  CalcLine, computeDocumentTotals, computeLineFigure, familyOf, hasTooManyDecimals, millimesToDecimalString, toMillimes, toWireNumber,
+  CalcLine, computeDocumentTotals, computeLineFigure, familyOf, hasTooManyDecimals, millimesToDecimalString, parseScaled, toMillimes, toWireNumber,
   BordereauFamily,
 } from '../../lib/bordereau-money';
 
@@ -32,9 +32,9 @@ export const FAMILY_NUM_KEYS: Record<BordereauFamily, readonly NumKey[]> = {
 export interface InstallmentForm {
   key: string;
   dateEcheance: string;
-  primeBrute?: number;
-  commissionCedante?: number;
-  commissionCourtage?: number;
+  primeBrute?: number | string;
+  commissionCedante?: number | string;
+  commissionCourtage?: number | string;
 }
 
 export interface LineForm {
@@ -47,7 +47,7 @@ export interface LineForm {
   couverture: string;
   periodeDebut: string;
   periodeFin: string;
-  num: Partial<Record<NumKey, number>>;
+  num: Partial<Record<NumKey, number | string>>;
   installments: InstallmentForm[];
 }
 
@@ -62,15 +62,16 @@ export const emptyLineForm = (): LineForm => ({
 export const emptyInstallment = (): InstallmentForm => ({ key: nextKey('i'), dateEcheance: '' });
 
 const day = (v?: string | null) => (v ? String(v).slice(0, 10) : '');
-const numOf = (v: unknown): number | undefined => {
+const numOf = (v: unknown): number | string | undefined => {
   if (v === null || v === undefined || v === '') return undefined;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : undefined;
+  const millimes = toMillimes(v as number | string);
+  if (millimes === undefined) return undefined;
+  return millimesToDecimalString(millimes);
 };
 
 /** Server line (money as numeric strings) → editable form state. */
 export function lineFormFromServer(line: BordereauLine): LineForm {
-  const num: Partial<Record<NumKey, number>> = {};
+  const num: Partial<Record<NumKey, number | string>> = {};
   for (const k of [...MONEY_KEYS, ...RATE_KEYS]) {
     const n = numOf((line as unknown as Record<string, unknown>)[k]);
     if (n !== undefined) num[k] = n;
@@ -162,7 +163,8 @@ export function validateLines(type: string, lines: LineForm[]): string[] {
       const v = line.num[k];
       if (v === undefined) continue;
       if ((RATE_KEYS as readonly string[]).includes(k)) {
-        if (v < 0 || v > 100) errors.push(`${where} : ${numLabel(k)} doit être compris entre 0 et 100.`);
+        const rate = parseScaled(v, 4);
+        if (rate === undefined || rate < 0n || rate > 1_000_000n) errors.push(`${where} : ${numLabel(k)} doit être compris entre 0 et 100.`);
         if (hasTooManyDecimals(v, 4)) errors.push(`${where} : ${numLabel(k)} — 4 décimales maximum.`);
       } else if (hasTooManyDecimals(v, 3)) {
         errors.push(`${where} : ${numLabel(k)} — 3 décimales maximum.`);

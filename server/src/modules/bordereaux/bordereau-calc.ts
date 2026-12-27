@@ -85,7 +85,7 @@ export function resolveAmountScale(): 3 {
 const has = (v: unknown) => v !== null && v !== undefined && v !== '';
 
 function isStatementLine(l: RawLine): boolean {
-  return [...CREDIT_COLUMNS, ...DEBIT_COLUMNS.filter((c) => c !== 'commissionCedante')]
+  return [...CREDIT_COLUMNS, ...DEBIT_COLUMNS]
     .some((c) => has(l[c]) && toMillimes(l[c] as MoneyInput) !== 0n);
 }
 

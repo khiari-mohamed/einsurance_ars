@@ -32,3 +32,24 @@ export function parseDecimalInput(raw: string | null | undefined): number | unde
   const n = Number(s);
   return Number.isFinite(n) ? n : undefined;
 }
+
+/** Exact three-decimal string parser for financial forms. Keeps decimal text exact. */
+export function parseDecimalInputExact(raw: string | null | undefined): string | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  let s = String(raw).trim().replace(/[\s\u00A0\u202F]/g, '');
+  if (s === '' || s === '-') return undefined;
+
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+  if (lastComma !== -1 && lastDot !== -1) {
+    s = lastComma > lastDot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  } else if (lastComma !== -1) {
+    s = s.replace(',', '.');
+  }
+
+  const match = /^(-?)(\d+)(?:\.(\d*))?$/.exec(s);
+  if (!match) return undefined;
+  const fraction = (match[3] ?? '').padEnd(3, '0');
+  if ((match[3]?.length ?? 0) > 3) return undefined;
+  return `${match[1]}${match[2]}.${fraction}`;
+}
