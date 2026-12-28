@@ -71,5 +71,10 @@ describe('money.util', () => {
     expect(formatPercentFr(10)).toBe('10%');
     expect(formatPercentFr('37.5')).toBe('37,5%');
     expect(formatPercentFr('12.3456')).toBe('12,3456%');
+    expect(formatPercentFr('32.5678')).toBe('32,5678%');
+    expect(formatPercentFr(0)).toBe('0%');
+    expect(formatPercentFr('100')).toBe('100%');
+    expect(formatPercentFr('12.000')).toBe('12%');
+    expect(formatPercentFr('99.9999')).toBe('99,9999%');
   });
 });

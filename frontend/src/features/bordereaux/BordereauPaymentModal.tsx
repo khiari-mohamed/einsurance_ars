@@ -63,10 +63,16 @@ export default function BordereauPaymentModal({ isOpen, onClose, bordereau }: Pr
     decaissement.statut === DecaissementStatut.EXECUTE
     && decaissement.bankMovement?.isReconciled === true
     && decaissement.currency === bordereau.currency
-    && (!!bordereau.reassureurCode ? decaissement.reassureurCode === bordereau.reassureurCode : true));
+    && (!!bordereau.reassureurCode
+      ? decaissement.reassureur?.code === bordereau.reassureurCode
+      : true));
   const eligibleLettrageItems = (lettragesQuery.data ?? []).flatMap((lettrage) =>
     (lettrage.items ?? [])
-      .filter((item) => item.bordereauId === bordereau.id && item.isLettre)
+      .filter((item) =>
+        item.bordereauId === bordereau.id
+        && item.isLettre
+        && item.isAllocated !== true
+        && item.isHistoricalUnprojected !== true)
       .map((item) => ({ item, lettrage })));
 
   const mode = PAYMENT_MODES.find((m) => m.value === modePaiement)!;

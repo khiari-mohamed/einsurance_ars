@@ -237,6 +237,15 @@ export class FinancesController {
   deleteSituation(@Param('id') id: string) { return this.situations.delete(id); }
 
   // ── Lettrage ──────────────────────────────────────────────────────
+  @Get('lettrage/historical-allocation-diagnostic')
+  @RequirePermissions(Permission.FINANCES_READ)
+  historicalAllocationDiagnostic(
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
+    @Query('limit', new DefaultValuePipe(100), ParseIntPipe) limit?: number,
+  ) {
+    return this.lettrage.diagnoseHistoricalAllocations(page, limit);
+  }
+
   @Get('lettrage/open-items/:cedanteId')
   @RequirePermissions(Permission.FINANCES_READ)
   getOpenItems(@Param('cedanteId') cedanteId: string) { return this.lettrage.getOpenItems(cedanteId); }

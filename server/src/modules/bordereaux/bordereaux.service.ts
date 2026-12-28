@@ -35,6 +35,8 @@ import {
 import {
   MoneyError, MoneyInput, millimesToString, percentOf, sumMillimes, toMillimes, toScaled,
 } from '../../utils/money.util';
+import { buildClaimHeaderKey, claimOccurrenceYear } from './claim-grouping.util';
+import { requireHistoricalParticipationSnapshot } from './claim-participation.util';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // constants
@@ -597,9 +599,12 @@ export class BordereauxService {
             `Ligne ${index + 1}: le paiement doit correspondre au sinistre et au réassureur de la ligne`,
           );
         }
-        const allowedParticipations = payment.participations.length
-          ? payment.participations
-          : payment.sinistre.participations;
+        if (payment.participations.length === 0) {
+          throw new BadRequestException(
+            `Ligne ${index + 1}: aucune participation historique persistée pour ce paiement de sinistre`,
+          );
+        }
+        const allowedParticipations = payment.participations;
         const matchingParticipation = allowedParticipations.find(
           (part) => part.reassureurId === line.reassureurId && part.layerId === (line.layerId ?? null),
         );
@@ -1464,33 +1469,52 @@ export class BordereauxService {
       for (const payment of sinistre.payments) {
         if (from && payment.datePaiement < from) continue;
         if (to && payment.datePaiement > to) continue;
+        if (payment.reversalOfId) continue;
+        const persistedParts = requireHistoricalParticipationSnapshot(
+          payment.id,
+          payment.participations,
+        );
         const parts: Array<{
           reassureurId: string;
           reassureurCode: string;
           layerId: string | null;
           partPct: unknown;
           montantPart: unknown;
-        }> = payment.participations.length
-          ? payment.participations.map((p) => ({
+        }> = persistedParts.map((p) => ({
               reassureurId: p.reassureurId,
               reassureurCode: p.reassureur.code,
               layerId: p.layerId,
               partPct: p.partPct,
               montantPart: p.montantPart,
-            }))
-          : sinistre.participations.map((p) => ({
-              reassureurId: p.reassureurId,
-              reassureurCode: p.reassureur.code,
-              layerId: p.layerId,
-              partPct: p.partPct,
-              // exact: montant100 × part% (4-dec rate), half-away rounding
-              montantPart: millimesToString(percentOf(toMillimes(payment.montant100), p.partPct as MoneyInput)),
             }));
-        const year = sinistre.dateSurvenance.getFullYear();
+        const dateSurvenanceYear = claimOccurrenceYear(sinistre.dateSurvenance);
+        const year = dateSurvenanceYear;
         const currency = sinistre.affaire.currency;
         const ref = sinistre.numeroSinistreCedante ?? sinistre.numero;
+        const underwritingYear = sinistre.anneeSouscription ?? null;
+        const inception = sinistre.affaire.facultativeData?.dateEffet
+          ? String(sinistre.affaire.facultativeData.dateEffet)
+          : '';
+        const business = sinistre.affaire.facultativeData?.assure?.raisonSociale ?? '';
+        const claimClass = sinistre.affaire.facultativeData?.branche
+          ?? sinistre.affaire.facultativeData?.garantie
+          ?? '';
         for (const part of parts) {
-          const key = `${part.reassureurId}:${year}:${currency}`;
+          if (!underwritingYear) {
+            throw new BadRequestException(
+              `Sinistre ${ref}: année de souscription obligatoire pour constituer un bordereau de sinistre`,
+            );
+          }
+          const key = buildClaimHeaderKey({
+            reinsurerId: part.reassureurId,
+            occurrenceYear: year,
+            currency,
+            underwritingYear,
+            reference: ref,
+            inception,
+            business,
+            claimClass,
+          });
           const group = groups.get(key) ?? {
             reassureurId: part.reassureurId,
             reassureurCode: part.reassureurCode,
@@ -1993,50 +2017,10 @@ export class BordereauxService {
           let lettrageItemId: string | undefined;
           let lettrageId: string | undefined;
 
-          if (dto.lettrageItemId) {
-            if (dto.modePaiement !== 'COMPENSATION' || dto.encaissementId || dto.decaissementId) {
-              throw new BadRequestException('Une compensation doit référencer uniquement un LettrageItem');
-            }
-            await tx.$queryRaw`SELECT "id" FROM "LettrageItem" WHERE "id" = ${dto.lettrageItemId} FOR UPDATE`;
-            const item = await tx.lettrageItem.findUnique({
-              where: { id: dto.lettrageItemId },
-              include: {
-                lettrage: { select: { id: true } },
-                encaissement: { include: { bankMovement: true } },
-                decaissement: { include: { bankMovement: true } },
-                bordereauPayments: { select: { id: true, montant: true } },
-              },
-            });
-            if (!item || item.bordereauId !== id) {
-              throw new BadRequestException('LettrageItem incompatible avec ce bordereau');
-            }
-            if (item.bordereauPayments.length > 0) {
-              throw new ConflictException('Ce LettrageItem est déjà affecté à un paiement');
-            }
-            if (item.montant.toString() !== millimesToString(amount)) {
-              throw new BadRequestException('Le montant doit égaler le montant du LettrageItem');
-            }
-            const movement = item.encaissement ?? item.decaissement;
-            if (!movement) throw new BadRequestException('LettrageItem sans mouvement financier');
-            if (item.encaissement) {
-              const enc = item.encaissement;
-              if (!enc.isValidated || !enc.validatedAt || !enc.validatedByUserId
-                || !enc.bankMovementId || !enc.bankMovement?.isReconciled) {
-                throw new BadRequestException("L'encaissement du LettrageItem n'est pas confirmé bancaireement");
-              }
-              encaissementId = enc.id;
-            } else {
-              const dec = item.decaissement!;
-              if (dec.statut !== 'EXECUTE' || !dec.bankMovementId || !dec.bankMovement?.isReconciled) {
-                throw new BadRequestException("Le décaissement du LettrageItem n'est pas confirmé bancaireement");
-              }
-              decaissementId = dec.id;
-            }
-            if (movement.currency !== b.currency) throw new BadRequestException('Devise du mouvement incompatible avec le bordereau');
-            lettrageItemId = item.id;
-            lettrageId = item.lettrage.id;
-          } else if (dto.modePaiement === 'COMPENSATION') {
-            throw new BadRequestException('Une compensation exige lettrageItemId');
+          if (dto.lettrageItemId || dto.modePaiement === 'COMPENSATION') {
+            throw new BadRequestException(
+              'La compensation doit être enregistrée depuis le Lettrage; toute projection directe est refusée',
+            );
           } else if (dto.encaissementId) {
             if (dto.decaissementId) throw new BadRequestException('Un paiement ne peut référencer qu’un encaissement ou décaissement');
             if (b.type === BordereauType.CESSION_REASSUREUR
@@ -2067,7 +2051,7 @@ export class BordereauxService {
             if (enc.cedanteId !== b.cedante?.id) throw new BadRequestException('Encaissement incompatible avec la cédante du bordereau');
             const allocated = enc.bordereauPayments.reduce((sum, payment) => sum + toMillimes(payment.montant), 0n);
             const itemAllocations = await tx.lettrageItem.findMany({
-              where: { encaissementId: enc.id, bordereauPayments: { some: {} } },
+              where: { encaissementId: enc.id },
               select: { montant: true },
             });
             const allocatedItems = sumMillimes(itemAllocations.map((item) => toMillimes(item.montant)));
@@ -2103,7 +2087,7 @@ export class BordereauxService {
             if (dec.reassureurId !== b.reassureur?.id) throw new BadRequestException('Décaissement incompatible avec le réassureur du bordereau');
             const allocated = dec.bordereauPayments.reduce((sum, payment) => sum + toMillimes(payment.montant), 0n);
             const itemAllocations = await tx.lettrageItem.findMany({
-              where: { decaissementId: dec.id, bordereauPayments: { some: {} } },
+              where: { decaissementId: dec.id },
               select: { montant: true },
             });
             const allocatedItems = sumMillimes(itemAllocations.map((item) => toMillimes(item.montant)));

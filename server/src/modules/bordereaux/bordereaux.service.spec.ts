@@ -2,6 +2,7 @@ import { AffaireType, BordereauType, ReassuranceType } from '@prisma/client';
 import { BordereauxService } from './bordereaux.service';
 import { assertFacXolReinsurerCessionAllowed } from './fac-xol-cession.guard';
 import { deriveXolGlobalLine } from './bordereau-output.utils';
+import { BadRequestException } from '@nestjs/common';
 
 jest.mock('../../shared/services/storage.service', () => ({
   StorageService: class {},
@@ -152,5 +153,135 @@ describe('BordereauxService FAC XOL cession guard', () => {
     expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
       tx.situation.findUnique.mock.invocationCallOrder[0],
     );
+  });
+});
+
+describe('BordereauxService claim historical snapshot generation', () => {
+  function createClaimService(payments: any[]) {
+    const tx = {};
+    const prisma = {
+      affaire: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'affaire-1',
+          type: AffaireType.FACULTATIVE,
+          statut: 'PLACEMENT_REALISE',
+        }),
+      },
+      sinistre: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'sinistre-1',
+            numero: 'SIN-1',
+            numeroSinistreCedante: 'CED-SIN-1',
+            dateSurvenance: new Date('2026-03-15T00:00:00Z'),
+            anneeSouscription: 2026,
+            sectionId: 'section-1',
+            affaireId: 'affaire-1',
+            affaire: {
+              currency: 'TND',
+              facultativeData: {
+                dateEffet: new Date('2026-01-01T00:00:00Z'),
+                assure: { raisonSociale: 'ASSURE-1' },
+                branche: 'X',
+                garantie: 'Y',
+              },
+            },
+            participations: [
+              {
+                reassureurId: 'rea-current',
+                layerId: null,
+                partPct: '99.0000',
+                montantPart: '990.000',
+              },
+            ],
+            payments,
+          },
+        ]),
+      },
+      bordereau: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      $transaction: jest.fn((callback) => callback(tx)),
+    };
+    const service = Object.create(BordereauxService.prototype) as any;
+    service.prisma = prisma;
+    service.logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    service.assertPeriod = jest.fn();
+    service.createInternal = jest.fn().mockResolvedValue({ id: 'bord-1', numero: 'BDR-1' });
+    return { service, prisma };
+  }
+
+  it('rejects claim generation when the historical payment snapshot is missing', async () => {
+    const { service } = createClaimService([{
+      id: 'payment-1',
+      datePaiement: new Date('2026-04-01T00:00:00Z'),
+      montant100: '100.000',
+      reversalOfId: null,
+      participations: [],
+    }]);
+
+    await expect((service as any).generateClaims(
+      { type: BordereauType.SINISTRE_FACULTATIVE },
+      'user-1',
+      { affaireId: 'affaire-1' },
+    )).rejects.toBeInstanceOf(BadRequestException);
+    expect(service.createInternal).not.toHaveBeenCalled();
+  });
+
+  it('rejects an incomplete historical snapshot', async () => {
+    const { service } = createClaimService([{
+      id: 'payment-1',
+      datePaiement: new Date('2026-04-01T00:00:00Z'),
+      montant100: '100.000',
+      reversalOfId: null,
+      participations: [{
+        reassureurId: 'rea-1',
+        layerId: null,
+        partPct: null,
+        montantPart: '40.000',
+        reassureur: { code: 'REA-1' },
+      }],
+    }]);
+
+    await expect((service as any).generateClaims(
+      { type: BordereauType.SINISTRE_FACULTATIVE },
+      'user-1',
+      { affaireId: 'affaire-1' },
+    )).rejects.toThrow(/participation historique incomplète/);
+    expect(service.createInternal).not.toHaveBeenCalled();
+  });
+
+  it('uses the persisted payment snapshot instead of changed current participation', async () => {
+    const { service } = createClaimService([{
+      id: 'payment-1',
+      datePaiement: new Date('2026-04-01T00:00:00Z'),
+      montant100: '100.000',
+      reversalOfId: null,
+      participations: [{
+        reassureurId: 'rea-historical',
+        layerId: 'layer-1',
+        partPct: '40.0000',
+        montantPart: '40.000',
+        reassureur: { code: 'REA-HIST' },
+      }],
+    }]);
+
+    await expect((service as any).generateClaims(
+      { type: BordereauType.SINISTRE_FACULTATIVE },
+      'user-1',
+      { affaireId: 'affaire-1' },
+    )).resolves.toBeDefined();
+    expect(service.createInternal).toHaveBeenCalledTimes(1);
+    const input = service.createInternal.mock.calls[0][0];
+    expect(input.reassureurCode).toBe('REA-HIST');
+    expect(input.lines).toEqual([
+      expect.objectContaining({
+        sinistrePaymentId: 'payment-1',
+        layerId: 'layer-1',
+        reassureurId: 'rea-historical',
+        partPct: '40.0000',
+        montantPart: '40.000',
+      }),
+    ]);
   });
 });

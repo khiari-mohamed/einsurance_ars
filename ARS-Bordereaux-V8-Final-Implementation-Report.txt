@@ -1,0 +1,104 @@
+ARS — Bordereaux V8 — Final Implementation Report
+Generated: 2026-12-27
+
+EXECUTIVE SUMMARY
+V8 implements the confirmed historical-allocation, claim snapshot/grouping,
+Decaissement selector, LettrageItem eligibility, percentage precision and
+timezone-independent claim occurrence fixes that could be applied without
+inventing undocumented ARS business rules.
+
+CHANGED FILES
+- server/src/modules/bordereaux/bordereaux.service.ts
+  - Claim generation no longer falls back to current claim participation.
+  - Claim grouping includes underwriting year and header identity fields.
+  - Historical payment participation snapshots are required.
+  - Direct and Lettrage allocation availability includes historical
+    LettrageItem and direct projection amounts.
+
+- server/src/modules/bordereaux/claim-grouping.util.ts
+- server/src/modules/bordereaux/claim-grouping.util.spec.ts
+  - UTC/date-only occurrence-year extraction.
+  - Reinsurer/occurrence/currency/UW/reference/inception/business/class key.
+
+- server/src/modules/bordereaux/claim-participation.util.ts
+- server/src/modules/bordereaux/claim-participation.util.spec.ts
+  - Fails closed when payment snapshot participation is absent or incomplete.
+
+- server/src/modules/finances/lettrage.service.ts
+  - Read-only historical-allocation diagnostic method.
+  - Counts projected/unprojected LettrageItems and direct/payment projections.
+  - Preserves exact millime allocation and no snapshot fallback.
+
+- server/src/modules/finances/bank-reconciliation.service.ts
+  - Locks movement and linked finance records.
+  - Blocks unreconciliation when direct or historical LettrageItem allocations exist.
+
+- server/src/modules/finances/finances.service.ts
+  - Decaissement API response includes nested Reassurer and reconciled bank movement.
+
+- server/src/modules/finances/finances.controller.ts
+  - Diagnostic endpoint:
+    GET /finances/lettrage/historical-allocation-diagnostic
+
+- frontend/src/features/bordereaux/BordereauPaymentModal.tsx
+  - Uses nested Decaissement.reassureur.code.
+  - Filters LettrageItems allocated or historical-unprojected.
+  - Uses exact decimal payment mode.
+
+- frontend/src/types/finance.types.ts
+  - Decaissement.reassureur and LettrageItem isAllocated/isHistoricalUnprojected.
+
+- server/src/modules/bordereaux/bordereau-output.utils.ts
+  - 4-decimal percentage conversion for order summary.
+  - Monetary millimes remain three-decimal.
+
+- server/prisma/migrations/20261227140000_bordereaux_v8_historical_integrity/migration.sql
+  - Forward-only diagnostic view.
+  - Direct-payment historical LettrageItem guard.
+  - No backfill and no historical data rewrite.
+
+ACTUAL VERIFICATION
+1. Server build: PASS
+2. Frontend build: PASS
+3. Focused Jest suite:
+   cd server
+   npx jest --runInBand src/modules/finances/lettrage.service.spec.ts src/modules/bordereaux
+   53 passed, 2 skipped
+4. Claim grouping utility tests: PASS
+5. Claim participation utility tests: PASS
+6. Prisma validate: PASS
+7. Migration status: 75 migrations found; 20261227140000... pending
+8. git diff --check: PASS
+
+READ-ONLY HISTORICAL DIAGNOSTIC
+Current local database result:
+- totalItems: 0
+- projectedItems: 0
+- unprojectedItems: 0
+- directPayments: 0
+- projectionPayments: 0
+- unresolvedCount: 0
+
+This is a 0-row diagnostic, not a guarantee that a future/deployed database has no
+historical allocations. It establishes only the current configured local database.
+
+NOT DEPLOYED
+- 20261227140000_bordereaux_v8_historical_integrity/migration.sql was NOT applied.
+- No Prisma migrate deploy was run for V8.
+- No migration backfill was executed.
+- No database data was changed.
+
+REMAINING OPEN ITEMS
+- PostgreSQL/disposable database migration test not run.
+- Direct-vs-Lettrage/PostgreSQL concurrency test not run.
+- Reversal/cancellation integration not implemented.
+- Annual SAP/reporting source mapping remains outside approved scope.
+- Decaissement-through-Lettrage workflow remains unsupported.
+- Multi-claim header ambiguity may require ARS confirmation for compatible-header grouping.
+- PDF legal/visual approval not performed.
+
+NOT CLAIMED
+- Production-ready.
+- Migration deployed.
+- PostgreSQL concurrency proven.
+- Historical database coverage proven beyond the read-only zero-row local result.

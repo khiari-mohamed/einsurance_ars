@@ -145,6 +145,21 @@ export class BankReconciliationService {
         },
         select: { id: true },
       });
+      const historicalItems = await tx.lettrageItem.findMany({
+        where: {
+          OR: [
+            { encaissementId: { in: movement.encaissements.map((e) => e.id) } },
+            { decaissementId: { in: movement.decaissements.map((d) => d.id) } },
+          ],
+          bordereauPayments: { none: {} },
+        },
+        select: { id: true },
+      });
+      if (historicalItems.length > 0) {
+        throw new BadRequestException(
+          'Impossible d’annuler un rapprochement avec des allocations LettrageItem historiques non projetées',
+        );
+      }
       if (allocated.length > 0) {
         throw new BadRequestException('Impossible d’annuler un rapprochement avec des allocations de bordereaux actives');
       }

@@ -10,6 +10,149 @@ import { millimesToString, sumMillimes, toMillimes } from '../../utils/money.uti
 export class LettrageService {
   constructor(private prisma: PrismaService, private sequence: SequenceService) {}
 
+  async diagnoseHistoricalAllocations(page = 1, limit = 100) {
+    const boundedLimit = Math.min(Math.max(limit, 1), 1000);
+    const boundedPage = Math.max(page, 1);
+    const skip = (boundedPage - 1) * boundedLimit;
+
+    return this.prisma.$transaction(async (tx) => {
+      const unresolvedWhere = {
+        isLettre: true,
+        bordereauPayments: { none: {} },
+      } as const;
+
+      const [
+        totalItems,
+        projectedItems,
+        unprojectedItems,
+        directPayments,
+        projectionPayments,
+        unprojectedAggregate,
+        encaissementGroups,
+        decaissementGroups,
+        duplicateProjectionRows,
+        inconsistentReferenceCount,
+        missingMovementReferenceCount,
+        unresolved,
+      ] = await Promise.all([
+        tx.lettrageItem.count(),
+        tx.lettrageItem.count({ where: { bordereauPayments: { some: {} } } }),
+        tx.lettrageItem.count({ where: unresolvedWhere }),
+        tx.bordereauPayment.count({
+          where: { OR: [{ encaissementId: { not: null } }, { decaissementId: { not: null } }] },
+        }),
+        tx.bordereauPayment.count({ where: { lettrageItemId: { not: null } } }),
+        tx.lettrageItem.aggregate({
+          where: unresolvedWhere,
+          _sum: { montant: true },
+        }),
+        tx.lettrageItem.groupBy({
+          by: ['encaissementId'],
+          where: { ...unresolvedWhere, encaissementId: { not: null } },
+          _sum: { montant: true },
+        }),
+        tx.lettrageItem.groupBy({
+          by: ['decaissementId'],
+          where: { ...unresolvedWhere, decaissementId: { not: null } },
+          _sum: { montant: true },
+        }),
+        tx.bordereauPayment.groupBy({
+          by: ['lettrageItemId'],
+          where: { lettrageItemId: { not: null } },
+          _count: { _all: true },
+        }),
+        tx.lettrageItem.count({
+          where: {
+            isLettre: true,
+            bordereauPayments: { none: {} },
+            encaissementId: { not: null },
+            decaissementId: { not: null },
+          },
+        }),
+        tx.lettrageItem.count({
+          where: {
+            isLettre: true,
+            bordereauPayments: { none: {} },
+            encaissementId: null,
+            decaissementId: null,
+          },
+        }),
+        tx.lettrageItem.findMany({
+          where: unresolvedWhere,
+          select: {
+            id: true,
+            lettrageId: true,
+            bordereauId: true,
+            encaissementId: true,
+            decaissementId: true,
+            montant: true,
+            isLettre: true,
+            lettreAt: true,
+          },
+          skip,
+          take: boundedLimit,
+          orderBy: [{ lettreAt: 'asc' }, { id: 'asc' }],
+        }),
+      ]);
+
+      const unprojectedAmount = unprojectedAggregate._sum.montant
+        ? toMillimes(unprojectedAggregate._sum.montant)
+        : 0n;
+      const duplicateProjectionRowsFiltered = duplicateProjectionRows.filter(
+        (row: any) => row._count._all > 1,
+      );
+      const totalPages = unprojectedItems === 0
+        ? 0
+        : Math.ceil(unprojectedItems / boundedLimit);
+
+      const classified = unresolved.map((item) => {
+        const missingMovement = !item.encaissementId && !item.decaissementId;
+        const inconsistentMovement = Boolean(item.encaissementId && item.decaissementId);
+        const classification = missingMovement
+          ? 'MISSING_MOVEMENT_REFERENCE'
+          : inconsistentMovement
+            ? 'INCONSISTENT_REFERENCE'
+            : 'UNPROJECTED_HISTORICAL';
+        return {
+          ...item,
+          classification,
+          canBeReconciledDeterministically: !missingMovement && !inconsistentMovement && Boolean(item.bordereauId),
+          requiresManualReconciliation: missingMovement || inconsistentMovement || !item.bordereauId,
+        };
+      });
+
+      return {
+        page: boundedPage,
+        limit: boundedLimit,
+        totalPages,
+        hasNextPage: boundedPage < totalPages,
+        totalItems,
+        projectedItems,
+        totalUnresolved: unprojectedItems,
+        pageResultCount: unresolved.length,
+        directPayments,
+        projectionPayments,
+        unprojectedAmount: millimesToString(unprojectedAmount),
+        unprojectedItems,
+        duplicateProjectionCount: duplicateProjectionRowsFiltered.length,
+        duplicateProjectionItemIds: duplicateProjectionRowsFiltered
+          .map((row: any) => row.lettrageItemId)
+          .filter(Boolean),
+        inconsistentReferenceCount,
+        missingMovementReferenceCount,
+        byEncaissement: encaissementGroups.map((row: any) => ({
+          movementId: row.encaissementId,
+          amount: millimesToString(row._sum.montant ? toMillimes(row._sum.montant) : 0n),
+        })),
+        byDecaissement: decaissementGroups.map((row: any) => ({
+          movementId: row.decaissementId,
+          amount: millimesToString(row._sum.montant ? toMillimes(row._sum.montant) : 0n),
+        })),
+        unresolved: classified,
+      };
+    });
+  }
+
   /**
    * FIX (Finances pass): the `lettrageItems: { none: { isLettre: true } }`
    * clause actively excluded PARTIALLY paid bordereaux from the open-items
@@ -96,12 +239,10 @@ export class LettrageService {
       });
       const encAllocatedItems = await tx.lettrageItem.findMany({
         where: { encaissementId },
-        select: { montant: true, bordereauPayments: { select: { id: true } } },
+        select: { montant: true },
       });
       const allocatedDirect = sumMillimes(encAllocatedDirect.map((payment) => toMillimes(payment.montant)));
-      const allocatedItems = sumMillimes(encAllocatedItems
-        .filter((item) => item.bordereauPayments.length > 0)
-        .map((item) => toMillimes(item.montant)));
+      const allocatedItems = sumMillimes(encAllocatedItems.map((item) => toMillimes(item.montant)));
       if (allocatedDirect + allocatedItems + totalMatched > encAmount) {
         throw new BadRequestException("L'allocation dépasse le montant disponible de l'encaissement");
       }
@@ -242,18 +383,53 @@ export class LettrageService {
     const [data, total] = await Promise.all([
       this.prisma.lettrage.findMany({
         where,
-        include: { items: { include: { bordereau: true } } },
+        include: {
+          items: {
+            include: {
+              bordereau: true,
+              bordereauPayments: { select: { id: true } },
+            },
+          },
+        },
         skip, take: limit, orderBy: { createdAt: 'desc' },
       }),
       this.prisma.lettrage.count({ where }),
     ]);
-    return { data, total, page, limit };
+    return {
+      data: data.map((lettrage) => ({
+        ...lettrage,
+        items: lettrage.items.map((item) => ({
+          ...item,
+          isAllocated: item.bordereauPayments.length > 0,
+          isHistoricalUnprojected: item.isLettre && item.bordereauPayments.length === 0,
+        })),
+      })),
+      total,
+      page,
+      limit,
+    };
   }
 
-  findOne(id: string) {
-    return this.prisma.lettrage.findUniqueOrThrow({
+  async findOne(id: string) {
+    const lettrage = await this.prisma.lettrage.findUniqueOrThrow({
       where: { id },
-      include: { items: { include: { bordereau: true, encaissement: true } } },
+      include: {
+        items: {
+          include: {
+            bordereau: true,
+            encaissement: true,
+            bordereauPayments: { select: { id: true } },
+          },
+        },
+      },
     });
+    return {
+      ...lettrage,
+      items: lettrage.items.map((item) => ({
+        ...item,
+        isAllocated: item.bordereauPayments.length > 0,
+        isHistoricalUnprojected: item.isLettre && item.bordereauPayments.length === 0,
+      })),
+    };
   }
 }

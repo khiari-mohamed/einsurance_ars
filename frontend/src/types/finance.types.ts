@@ -96,6 +96,7 @@ export interface Decaissement {
   affaireId?: string;
   partyType: FinancialPartyType;
   reassureurCode?: string;
+  reassureur?: PartnerRef;
   coCourtId?: string;
   montant: number;
   currency: string;
@@ -159,6 +160,8 @@ export interface LettrageItem {
   encaissement?: Encaissement;
   montant: number;
   isLettre: boolean;
+  isAllocated?: boolean;
+  isHistoricalUnprojected?: boolean;
   lettreAt?: string;
 }
 

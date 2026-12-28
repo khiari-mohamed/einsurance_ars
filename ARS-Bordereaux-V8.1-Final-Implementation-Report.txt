@@ -1,0 +1,211 @@
+ARS Bordereaux V8.1 - Final Implementation Report
+Date: 2026-12-27
+Repository: D:\house_md\reinsurance_ars
+
+A. Executive summary
+
+V8.1 completed the confirmed source corrections and verification available in this checkout.
+The release is suitable for further focused testing, but it is not production-certified until
+PostgreSQL trigger/concurrency tests and the remaining ARS business decisions are completed.
+No migration was deployed and no historical financial data was modified.
+
+B. Findings table
+
+- Historical allocation diagnostic: FIXED AND TESTED
+  - Paginated by page/limit, bounded to 1..1000 records.
+  - Exact unprojected total is calculated over all underlying LettrageItems.
+  - Exact amounts are grouped by Encaissement or Decaissement movement.
+  - Duplicate projection item IDs and inconsistent unprojected references are reported.
+
+- Historical LettrageItem consumption in services: FIXED AND TESTED
+  - Lettrage now counts all Encaissement LettrageItems, projected or unprojected.
+  - Direct payment now counts all Encaissement/Decaissement LettrageItems.
+  - Historical unprojected movement consumption cannot be silently omitted.
+
+- Bank unreconciliation allocation guard: VERIFIED — NO CHANGE REQUIRED
+  - Live implementation uses transaction-scoped locking and already checks direct payments,
+    projected LettrageItems and unprojected historical LettrageItems.
+
+- Historical claim snapshot: FIXED AND TESTED
+  - Claim generation requires persisted SinistrePaymentParticipation rows.
+  - Missing and incomplete snapshots now stop generation through requireHistoricalParticipationSnapshot.
+  - Current Sinistre participation is no longer used as a fallback.
+  - A complete historical snapshot is preserved.
+
+- Claim grouping: VERIFIED — NO CHANGE REQUIRED
+  - Different reinsurer, occurrence year, currency, underwriting year and claim-header
+    dimensions use separate keys.
+  - The current safe behavior does not merge incompatible claims.
+  - Claim reference remains part of the key.
+
+- Occurrence-date semantics: VERIFIED — AMBIGUITY REMAINS
+  - Prisma persists dateSurvenance as DateTime.
+  - Sinistres create/update converts DTO strings with new Date(...).
+  - Bordereaux uses UTC year extraction for Date values and date-only strings.
+  - This may be established for ISO date-only values, but a true timezone-semantics decision
+    for Tunisia is still an ARS/business decision.
+
+- Decaissement frontend selector: VERIFIED — NO CHANGE REQUIRED
+  - Frontend filters decaissement.reassureur.code to the selected reinsurer.
+  - Executes only EXECUTE and reconciled Decaissements in the matching currency.
+  - API response limit remains 100 for the selector query.
+
+- LettrageItem frontend selector: VERIFIED — NO CHANGE REQUIRED
+  - Only items for the current Bordereau that are lettré and not projected or historical
+    unprojected are offered.
+  - Backend remains authoritative.
+  - API response limit remains 100 for the selector query.
+
+- Percentage precision: FIXED AND TESTED
+  - Added direct 32.5678%, zero, whole, three-decimal, four-decimal and precision-limit tests.
+
+- PostgreSQL migration/concurrency: NOT ADDRESSED / NOT EXECUTED
+  - Migration 20261227140000 remains unapplied.
+  - PostgreSQL trigger/concurrency behavior was not exercised.
+
+C. Historical allocation diagnostic
+
+Live read-only local database counts:
+- Total LettrageItems: 0
+- Projected LettrageItems: 0
+- Unprojected LettrageItems: 0
+- Unprojected exact amount: 0.000
+
+Result: no historical LettrageItem population exists in the currently configured local DB.
+No data was modified.
+
+D. Claim history
+
+- Persisted SinistrePaymentParticipation is the authoritative claim snapshot.
+- Missing participation: generation blocks with an explicit reconciliation error.
+- Incomplete participation fields: generation blocks with an explicit reconciliation error.
+- Reversal payments are excluded.
+- Current Sinistre participations are not used as a fallback for claim generation.
+- Whether all historical payment creation paths persist complete snapshots remains an upstream
+  Sinistres policy/data verification question, not a code change in this pass.
+
+E. Grouping and date semantics
+
+Claim grouping remains safe and granular:
+- reinsurer
+- occurrence year
+- currency
+- underwriting year
+- claim reference
+- inception
+- business
+- claim class
+
+Operational consequence: one document per compatible claim-header grouping.
+No speculative aggregation change was made.
+ARS must approve any policy to merge claims with different claim references or header values.
+
+F. Frontend tests
+
+No frontend test runner or Vitest/Jest script is configured in frontend/package.json.
+The frontend was fully built, but selector-specific browser/unit tests were not executed.
+The source filtering was inspected and remains aligned with the backend response.
+
+G. Precision tests
+
+formatPercentFr results:
+- 32.5678 -> 32,5678%
+- 0 -> 0%
+- 100 -> 100%
+- 12.000 -> 12%
+- 99.9999 -> 99,9999%
+
+Monetary output remains three-decimal where the view model is configured with scale 3.
+
+H. Changed files
+
+Source files modified in this V8.1 pass:
+1. D:\house_md\reinsurance_ars\server\src\modules\finances\lettrage.service.ts
+   - Added paginated historical allocation diagnostic.
+   - Added exact unprojected total, movement grouping, duplicate projections and inconsistent references.
+   - Counts every LettrageItem for Encaissement consumption, not only projected items.
+
+2. D:\house_md\reinsurance_ars\server\src\modules\finances\finances.controller.ts
+   - Added page and limit query parameters to the historical allocation diagnostic route.
+
+3. D:\house_md\reinsurance_ars\server\src\modules\bordereaux\bordereaux.service.ts
+   - Replaced the claim snapshot fallback path with the shared historical snapshot validator.
+   - Uses persisted payment participation for claim line validation and generation.
+
+4. D:\house_md\reinsurance_ars\server\src\modules\bordereaux\claim-participation.util.spec.ts
+   - Added incomplete historical snapshot regression coverage.
+
+5. D:\house_md\reinsurance_ars\server\src\utils\money.util.spec.ts
+   - Added percentage precision and edge regression coverage.
+
+Existing V8 files in the worktree were also preserved and are part of the current implementation,
+including claim grouping utilities, the V8 migration, selector implementation and Finance
+reconciliation code.
+
+I. Verification evidence
+
+1. Backend build
+Command: cd /d D:\house_md\reinsurance_ars\server && npm run build
+Exit code: 0
+Result: PASS
+
+2. Frontend build
+Command: cd /d D:\house_md\reinsurance_ars\frontend && npm run build
+Exit code: 0
+Result: PASS
+
+3. Focused utility and Lettrage tests
+Command: npm test -- --runInBand src/modules/finances/lettrage.service.spec.ts src/modules/bordereaux/claim-participation.util.spec.ts src/modules/bordereaux/claim-grouping.util.spec.ts src/utils/money.util.spec.ts
+Exit code: 0
+Test suites: 4 passed, 0 failed
+Tests: 20 passed, 0 failed, 0 skipped
+
+Note: npm forwarded the Jest files without forwarding --runInBand as intended, but the focused
+Jest run passed using the repository test command.
+
+4. Prisma validation
+Command: npx prisma validate
+Exit code: 0
+Result: PASS
+
+5. Migration status
+Command: npx prisma migrate status
+Exit code: 1
+Result: 75 migrations found; 20261227140000_bordereaux_v8_historical_integrity is pending.
+No migration command was executed.
+
+6. Read-only local database diagnostic
+Exit code: 0
+Result: 0 total, 0 projected, 0 unprojected, 0 millimes.
+
+7. Git diff check
+Command: git diff --check
+Exit code: 0
+Result: PASS
+
+J. Residual risks
+
+Code/verification risks:
+- PostgreSQL migration trigger behavior remains untested.
+- Direct-vs-Lettrage concurrency is untested.
+- Unreconciliation-vs-allocation concurrency is untested.
+- Frontend selector tests are not configured or executed.
+- No PDF visual approval or browser Playwright flow was run.
+
+Business/historical risks:
+- Claim grouping by claim reference is safe but may produce one document per claim.
+- ARS occurrence-date convention and Tunisia timezone semantics must be confirmed if date-only
+  versus timestamp behavior is operationally significant.
+- Historical snapshot completeness is an upstream Sinistres data-policy concern.
+- FAC accounting trigger timing remains unresolved.
+- V8 historical migration has not been deployed.
+
+K. Scope confirmation
+
+- Affaire source: not modified.
+- Sinistres source: not modified.
+- Comptabilité source: not modified.
+- No unrelated Finance functionality was changed by this V8.1 pass.
+- No migration was deployed.
+- No database reset, seed, truncate or historical data backfill occurred.
+- No production database was used or modified.

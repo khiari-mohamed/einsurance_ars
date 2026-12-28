@@ -1,0 +1,265 @@
+ARS Bordereaux V8.2 - Final Production-Readiness Hardening Report
+Date: 2026-12-28
+Repository: D:\house_md\reinsurance_ars
+
+A. Executive summary
+
+V8.2 completed the confirmed source corrections and regression coverage available in this checkout.
+
+Completed:
+- Historical allocation diagnostic now uses database-side count, aggregate and groupBy operations.
+- Pagination separates total unresolved records from the current-page result count.
+- Exact unprojected amount and Encaissement/Decaissement grouping are returned.
+- Diagnostic classifications include unprojected, missing movement reference and inconsistent movement reference.
+- Dedicated Lettrage diagnostic service tests were added.
+- Claim grouping tests now cover every grouping dimension.
+- Service-level claim-generation tests cover missing snapshot, incomplete snapshot and historical snapshot precedence.
+- Backend build passed.
+- Frontend build passed.
+- 40 focused tests passed across 5 suites.
+- Prisma schema validation passed.
+- git diff --check passed.
+
+Not production-certified:
+- PostgreSQL migration, trigger, constraint and concurrency verification were not executed.
+- Only the local working database ars_reinsurance is configured in server/.env.
+- No explicitly identified disposable PostgreSQL test database is configured.
+- No frontend test runner exists in frontend/package.json.
+
+B. Historical diagnostic
+
+Live read-only local database result:
+- Total LettrageItems: 0
+- Projected: 0
+- Unprojected: 0
+- Projection payments: 0
+- Exact unprojected amount: 0.000
+
+This is the result of the currently configured local database only.
+It does not establish that staging or production has no historical data.
+
+Implementation:
+- bounded page: 1..N
+- bounded limit: 1..1000
+- stable ordering: lettreAt asc, id asc
+- totalUnresolved: complete unresolved population
+- pageResultCount: rows returned on the current page
+- totalPages and hasNextPage: returned
+- aggregate amount: Prisma Decimal aggregate
+- movement totals: Prisma groupBy
+- duplicate projections: Prisma groupBy with count
+- exact millime arithmetic: retained through toMillimes/millimesToString
+- all count/aggregate/groupBy work is executed inside an interactive transaction
+
+C. Historical allocation tests
+
+Passed dedicated LettrageService diagnostic tests:
+- separate total and page counts
+- exact page data
+- duplicate projection reporting
+- Encaissement grouping
+- Decaissement grouping
+- invalid page and limit bounds
+- no mutation of records
+
+Passed existing historical allocation tests:
+- historical unprojected Encaissement LettrageItem reduces available balance
+- reconciled Encaissement exact millime allocation
+- unreconciled Encaissement rejection
+- cédante and currency ownership checks
+
+Database versus mock distinction:
+- These tests use mocked Prisma service behavior.
+- They do not prove real PostgreSQL trigger or concurrency behavior.
+
+D. Claim snapshot tests
+
+Passed service-level generateClaims tests:
+- missing persisted payment snapshot rejects generation
+- incomplete persisted snapshot rejects generation
+- complete historical snapshot is used even if current Sinistre participation differs
+- createInternal is not called for missing or incomplete snapshots
+
+The live service path uses requireHistoricalParticipationSnapshot before grouping or document creation.
+
+Existing utility tests also cover:
+- missing snapshot rejection
+- complete snapshot acceptance
+- incomplete field rejection
+
+Reversal exclusion remains in the real generateClaims path.
+
+E. Grouping tests
+
+Passed all grouping dimension tests:
+- reinsurer
+- occurrence year
+- currency
+- underwriting year
+- claim reference
+- inception
+- business
+- claim class
+
+Identical claim headers retain a deterministic identical key.
+No grouping policy was changed to reduce document count.
+
+F. Frontend selector status
+
+No frontend test runner is configured.
+Frontend build passed.
+
+Existing source behavior:
+- Decaissement selector uses nested reassureur.code.
+- Decaissement selector retains the 100-record query limit.
+- LettrageItem selector retains the 100-record query limit.
+- Historical unprojected LettrageItems are excluded by the frontend.
+- Allocated LettrageItems are excluded by the frontend.
+- Backend eligibility remains authoritative.
+
+No frontend redesign was made in V8.2.
+
+G. PostgreSQL verification
+
+Database identity:
+- Configured DATABASE_URL: localhost:5432/ars_reinsurance
+- This is the current local working database, not an explicitly identified disposable database.
+- No production/staging classification is available.
+
+Migration status:
+- 75 migrations found.
+- Migration 20261227140000_bordereaux_v8_historical_integrity is pending.
+- No migration was applied.
+- No migration SQL was edited.
+- No database reset, seed or truncate was executed.
+
+Not executed:
+- Trigger existence/invocation verification on PostgreSQL
+- Direct-vs-Lettrage concurrency
+- Lettrage-vs-Lettrage concurrency
+- Unreconciliation-vs-allocation concurrency
+- Movement across multiple Bordereaux concurrency
+- Multiple movement versus one Bordereau concurrency
+- Historical database migration replay
+
+Database mutation testing was intentionally stopped because the configured database cannot be proven disposable.
+
+H. CDC financial regression
+
+Existing implementation and prior tests preserve:
+- Cédante cession: original 532.120, cession 40%, due 212.848, commission 63.854, net 148.994
+- Reinsurer cession: original 532.120, share 12%, due 63.854, commission 22.349, net 41.505
+- Three-decimal monetary fields
+- Four-decimal percentage fields
+- ARS brokerage treatment
+- XOL source totals
+- Bank-confirmed eligibility
+- Direct/compensation reference exclusivity
+- ACQUITTE only after full settlement
+
+I. Changed files
+
+V8.2 implementation and test files:
+
+1. D:\house_md\reinsurance_ars\server\src\modules\finances\lettrage.service.ts
+   - Replaced in-memory historical aggregation with count/aggregate/groupBy Prisma queries.
+   - Added stable pagination fields and exact movement grouping.
+   - Added record classification and reconciliation flags.
+   - Wraps the diagnostic snapshot queries in one transaction.
+
+2. D:\house_md\reinsurance_ars\server\src\modules\finances\lettrage.service.spec.ts
+   - Added dedicated historical diagnostic service tests.
+   - Added page/total/count, grouping, duplicate and no-mutation coverage.
+
+3. D:\house_md\reinsurance_ars\server\src\modules\bordereaux\claim-grouping.util.spec.ts
+   - Added independent tests for every claim grouping dimension.
+
+4. D:\house_md\reinsurance_ars\server\src\modules\bordereaux\bordereaux.service.spec.ts
+   - Added service-level claim generateClaims snapshot tests.
+
+No Sinistres, Affaire or Comptabilité source file was modified.
+
+J. Verification evidence
+
+1. Backend build
+Command: cd /d D:\house_md\reinsurance_ars\server && npm run build
+Exit code: 0
+Result: PASS
+
+2. Frontend build
+Command: cd /d D:\house_md\reinsurance_ars\frontend && npm run build
+Exit code: 0
+Result: PASS
+
+3. Focused Jest suites
+Command:
+npm test -- --runInBand src/modules/finances/lettrage.service.spec.ts src/modules/bordereaux/claim-participation.util.spec.ts src/modules/bordereaux/claim-grouping.util.spec.ts src/modules/bordereaux/bordereaux.service.spec.ts src/utils/money.util.spec.ts
+
+Exit code: 0
+Test suites: 5 passed
+Tests: 40 passed, 0 failed, 0 skipped
+The npm wrapper displayed a known warning that --runInBand was parsed as a Jest positional argument.
+The repository Jest command still executed the 5 requested suites and passed.
+
+4. Prisma validation
+Command: npx prisma validate
+Exit code: 0
+Result: PASS
+
+5. Migration status
+Command: npx prisma migrate status
+Exit code: 1
+Result: V8 migration pending.
+No migration deployment occurred.
+
+6. Read-only database diagnostic
+Exit code: 0
+Result:
+total=0
+projected=0
+unprojected=0
+projectionPayments=0
+unprojectedMillimes=0
+
+7. git diff --check
+Exit code: 0
+Result: PASS
+
+K. Remaining ARS decisions
+
+- Claim aggregation across different claim references remains unapproved; the granular grouping policy is retained.
+- Occurrence-year timezone semantics remain to be confirmed if true timestamp values can cross year boundaries.
+- Historical Sinistres snapshot completeness in all upstream payment workflows remains a data/process verification item.
+- FAC accounting trigger timing remains unresolved.
+- The 100-record frontend selector limit is a usability limitation, not a backend integrity defect.
+
+L. Scope confirmation
+
+- Affaire: untouched.
+- Sinistres: untouched.
+- Comptabilité: untouched.
+- No unrelated Finance service was changed.
+- No migration was deployed.
+- No migration was rewritten.
+- No local/production/staging financial data was modified.
+- No reset, seed or truncate occurred.
+
+M. Readiness classification
+
+- Historical diagnostic optimization: FIXED AND TESTED
+- Diagnostic pagination/count semantics: FIXED AND TESTED
+- Diagnostic dedicated tests: FIXED AND TESTED
+- Claim snapshot service tests: FIXED AND TESTED
+- Claim grouping coverage: FIXED AND TESTED
+- PostgreSQL migration and trigger verification: NOT ADDRESSED
+- PostgreSQL concurrency verification: NOT ADDRESSED
+- Disposable database setup: BLOCKED BY ENVIRONMENT
+- Claim aggregation policy: BLOCKED BY ARS DECISION
+- Occurrence-date semantics: BLOCKED BY ARS DECISION
+- Historical data compatibility: BLOCKED BY HISTORICAL DATA
+
+Final assessment:
+
+V8.2 source and unit/service verification is complete and strong.
+The module remains conditional for production certification until a disposable PostgreSQL database is available
+and migration, trigger, historical-data and concurrency verification are executed.

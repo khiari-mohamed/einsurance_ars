@@ -5,7 +5,7 @@
 // the current templates keep working; the new `*Fmt` strings are what templates should print.
 
 import {
-  MoneyInput, formatAmountFr, formatPercentFr, millimesToString, quantize, roundDiv, sumMillimes, toMillimes,
+  MoneyInput, formatAmountFr, formatPercentFr, millimesToString, quantize, roundDiv, sumMillimes, toMillimes, toScaled,
 } from '../../utils/money.util';
 
 export const PLACEMENT_DETAILS_FALLBACK = 'AS PLACEMENT DETAILS';
@@ -173,7 +173,13 @@ export function buildBordereauViewModel(b: any, { scale, now = new Date() }: Vie
   const courtageRate =
     primeDue > 0n ? formatPercentFr(`${rate1e4 / 10_000n}.${(rate1e4 % 10_000n).toString().padStart(4, '0')}`) : '';
 
-  const orderShares = [...new Set(financialLines.map((l) => (has(l.partPct) ? millimesToString(toMillimes(l.partPct)) : null)).filter(Boolean))] as string[];
+  const orderShares = [...new Set(financialLines.map((l) => {
+    if (!has(l.partPct)) return null;
+    const scaled = toScaled(l.partPct as MoneyInput, 4);
+    const whole = scaled / 10_000n;
+    const fraction = (scaled % 10_000n).toString().padStart(4, '0').replace(/0+$/, '');
+    return `${whole}${fraction ? '.' + fraction : ''}`;
+  }).filter(Boolean))] as string[];
 
   const isDraft = DRAFT_STATUSES.has(b.statut);
   // A draft prints today's date; an issued document prints its FIXED emission date, so a
