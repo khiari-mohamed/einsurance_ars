@@ -1,0 +1,99 @@
+ARS Bordereaux V8.3.2 - Diagnostic Test-Only Closure Report
+Date: 2026-12-28
+Repository: D:\house_md\reinsurance_ars
+
+Final classification: V8.3.2 TEST-ONLY CLOSURE - PASS
+
+A. This iteration
+
+Only server/src/modules/finances/lettrage.service.spec.ts was newly modified for V8.3.2.
+No implementation change was needed.
+No migration, schema, frontend, DTO, controller, claim grouping or unrelated service file was changed for this iteration.
+
+B. Empty-dataset pagination test
+
+Added a dedicated test for diagnoseHistoricalAllocations(1_000_000, 100).
+
+Assertions:
+- page = 1,000,000
+- limit = 100
+- totalPages = 0
+- hasNextPage = false
+- pageResultCount = 0
+- unresolved = []
+- tx.lettrageItem.findMany was not called
+
+C. Transaction-client test
+
+The RepeatableRead test now uses a non-empty unresolved dataset and verifies:
+- $transaction receives Prisma.TransactionIsolationLevel.RepeatableRead
+- tx.lettrageItem.count
+- tx.lettrageItem.aggregate
+- tx.lettrageItem.groupBy
+- tx.lettrageItem.findMany
+- tx.bordereauPayment.count
+- tx.bordereauPayment.groupBy
+- tx.$queryRaw
+
+Root Prisma client exclusion:
+- root lettrageItem count, aggregate, groupBy and findMany
+- root bordereauPayment count and groupBy
+- root $queryRaw
+
+All corresponding root methods are asserted not to have been called.
+
+D. Jest evidence
+
+Command:
+npm test -- --runInBand src/modules/finances/lettrage.service.spec.ts src/modules/bordereaux/claim-grouping.util.spec.ts src/modules/bordereaux/bordereaux.service.spec.ts src/modules/bordereaux/claim-participation.util.spec.ts src/utils/money.util.spec.ts
+
+Exit code: 0
+Test suites: 5 passed
+Tests: 45 passed
+Failed: 0
+Skipped: 0
+
+E. Backend build
+
+Command: cd /d D:\house_md\reinsurance_ars\server && npm run build
+Exit code: 0
+Result: PASS
+
+F. git diff --check
+
+Exit code: 0
+Result: PASS
+
+G. Working-tree diff scope
+
+The complete working tree contains earlier V8.3 changes:
+- server/src/modules/bordereaux/claim-grouping.util.spec.ts
+- server/src/modules/bordereaux/claim-grouping.util.ts
+- server/src/modules/finances/lettrage.service.spec.ts
+- server/src/modules/finances/lettrage.service.ts
+
+V8.3.2 itself modified only:
+- server/src/modules/finances/lettrage.service.spec.ts
+
+No lettrage.service.ts implementation change was required.
+
+H. Safety confirmation
+
+- No migration deployed or modified.
+- No migration SQL modified.
+- No database connection was used for this test-only iteration.
+- No financial operation was performed.
+- No historical financial data was modified.
+- No reset, seed or truncate was executed.
+
+I. Remaining PostgreSQL production gates
+
+- Real migration replay.
+- PostgreSQL trigger and constraint behavior.
+- RepeatableRead snapshot behavior under concurrent projection changes.
+- Direct payment versus Lettrage concurrency.
+- Lettrage versus Lettrage concurrency.
+- Bank unreconciliation versus allocation concurrency.
+- One movement across multiple Bordereaux.
+- Multiple movements to one Bordereau.
+- Target historical-data integrity assessment.

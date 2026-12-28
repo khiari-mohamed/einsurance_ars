@@ -62,4 +62,22 @@ describe('claim grouping', () => {
     };
     expect(buildClaimHeaderKey(identity)).toBe(buildClaimHeaderKey({ ...identity }));
   });
+
+  it('does not collide when text fields contain delimiters', () => {
+    const base = {
+      reinsurerId: 're-a',
+      occurrenceYear: 2026,
+      currency: 'TND',
+      underwritingYear: 2024,
+      reference: 'CLM-1',
+      inception: '2024-01-01',
+      business: 'A:B',
+      claimClass: 'C',
+    };
+    expect(buildClaimHeaderKey(base)).not.toBe(buildClaimHeaderKey({
+      ...base,
+      business: 'A',
+      claimClass: 'B:C',
+    }));
+  });
 });

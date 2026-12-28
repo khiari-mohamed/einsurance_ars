@@ -1,0 +1,154 @@
+ARS Bordereaux V8.3.1 - Follow-up Hardening Report
+Date: 2026-12-28
+Repository: D:\house_md\reinsurance_ars
+
+A. Executive summary
+
+V8.3.1 closes the remaining targeted V8.3 findings:
+
+F01 - Duplicate-projection arguments and exact count behavior have stronger tests.
+F02 - RepeatableRead transaction options and transaction-client query usage are asserted.
+F04 - Empty datasets and out-of-range pages no longer execute findMany.
+F04 - Fractional page values are rejected instead of truncated.
+
+No migration, frontend, schema or unrelated module changes were made.
+
+B. F01 - Duplicate projection tests
+
+Added coverage for:
+- Duplicate having filter.
+- duplicate sample take limit of 1000.
+- duplicate stable order.
+- Exact duplicate count 1.
+- Exact duplicate count 3 across three duplicate LettrageItems.
+- Duplicate ID bounded sample.
+
+The PostgreSQL raw count remains separate from the 1000-ID sample.
+
+C. F02 - RepeatableRead tests
+
+Added assertions that:
+- $transaction receives RepeatableRead isolation.
+- The diagnostic executes LettrageItem count through tx.
+- The diagnostic executes LettrageItem aggregate through tx.
+- The diagnostic executes LettrageItem groupBy through tx.
+- The diagnostic does not use the root Prisma client for those operations.
+
+Real PostgreSQL snapshot behavior remains a separate disposable-database gate.
+
+D. F04 - Pagination corrections
+
+Implementation:
+- Number.isInteger(page) is checked before truncation.
+- Fractional page values reject with BadRequestException.
+- Negative and zero pages reject.
+- Page values above 1,000,000 reject.
+- Limit remains bounded to 1..1000.
+- If totalPages is zero or requestedPage exceeds totalPages, findMany is not executed.
+- Out-of-range and empty-page results return pageResultCount=0.
+
+Test coverage:
+- Fractional page rejection.
+- Out-of-range page on a non-empty dataset.
+- Empty dataset large page short-circuit.
+- No findMany call for out-of-range pages.
+
+E. Changed files
+
+1. D:\house_md\reinsurance_ars\server\src\modules\finances\lettrage.service.ts
+   - Rejects fractional page values.
+   - Guarantees no findMany for empty or out-of-range pages.
+   - Retains RepeatableRead, exact duplicate count and bounded duplicate sample.
+
+2. D:\house_md\reinsurance_ars\server\src\modules\finances\lettrage.service.spec.ts
+   - Exact duplicate count tests.
+   - Duplicate Prisma argument assertions.
+   - RepeatableRead transaction assertion.
+   - Transaction-client assertions.
+   - Fractional page and empty-page short-circuit tests.
+
+No claim-grouping, migration, frontend or unrelated source changes in V8.3.1.
+
+F. Verification evidence
+
+1. Backend build
+Command: cd /d D:\house_md\reinsurance_ars\server && npm run build
+Exit code: 0
+Result: PASS
+
+2. Focused Jest suites
+Command:
+npm test -- --runInBand src/modules/finances/lettrage.service.spec.ts src/modules/bordereaux/claim-grouping.util.spec.ts src/modules/bordereaux/bordereaux.service.spec.ts src/modules/bordereaux/claim-participation.util.spec.ts src/utils/money.util.spec.ts
+
+Exit code: 0
+Test suites: 5 passed
+Tests: 44 passed, 0 failed, 0 skipped
+
+3. Frontend build
+Command: cd /d D:\house_md\reinsurance_ars\frontend && npm run build
+Exit code: 0
+Result: PASS
+
+4. Prisma validation
+Command: npx prisma validate
+Exit code: 0
+Result: PASS
+
+5. Migration status
+Command: npx prisma migrate status
+Exit code: 1
+Result: 20261227140000_bordereaux_v8_historical_integrity remains pending.
+No migration was applied.
+
+6. git diff --check
+Exit code: 0
+Result: PASS
+
+G. Scope confirmation
+
+- No migration applied or modified.
+- No migration SQL changed.
+- No historical financial data modified.
+- No reset, seed or truncate executed.
+- No frontend source modified.
+- No Affaire, Sinistres or Comptabilite source modified.
+- No unrelated Finance functionality modified.
+
+H. Final status
+
+F01: FIXED AND TESTED
+F02: FIXED AND TESTED AT SOURCE LEVEL
+F03: FIXED AND TESTED
+F04: FIXED AND TESTED
+
+Production PostgreSQL trigger/concurrency/migration replay verification remains blocked by the absence of an explicitly disposable PostgreSQL test database.
+
+I. Migration deployment verification - 2026-12-28
+
+Command: cd /d D:\house_md\reinsurance_ars\server && npx prisma migrate deploy
+Exit code: 0
+Result: PASS
+
+Applied migration:
+- 20261227140000_bordereaux_v8_historical_integrity
+
+Post-deployment status:
+Command: npx prisma migrate status
+Result: Database schema is up to date.
+Migrations found: 75
+Pending migrations: 0
+
+Prisma validation:
+Command: npx prisma validate
+Exit code: 0
+Result: PASS
+
+Read-only PostgreSQL verification:
+- Diagnostic view exists: v_bordereaux_unprojected_lettrage_items
+- Historical direct-payment guard trigger exists: ars_bordereau_direct_historical_item_guard
+- Total LettrageItems: 0
+- Projected LettrageItems: 0
+- Unprojected LettrageItems: 0
+
+No data was backfilled or modified.
+No migration was reset or rolled back.

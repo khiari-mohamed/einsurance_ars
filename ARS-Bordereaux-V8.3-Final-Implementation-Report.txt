@@ -1,0 +1,170 @@
+ARS Bordereaux V8.3 - Final Technical Hardening Report
+Date: 2026-12-28
+Repository: D:\house_md\reinsurance_ars
+
+A. Executive summary
+
+V8.3 completed the four narrow source corrections identified by the V8.2 static audit:
+
+F01 - Duplicate projection groups are filtered with Prisma groupBy having.
+      A bounded 1000-item duplicate ID sample is returned.
+      An exact duplicate count is calculated by PostgreSQL raw SQL.
+
+F02 - The diagnostic transaction now uses Prisma RepeatableRead isolation.
+      Counts, aggregates, duplicate data and the detail page use one consistent snapshot.
+
+F03 - The claim grouping key now uses JSON.stringify() over an ordered eight-field tuple.
+      Text containing colons or other delimiters cannot create ambiguous key collisions.
+
+F04 - Invalid page values are rejected.
+      The page number is capped at 1,000,000 and offset use is bounded.
+      A requested page beyond totalPages returns an empty page with pageResultCount=0.
+
+No migration was deployed or modified.
+No working or historical PostgreSQL financial data was modified.
+
+B. F01 - Duplicate projection hardening
+
+Implementation:
+- BordereauPayment.groupBy filters duplicate lettrageItemId groups using having.
+- The duplicate sample is stable and bounded to 1000 IDs.
+- Exact duplicate count uses PostgreSQL aggregation:
+  SELECT count(*) FROM grouped duplicate lettrageItemId values having count(*) > 1.
+
+Service fields:
+- duplicateProjectionCount: exact database count.
+- duplicateProjectionItemIds: bounded sample of duplicate IDs.
+
+C. F02 - Consistent diagnostic snapshot
+
+Implementation:
+- Prisma transaction isolation level: RepeatableRead.
+- Counts, aggregate amount, movement grouping, duplicate grouping and page detail run in the same transaction.
+
+PostgreSQL concurrency behavior for the diagnostic was not executed because no disposable database is configured.
+The source now requests a repeatable snapshot but the result still requires real PostgreSQL verification.
+
+D. F03 - Collision-safe claim grouping
+
+Implementation:
+- buildClaimHeaderKey() serializes an ordered array containing:
+  reinsurerId
+  occurrenceYear
+  currency
+  underwritingYear
+  reference
+  inception
+  business
+  claimClass
+- JSON.stringify() preserves field boundaries and eliminates colon-collision ambiguity.
+
+Regression:
+- Added delimiter-containing business/class collision test.
+- Existing tests cover every independent grouping dimension.
+
+E. F04 - Page validation
+
+Implementation:
+- Invalid/negative page values reject with BadRequestException.
+- NaN pages default to 1.
+- Page values above 1,000,000 reject.
+- Limit is bounded to 1..1000.
+- When page is beyond totalPages, unresolved is returned as an empty array.
+- pageResultCount equals 0 for an out-of-range page.
+- page remains the requested page, while hasNextPage is computed from totalPages.
+
+F. Changed files
+
+1. D:\house_md\reinsurance_ars\server\src\modules\finances\lettrage.service.ts
+   - RepeatableRead diagnostic transaction.
+   - GroupBy having filter for duplicate projections.
+   - Exact duplicate count SQL.
+   - Bounded duplicate-ID sample.
+   - Page validation and out-of-range page behavior.
+   - Stable detail ordering retained.
+
+2. D:\house_md\reinsurance_ars\server\src\modules\finances\lettrage.service.spec.ts
+   - Invalid page and limit tests.
+   - Empty out-of-range page test.
+   - Duplicate projection count mock.
+
+3. D:\house_md\reinsurance_ars\server\src\modules\bordereaux\claim-grouping.util.ts
+   - JSON tuple grouping key.
+
+4. D:\house_md\reinsurance_ars\server\src\modules\bordereaux\claim-grouping.util.spec.ts
+   - Delimiter collision regression test.
+
+No unrelated module or migration file was changed in V8.3.
+
+G. Verification evidence
+
+1. Backend build
+Command: cd /d D:\house_md\reinsurance_ars\server && npm run build
+Exit code: 0
+Result: PASS
+
+2. Focused Jest suites
+Command:
+npm test -- --runInBand src/modules/finances/lettrage.service.spec.ts src/modules/bordereaux/claim-grouping.util.spec.ts src/modules/bordereaux/bordereaux.service.spec.ts src/modules/bordereaux/claim-participation.util.spec.ts src/utils/money.util.spec.ts
+
+Exit code: 0
+Test suites: 5 passed
+Tests: 42 passed, 0 failed, 0 skipped
+
+3. Frontend build
+Command: cd /d D:\house_md\reinsurance_ars\frontend && npm run build
+Exit code: 0
+Result: PASS
+
+4. Prisma validation
+Command: npx prisma validate
+Exit code: 0
+Result: PASS
+
+5. Migration status
+Command: npx prisma migrate status
+Exit code: 1
+Result: migration 20261227140000_bordereaux_v8_historical_integrity remains pending.
+No migration was applied.
+
+6. git diff --check
+Exit code: 0
+Result: PASS
+
+H. Database and source boundary
+
+- PostgreSQL trigger/concurrency verification: NOT EXECUTED.
+- Migration replay: NOT EXECUTED.
+- Only the configured local working database is available.
+- No explicitly disposable PostgreSQL database was provided.
+- V8 migration remains untouched.
+- No historical financial rows were inserted, updated or deleted.
+- No reset, seed or truncate was executed.
+- Affaire, Sinistres and Comptabilite source files were not modified.
+
+I. Remaining release gates
+
+Code source gates:
+- Real PostgreSQL RepeatableRead behavior.
+- V8 migration trigger and constraint behavior.
+- Direct-vs-Lettrage concurrency.
+- Lettrage-vs-Lettrage concurrency.
+- Unreconciliation-vs-allocation concurrency.
+- Shared movement across multiple Bordereaux.
+- Multiple movements to one Bordereau.
+
+Business gates:
+- Claim aggregation across different claim references.
+- Occurrence-year timezone semantics.
+- Historical Sinistres snapshot completeness.
+- FAC accounting trigger timing.
+
+J. Final classification
+
+F01: FIXED AND TESTED
+F02: FIXED AND TESTED AT SOURCE LEVEL
+F03: FIXED AND TESTED
+F04: FIXED AND TESTED
+
+V8.3 closes the four identified source-level findings.
+Production certification remains blocked by real PostgreSQL/migration/concurrency verification and unresolved ARS business decisions.

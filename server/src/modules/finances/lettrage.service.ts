@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
-import { PaymentMode } from '@prisma/client';
+import { PaymentMode, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { CreateLettrageDto } from './dto/lettrage.dto';
@@ -11,9 +11,17 @@ export class LettrageService {
   constructor(private prisma: PrismaService, private sequence: SequenceService) {}
 
   async diagnoseHistoricalAllocations(page = 1, limit = 100) {
-    const boundedLimit = Math.min(Math.max(limit, 1), 1000);
-    const boundedPage = Math.max(page, 1);
-    const skip = (boundedPage - 1) * boundedLimit;
+    const boundedLimit = Math.min(Math.max(Number.isFinite(limit) ? Math.trunc(limit) : 100, 1), 1000);
+    if (!Number.isInteger(page)) {
+      throw new BadRequestException('La page doit être un entier');
+    }
+    const requestedPage = Number.isFinite(page) ? Math.trunc(page) : 1;
+    if (requestedPage < 1) {
+      throw new BadRequestException('La page doit être supérieure ou égale à 1');
+    }
+    if (requestedPage > 1_000_000) {
+      throw new BadRequestException('La page demandée dépasse la limite maximale autorisée');
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const unresolvedWhere = {
@@ -31,9 +39,9 @@ export class LettrageService {
         encaissementGroups,
         decaissementGroups,
         duplicateProjectionRows,
+        duplicateProjectionCountRows,
         inconsistentReferenceCount,
         missingMovementReferenceCount,
-        unresolved,
       ] = await Promise.all([
         tx.lettrageItem.count(),
         tx.lettrageItem.count({ where: { bordereauPayments: { some: {} } } }),
@@ -60,7 +68,22 @@ export class LettrageService {
           by: ['lettrageItemId'],
           where: { lettrageItemId: { not: null } },
           _count: { _all: true },
+          having: {
+            lettrageItemId: { _count: { gt: 1 } },
+          },
+          take: 1000,
+          orderBy: { lettrageItemId: 'asc' },
         }),
+        tx.$queryRaw<Array<{ count: bigint }>>`
+          SELECT count(*)::bigint AS "count"
+          FROM (
+            SELECT "lettrageItemId"
+            FROM "BordereauPayment"
+            WHERE "lettrageItemId" IS NOT NULL
+            GROUP BY "lettrageItemId"
+            HAVING count(*) > 1
+          ) duplicates
+        `,
         tx.lettrageItem.count({
           where: {
             isLettre: true,
@@ -77,33 +100,33 @@ export class LettrageService {
             decaissementId: null,
           },
         }),
-        tx.lettrageItem.findMany({
-          where: unresolvedWhere,
-          select: {
-            id: true,
-            lettrageId: true,
-            bordereauId: true,
-            encaissementId: true,
-            decaissementId: true,
-            montant: true,
-            isLettre: true,
-            lettreAt: true,
-          },
-          skip,
-          take: boundedLimit,
-          orderBy: [{ lettreAt: 'asc' }, { id: 'asc' }],
-        }),
       ]);
 
       const unprojectedAmount = unprojectedAggregate._sum.montant
         ? toMillimes(unprojectedAggregate._sum.montant)
         : 0n;
-      const duplicateProjectionRowsFiltered = duplicateProjectionRows.filter(
-        (row: any) => row._count._all > 1,
-      );
       const totalPages = unprojectedItems === 0
         ? 0
         : Math.ceil(unprojectedItems / boundedLimit);
+      const effectivePage = Math.min(requestedPage, totalPages);
+      const unresolved = totalPages === 0 || requestedPage > totalPages
+        ? []
+        : await tx.lettrageItem.findMany({
+            where: unresolvedWhere,
+            select: {
+              id: true,
+              lettrageId: true,
+              bordereauId: true,
+              encaissementId: true,
+              decaissementId: true,
+              montant: true,
+              isLettre: true,
+              lettreAt: true,
+            },
+            skip: (effectivePage - 1) * boundedLimit,
+            take: boundedLimit,
+            orderBy: [{ lettreAt: 'asc' }, { id: 'asc' }],
+          });
 
       const classified = unresolved.map((item) => {
         const missingMovement = !item.encaissementId && !item.decaissementId;
@@ -122,10 +145,10 @@ export class LettrageService {
       });
 
       return {
-        page: boundedPage,
+        page: requestedPage,
         limit: boundedLimit,
         totalPages,
-        hasNextPage: boundedPage < totalPages,
+        hasNextPage: totalPages > 0 && requestedPage < totalPages,
         totalItems,
         projectedItems,
         totalUnresolved: unprojectedItems,
@@ -134,10 +157,11 @@ export class LettrageService {
         projectionPayments,
         unprojectedAmount: millimesToString(unprojectedAmount),
         unprojectedItems,
-        duplicateProjectionCount: duplicateProjectionRowsFiltered.length,
-        duplicateProjectionItemIds: duplicateProjectionRowsFiltered
+        duplicateProjectionCount: Number(duplicateProjectionCountRows[0]?.count ?? 0n),
+        duplicateProjectionItemIds: duplicateProjectionRows
           .map((row: any) => row.lettrageItemId)
-          .filter(Boolean),
+          .filter(Boolean)
+          .slice(0, 1000),
         inconsistentReferenceCount,
         missingMovementReferenceCount,
         byEncaissement: encaissementGroups.map((row: any) => ({
@@ -150,7 +174,7 @@ export class LettrageService {
         })),
         unresolved: classified,
       };
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   /**

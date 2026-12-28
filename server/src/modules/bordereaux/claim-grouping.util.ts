@@ -23,7 +23,7 @@ export function claimOccurrenceYear(date: Date | string): number {
 }
 
 export function buildClaimHeaderKey(identity: ClaimHeaderIdentity): string {
-  return [
+  return JSON.stringify([
     identity.reinsurerId,
     identity.occurrenceYear,
     identity.currency,
@@ -32,5 +32,5 @@ export function buildClaimHeaderKey(identity: ClaimHeaderIdentity): string {
     identity.inception,
     identity.business,
     identity.claimClass,
-  ].join(':');
+  ]);
 }
