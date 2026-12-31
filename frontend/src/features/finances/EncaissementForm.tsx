@@ -24,8 +24,11 @@ interface Props {
 
 // FIX (Finances pass): full rewrite. Real Encaissement has no `numero`
 // (it's `reference`, server-generated), no `banqueEmettrice`/
-// `compteBancaireId` free fields, no `client`/`courtier` party — only
-// FinancialPartyType (ASSURE/CEDANTE/REASSUREUR/CO_COURTIER/BANQUE_ARS).
+// `compteBancaireId` free fields — only FinancialPartyType
+// (ASSURE/CEDANTE/REASSUREUR/CO_COURTIER). The backend enforces [DB-RULE]
+// "exactly the party FK matching partyType is set", so each partyType below
+// renders its matching FK selector (assureId / cedanteId / reassureurId /
+// coCourtId); the deprecated free-text `assureLabel` is gone.
 // The old form also hand-rolled exchange-rate lookups via a nonexistent
 // '/api/system/exchange-rates' route — removed entirely: the backend's
 // ExchangeRateResolverService now resolves the BCT rate automatically from
@@ -51,6 +54,18 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
     queryKey: ['cedantes-lite'],
     queryFn: async () => (await masterDataApi.cedantes.getAll({ limit: 500 })).data.data,
   });
+  const { data: assures = [] } = useQuery({
+    queryKey: ['assures-lite'],
+    queryFn: async () => (await masterDataApi.assures.getAll({ limit: 500 })).data.data,
+  });
+  const { data: reassureurs = [] } = useQuery({
+    queryKey: ['reassureurs-lite'],
+    queryFn: async () => (await masterDataApi.reassureurs.getAll({ limit: 500 })).data.data,
+  });
+  const { data: coCourtiers = [] } = useQuery({
+    queryKey: ['co-courtiers-lite'],
+    queryFn: async () => (await masterDataApi.coCourtiers.getAll({ limit: 500 })).data.data,
+  });
   const { data: affaires = [] } = useQuery({
     queryKey: ['affaires-lite'],
     queryFn: async () => (await affairesApi.getAll({ limit: 100 })).data.data,
@@ -61,15 +76,17 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
       financesApi.getEncaissement(encaissementId).then(({ data }) => {
         const values: CreateEncaissementInput = {
           affaireId: data.affaireId,
+          sinistreId: data.sinistreId,
           partyType: data.partyType,
+          assureId: data.assureId,
           cedanteId: data.cedanteId,
-          assureLabel: data.assureLabel,
+          reassureurId: data.reassureurId,
+          coCourtId: data.coCourtId,
           montant: data.montant,
           currency: data.currency,
           tauxRealisation: data.tauxRealisation,
           dateEncaissement: data.dateEncaissement?.split('T')[0],
           description: data.description,
-          stepNumber: data.stepNumber,
         };
         reset(values);
       });
@@ -154,12 +171,33 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
               />
             </div>
 
+            {partyType === FinancialPartyType.ASSURE && (
+              <div>
+                <Label>Assuré *</Label>
+                <Controller
+                  name="assureId"
+                  control={control}
+                  rules={{ required: 'Sélectionnez un assuré' }}
+                  render={({ field }) => (
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
+                      <SelectContent>
+                        {assures.map((a: any) => <SelectItem key={a.id} value={a.id}>{a.raisonSociale} ({a.code})</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {errors.assureId && <span className="text-red-500 text-sm">Requis</span>}
+              </div>
+            )}
+
             {partyType === FinancialPartyType.CEDANTE && (
               <div>
-                <Label>Cédante</Label>
+                <Label>Cédante *</Label>
                 <Controller
                   name="cedanteId"
                   control={control}
+                  rules={{ required: 'Sélectionnez une cédante' }}
                   render={({ field }) => (
                     <Select onValueChange={field.onChange} value={field.value}>
                       <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
@@ -169,13 +207,47 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
                     </Select>
                   )}
                 />
+                {errors.cedanteId && <span className="text-red-500 text-sm">Requis</span>}
               </div>
             )}
 
-            {partyType === FinancialPartyType.ASSURE && (
+            {partyType === FinancialPartyType.REASSUREUR && (
               <div>
-                <Label>Assuré (libellé libre)</Label>
-                <Input {...register('assureLabel')} placeholder="Raison sociale de l'assuré" />
+                <Label>Réassureur *</Label>
+                <Controller
+                  name="reassureurId"
+                  control={control}
+                  rules={{ required: 'Sélectionnez un réassureur' }}
+                  render={({ field }) => (
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
+                      <SelectContent>
+                        {reassureurs.map((r: any) => <SelectItem key={r.id} value={r.id}>{r.raisonSociale} ({r.code})</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {errors.reassureurId && <span className="text-red-500 text-sm">Requis</span>}
+              </div>
+            )}
+
+            {partyType === FinancialPartyType.CO_COURTIER && (
+              <div>
+                <Label>Co-Courtier *</Label>
+                <Controller
+                  name="coCourtId"
+                  control={control}
+                  rules={{ required: 'Sélectionnez un co-courtier' }}
+                  render={({ field }) => (
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
+                      <SelectContent>
+                        {coCourtiers.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.raisonSociale}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {errors.coCourtId && <span className="text-red-500 text-sm">Requis</span>}
               </div>
             )}
 

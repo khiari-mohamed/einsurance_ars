@@ -36,10 +36,13 @@ export class FxGainLossService {
   ) {}
 
   /**
-   * Core FX logic from the CDC:
-   * - If tauxReglement > tauxRealisation → GAIN → crédit compte 77xxxxx
-   * - If tauxReglement < tauxRealisation → PERTE → débit compte 67xxxxx
-   * - Auto-generates a BROUILLON journal entry
+   * Core FX logic from the CDC (schema.prisma FxGainLoss [SERVICE-RULE]):
+   *   diff = (tauxReglement - tauxRealisation) x montantDevise
+   *   CREANCE (receivable): diff > 0 → GAIN (crédit 776), diff < 0 → PERTE (débit 676)
+   *   DETTE   (payable):    diff > 0 → PERTE (débit 676), diff < 0 → GAIN (crédit 776)
+   * The sign depends on the sens, NOT on the rate difference alone: a payable
+   * that costs more TND at settlement than at realization is a loss for ARS.
+   * Auto-generates a balanced BROUILLON journal entry.
    */
   async compute(input: FxComputeInput): Promise<FxComputeResult | null> {
     if (input.currency === 'TND') return null;
@@ -67,7 +70,9 @@ export class FxGainLossService {
 
     const differenceRate = input.tauxReglement - input.tauxRealisation;
     const montantDiff = Math.round(input.montantDevise * Math.abs(differenceRate) * 1000) / 1000;
-    const type: FxGainLossType = differenceRate > 0 ? FxGainLossType.GAIN : FxGainLossType.PERTE;
+
+    // [SERVICE-RULE] resolve sens FIRST, then derive the type from it — the same
+    // rate move is a gain on a receivable and a loss on a payable (and vice versa).
     const sens = input.sens
       ?? (input.sourceType === 'encaissement'
         ? FxSens.CREANCE
@@ -77,6 +82,8 @@ export class FxGainLossService {
     if (!sens) {
       throw new BadRequestException('Le sens CREANCE/DETTE est requis pour un règlement de change');
     }
+    const favorable = sens === FxSens.CREANCE ? differenceRate > 0 : differenceRate < 0;
+    const type: FxGainLossType = favorable ? FxGainLossType.GAIN : FxGainLossType.PERTE;
 
     this.logger.log(
       `FX ${type}: ${input.currency} ${input.montantDevise} — diff rate ${differenceRate.toFixed(6)} → TND diff ${montantDiff}`,

@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { financesApi } from '@/api/finances.api';
 import affairesApi from '@/api/affaires.api';
-import { SettlementMode, CreateSettlementInput } from '@/types/finance.types';
+import { SettlementMode, FxSens, CreateSettlementInput } from '@/types/finance.types';
 import { toast } from 'sonner';
 
 interface Props { onSuccess?: () => void; onCancel?: () => void }
@@ -22,7 +22,7 @@ interface Props { onSuccess?: () => void; onCancel?: () => void }
 // view once that reviewed workflow exists.
 export default function SettlementForm({ onSuccess, onCancel }: Props) {
   const [loading, setLoading] = useState(false);
-  const { register, handleSubmit, watch, control } = useForm<CreateSettlementInput>({
+  const { register, handleSubmit, watch, control, formState: { errors } } = useForm<CreateSettlementInput>({
     defaultValues: { mode: SettlementMode.PAR_AFFAIRE, montant: 0, currency: 'TND', dateSettlement: new Date().toISOString().split('T')[0] },
   });
 
@@ -96,6 +96,29 @@ export default function SettlementForm({ onSuccess, onCancel }: Props) {
                 <div>
                   <Label>Taux de règlement</Label>
                   <Input type="number" step="0.000001" {...register('tauxReglement', { valueAsNumber: true })} placeholder="Auto BCT si vide" />
+                </div>
+                <div className="col-span-2">
+                  <Label>
+                    Sens du règlement de change *{' '}
+                    <span className="text-muted-foreground text-xs">
+                      (créance = ARS encaisse la devise, dette = ARS la règle) — signe le gain/perte de change
+                    </span>
+                  </Label>
+                  <Controller
+                    name="sens"
+                    control={control}
+                    rules={{ required: 'Requis pour un règlement en devise étrangère' }}
+                    render={({ field }) => (
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={FxSens.CREANCE}>Créance (ARS encaisse la devise)</SelectItem>
+                          <SelectItem value={FxSens.DETTE}>Dette (ARS décaisse la devise)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {errors.sens && <span className="text-red-500 text-sm">{errors.sens.message}</span>}
                 </div>
               </>
             )}

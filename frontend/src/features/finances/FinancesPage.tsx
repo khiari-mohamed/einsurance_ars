@@ -175,7 +175,7 @@ export default function FinancesPage() {
                       <tr key={enc.id} className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-sm font-medium font-mono">{enc.reference}</td>
                         <td className="px-4 py-3 text-sm">{formatDate(enc.dateEncaissement)}</td>
-                        <td className="px-4 py-3 text-sm">{enc.cedante?.raisonSociale || enc.assureLabel || partyTypeLabels[enc.partyType]}</td>
+                        <td className="px-4 py-3 text-sm">{enc.assure?.raisonSociale || enc.cedante?.raisonSociale || enc.reassureur?.raisonSociale || enc.coCourtier?.raisonSociale || partyTypeLabels[enc.partyType]}</td>
                         <td className="px-4 py-3 text-sm font-semibold">{formatCurrency(enc.montantTnd ?? enc.montant, 'TND')}</td>
                         <td className="px-4 py-3">
                           <Badge className={enc.isValidated ? 'bg-green-500' : 'bg-gray-400'}>
@@ -221,7 +221,7 @@ export default function FinancesPage() {
                       <tr key={dec.id} className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-sm font-medium font-mono">{dec.reference}</td>
                         <td className="px-4 py-3 text-sm">{formatDate(dec.dateDecaissement)}</td>
-                        <td className="px-4 py-3 text-sm">{dec.reassureurCode || partyTypeLabels[dec.partyType]}</td>
+                        <td className="px-4 py-3 text-sm">{dec.reassureur?.raisonSociale || dec.cedante?.raisonSociale || dec.coCourtier?.raisonSociale || partyTypeLabels[dec.partyType]}</td>
                         <td className="px-4 py-3 text-sm font-semibold">{formatCurrency(dec.montantTnd ?? dec.montant, 'TND')}</td>
                         <td className="px-4 py-3">
                           <Badge className={decaissementStatutColors[dec.statut]}>{decaissementStatutLabels[dec.statut]}</Badge>

@@ -25,9 +25,10 @@ interface Props {
 // FIX (Finances pass): full rewrite. Real Decaissement has no `dateValeur`,
 // `fraisBancaires`, `banqueBeneficiaire` object, `commissionARS`,
 // `referenceSwift` fields — those belong to (or are derived from) the
-// affaire/OrdrePaiement, not entered manually here. reassureurCode (not
-// reassureurId — the schema denormalizes the reinsurer's `code` directly
-// onto Decaissement).
+// affaire/OrdrePaiement, not entered manually here. The backend enforces
+// [DB-RULE] "exactly the party FK matching partyType is set": REASSUREUR is
+// entered as a `reassureurCode` (resolved to reassureurId by the service),
+// CEDANTE as `cedanteId`, CO_COURTIER as `coCourtId`.
 export default function DecaissementForm({ decaissementId, affaireId, onSuccess, onCancel }: Props) {
   const [loading, setLoading] = useState(false);
 
@@ -47,6 +48,10 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
     queryKey: ['reassureurs-lite'],
     queryFn: async () => (await masterDataApi.reassureurs.getAll({ limit: 500 })).data.data,
   });
+  const { data: cedantes = [] } = useQuery({
+    queryKey: ['cedantes-lite'],
+    queryFn: async () => (await masterDataApi.cedantes.getAll({ limit: 500 })).data.data,
+  });
   const { data: coCourtiers = [] } = useQuery({
     queryKey: ['co-courtiers-lite'],
     queryFn: async () => (await masterDataApi.coCourtiers.getAll({ limit: 500 })).data.data,
@@ -61,14 +66,16 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
       financesApi.getDecaissement(decaissementId).then(({ data }) => {
         reset({
           affaireId: data.affaireId,
+          sinistreId: data.sinistreId,
           partyType: data.partyType,
-          reassureurCode: data.reassureurCode,
+          reassureurCode: data.reassureur?.code,
+          cedanteId: data.cedanteId,
           coCourtId: data.coCourtId,
+          assureId: data.assureId,
           montant: data.montant,
           currency: data.currency,
           tauxReglement: data.tauxReglement,
           description: data.description,
-          stepNumber: data.stepNumber,
         });
       });
     }
@@ -127,6 +134,7 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
                 <Controller
                   name="reassureurCode"
                   control={control}
+                  rules={{ required: 'Sélectionnez un réassureur' }}
                   render={({ field }) => (
                     <Select onValueChange={field.onChange} value={field.value}>
                       <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
@@ -136,6 +144,27 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
                     </Select>
                   )}
                 />
+                {errors.reassureurCode && <span className="text-red-500 text-sm">Requis</span>}
+              </div>
+            )}
+
+            {partyType === FinancialPartyType.CEDANTE && (
+              <div>
+                <Label>Cédante *</Label>
+                <Controller
+                  name="cedanteId"
+                  control={control}
+                  rules={{ required: 'Sélectionnez une cédante' }}
+                  render={({ field }) => (
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
+                      <SelectContent>
+                        {cedantes.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.raisonSociale}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {errors.cedanteId && <span className="text-red-500 text-sm">Requis</span>}
               </div>
             )}
 
@@ -145,6 +174,7 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
                 <Controller
                   name="coCourtId"
                   control={control}
+                  rules={{ required: 'Sélectionnez un co-courtier' }}
                   render={({ field }) => (
                     <Select onValueChange={field.onChange} value={field.value}>
                       <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
@@ -154,6 +184,7 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
                     </Select>
                   )}
                 />
+                {errors.coCourtId && <span className="text-red-500 text-sm">Requis</span>}
               </div>
             )}
 

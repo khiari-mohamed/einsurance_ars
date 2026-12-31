@@ -14,6 +14,8 @@ import SituationBuilder from './SituationBuilder';
 const soldeColors: Record<SituationSoldeDirection, string> = {
   [SituationSoldeDirection.CEDANTE_DOIT]: 'bg-green-100 text-green-700',
   [SituationSoldeDirection.ARS_DOIT]: 'bg-orange-100 text-orange-700',
+  [SituationSoldeDirection.ARS_DOIT_REASSUREUR]: 'bg-red-100 text-red-700',
+  [SituationSoldeDirection.REASSUREUR_DOIT]: 'bg-blue-100 text-blue-700',
   [SituationSoldeDirection.EQUILIBRE]: 'bg-muted text-foreground border border-border',
 };
 

@@ -23,7 +23,7 @@ export class SituationService {
         include: {
           cedante: { select: { code: true, raisonSociale: true } },
           traite: { select: { referenceTraite: true, periodicite: true } },
-          lines: true,
+          lines: { include: { affaire: { select: { numero: true, type: true } } } },
           _count: { select: { settlements: true, bordereaux: true } },
         },
         skip, take: limit, orderBy: { createdAt: 'desc' },
@@ -85,7 +85,8 @@ export class SituationService {
       modePaiement: 'PAR_SITUATION',
     };
     if (dto.traiteId) {
-      whereClause.traiteData = { is: { traiteId: dto.traiteId } };
+      // dto.traiteId is a TraiteAffaire.id (the Situation.traiteId FK target); TraiteAffaire's PK is `id`, it has no `traiteId` field.
+      whereClause.traiteData = { is: { id: dto.traiteId } };
     }
 
     const affaires = await this.prisma.affaire.findMany({

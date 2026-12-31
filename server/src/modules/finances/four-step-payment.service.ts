@@ -1,15 +1,35 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
-import { FluxFacStep } from '@prisma/client';
+import { FluxFacStep, PayeurPrime } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { ExchangeRateResolverService } from './exchange-rate-resolver.service';
+import { acquireContractMutationLock } from '../affaires/affaire-mutation-lock';
 
 /**
- * Four-step payment flow for facultative affaires (CLIENT ARS flow):
- * Step 1: Record encaissement from cedante (prime cédée nette commission)
- * Step 2: Record décaissement to each réassureur (prime nette réassureur)
- * Step 3: Record encaissement of ARS commission from cedante
- * Step 4: Auto-generate a draft ordre de paiement per reinsurer decaissement
+ * CDC p.12 facultative payment flow, driven by FacultativeAffaire.payeurPrime.
+ *
+ * payeurPrime = ASSURE ("Client ARS", 4 movements):
+ *   1. ENC_ASSURE      encaissement FROM the insured            (partyType ASSURE)
+ *   2. DEC_CEDANTE_100 décaissement TO the cédante, 100% gross   (partyType CEDANTE)
+ *   3. ENC_CEDANTE_NET encaissement FROM the cédante, net of cédante commission
+ *   4. DEC_REASSUREURS décaissement TO each reinsurer, net of ARS brokerage
+ *
+ * payeurPrime = CEDANTE (CDC scenario B1, movements 3 & 4 only):
+ *   3. ENC_CEDANTE_NET encaissement FROM the cédante, net of cédante commission
+ *   4. DEC_REASSUREURS décaissement TO each reinsurer, net of ARS brokerage
+ *
+ * The amounts reconcile to ARS's brokerage: (primeCedée − commissionCédante) −
+ * Σ primeNetteRéassureur = Σ commissionArs. Movements 1 & 2 are a gross
+ * pass-through (insured → ARS → cédante) that cancel, so they never change the
+ * net ARS retains.
+ *
+ * FIX (Finances pass): the previous implementation mislabeled every step — the
+ * insured receipt was written as a CEDANTE encaissement under ENC_ASSURE, the
+ * reinsurer payments were written under DEC_CEDANTE_100, the cédante-net receipt
+ * held the ARS commission instead of primeNetteCédée, there was no DEC_REASSUREURS
+ * step, payeurPrime was ignored, and nothing ran in a transaction (a mid-loop
+ * failure left partial movements committed). Rewritten to the CDC semantics,
+ * atomic, with the correct partyType / party FK / flowStep / amount per movement.
  */
 @Injectable()
 export class FourStepPaymentService {
@@ -20,181 +40,255 @@ export class FourStepPaymentService {
   ) {}
 
   async executeForAffaire(affaireId: string, userId: string) {
-    const affaire = await this.prisma.affaire.findUniqueOrThrow({
-      where: { id: affaireId },
-      include: {
-        facultativeData: true,
-        reassureurs: { include: { reassureur: { include: { bankAccounts: { where: { isDefault: true } } } } } },
-        cedante: { include: { bankAccounts: { where: { isDefault: true } } } },
-      },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      await acquireContractMutationLock(tx);
 
-    if (affaire.type !== 'FACULTATIVE') {
-      throw new BadRequestException('Le flux 4 étapes ne s\'applique qu\'aux affaires facultatives');
-    }
-    if (affaire.statut !== 'PLACEMENT_REALISE') {
-      throw new BadRequestException('L\'affaire doit être placée avant d\'exécuter le flux de paiement');
-    }
-    if (!affaire.facultativeData) {
-      throw new BadRequestException('Données financières facultatives manquantes');
-    }
-    // FIX (Finances pass, new): this manual flow and the Situation batch-
-    // netting flow are mutually exclusive settlement paths for the same
-    // money. Running the 4-step flow on a PAR_SITUATION affaire would pay
-    // it twice — once here, once again when its Situation is settled.
-    if (affaire.modePaiement !== 'PAR_AFFAIRE') {
-      throw new BadRequestException(
-        'Le flux 4 étapes ne s\'applique qu\'aux affaires en mode de paiement "Par Affaire" (hors situation) — cette affaire est réglée par situation.',
+      const affaire = await tx.affaire.findUniqueOrThrow({
+        where: { id: affaireId },
+        include: {
+          facultativeData: true,
+          reassureurs: { include: { reassureur: { include: { bankAccounts: { where: { isDefault: true } } } } } },
+          cedante: { include: { bankAccounts: { where: { isDefault: true } } } },
+        },
+      });
+
+      if (affaire.type !== 'FACULTATIVE') {
+        throw new BadRequestException('Le flux de paiement ne s\'applique qu\'aux affaires facultatives');
+      }
+      if (affaire.statut !== 'PLACEMENT_REALISE') {
+        throw new BadRequestException('L\'affaire doit être placée avant d\'exécuter le flux de paiement');
+      }
+      const fac = affaire.facultativeData;
+      if (!fac) {
+        throw new BadRequestException('Données financières facultatives manquantes');
+      }
+      // FIX (Finances pass): the manual flow and the Situation batch-netting flow
+      // are mutually exclusive settlement paths for the same money — running both
+      // would pay the affaire twice.
+      if (affaire.modePaiement !== 'PAR_AFFAIRE') {
+        throw new BadRequestException(
+          'Le flux de paiement ne s\'applique qu\'aux affaires en mode de paiement "Par Affaire" (hors situation) — cette affaire est réglée par situation.',
+        );
+      }
+      if (affaire.reassureurs.length === 0) {
+        throw new BadRequestException('Aucun réassureur sur cette affaire — impossible d\'exécuter le flux de paiement');
+      }
+
+      // Idempotency: this flow tags every movement with a flowStep. If any already
+      // exists for the affaire it has run before — refuse rather than pay twice.
+      const priorEncaissement = await tx.encaissement.findFirst({
+        where: { affaireId, flowStep: { not: null } },
+        select: { reference: true },
+      });
+      const priorDecaissement = priorEncaissement
+        ? null
+        : await tx.decaissement.findFirst({
+            where: { affaireId, flowStep: { not: null } },
+            select: { reference: true },
+          });
+      const prior = priorEncaissement ?? priorDecaissement;
+      if (prior) {
+        throw new BadRequestException(
+          `Le flux de paiement a déjà été exécuté pour l'affaire ${affaire.numero} (référence: ${prior.reference})`,
+        );
+      }
+
+      const currency = affaire.currency;
+      const foreign = currency !== 'TND';
+      const primeCedee = this.round3(Number(fac.primeCedee ?? 0));
+      const commissionCedante = this.round3(Number(fac.commissionCedante ?? 0));
+      const primeNetteCedante = this.round3(primeCedee - commissionCedante);
+
+      if (primeNetteCedante <= 0) {
+        throw new BadRequestException('Prime nette cédée nulle ou négative — vérifiez la commission cédante');
+      }
+      const totalNetteReassureur = affaire.reassureurs.reduce(
+        (s, r) => s + Number(r.primeNetteReassureur ?? 0), 0,
       );
-    }
-    if (affaire.reassureurs.length === 0) {
-      throw new BadRequestException('Aucun réassureur sur cette affaire — impossible d\'exécuter le flux de paiement');
-    }
+      if (totalNetteReassureur <= 0) {
+        throw new BadRequestException('Aucune prime nette réassureur positive — rien à régler');
+      }
 
-    const fac = affaire.facultativeData;
-    const totalArsCommission = affaire.reassureurs.reduce(
-      (sum, r) => sum + Number(r.commissionArs ?? 0), 0,
-    );
+      // tauxRealisation = the deal's realization-rate snapshot (Affaire.roe);
+      // tauxReglement = the BCT rate at the payment date. Both are recorded so the
+      // FX gain/loss can be derived later; this flow does NOT post a journal itself
+      // (Finance records the movement, Comptabilité posts the entry — CDC p.14).
+      const now = new Date();
+      const tauxRealisation = foreign
+        ? (affaire.roe != null ? Number(affaire.roe) : await this.exchangeRates.resolve(currency, undefined, now))
+        : 1;
+      const tauxReglement = await this.exchangeRates.resolve(currency, undefined, now);
+      const toTnd = (montantDevise: number) =>
+        (foreign ? Math.round(montantDevise * tauxReglement * 1000) / 1000 : montantDevise);
 
-    const existingStep = await this.prisma.encaissement.findFirst({
-      where: { affaireId, flowStep: { in: [FluxFacStep.ENC_ASSURE, FluxFacStep.ENC_CEDANTE_NET] } },
-    });
-    if (existingStep) {
-      throw new BadRequestException(
-        `Le flux 4 étapes a déjà été exécuté pour l'affaire ${affaire.numero} (référence: ${existingStep.reference})`,
-      );
-    }
+      const results: any[] = [];
 
-    const step1Amount = Math.round(
-      (Number(fac.primeCedee ?? 0) - Number(fac.commissionCedante ?? 0) - totalArsCommission) * 1000,
-    ) / 1000;
+      // ── Movement 1 + 2 (Client ARS only): insured → ARS → cédante (gross) ──
+      if (fac.payeurPrime === PayeurPrime.ASSURE) {
+        const step1Ref = await this.sequence.next('ENCAISSEMENT', tx);
+        const step1 = await tx.encaissement.create({
+          data: {
+            reference: step1Ref,
+            affaireId,
+            partyType: 'ASSURE',
+            assureId: fac.assureId,
+            montant: primeCedee,
+            currency,
+            tauxRealisation,
+            montantTnd: toTnd(primeCedee),
+            flowStep: FluxFacStep.ENC_ASSURE,
+            description: `ENC_ASSURE — Prime reçue de l'assuré — Affaire ${affaire.numero}`,
+          },
+        });
+        results.push({ step: 1, type: 'ENCAISSEMENT', id: step1.id, montant: step1.montant });
 
-    if (step1Amount <= 0) {
-      throw new BadRequestException('Montant net à transférer aux réassureurs est nul ou négatif');
-    }
-
-    // FIX (Finances pass, new): the exchange rate was never resolved or
-    // recorded anywhere in this flow — every encaissement/decaissement it
-    // created had a null taux, meaning no FX gain/loss could ever be
-    // computed for a foreign-currency facultative affaire paid this way.
-    const taux = await this.exchangeRates.resolve(affaire.currency);
-
-    const results: any[] = [];
-
-    // STEP 1 — Encaissement montant net réassureurs (sans commission ARS)
-    const step1Ref = await this.sequence.next('ENCAISSEMENT');
-    const step1 = await this.prisma.encaissement.create({
-      data: {
-        reference: step1Ref,
-        affaireId,
-        partyType: 'CEDANTE',
-        cedanteId: affaire.cedanteId,
-        montant: step1Amount,
-        currency: affaire.currency,
-        tauxRealisation: taux,
-        montantTnd: affaire.currency !== 'TND' ? Math.round(step1Amount * taux * 1000) / 1000 : step1Amount,
-        flowStep: FluxFacStep.ENC_ASSURE,
-        description: `Étape 1/4 — Prime nette cédée (hors commission ARS) — Affaire ${affaire.numero}`,
-      },
-    });
-    results.push({ step: 1, type: 'ENCAISSEMENT', id: step1.id, montant: step1.montant });
-
-    // STEP 2 — Décaissement to each réassureur + draft ordre de paiement
-    for (const r of affaire.reassureurs) {
-      const primeNetteR = Number(r.primeNetteReassureur ?? 0);
-      if (primeNetteR <= 0) continue;
-
-      const montantArrondi = Math.round(primeNetteR * 1000) / 1000;
-
-      // NEW (Finances pass): Decaissement.ordrePaiementId exists on the
-      // schema specifically for this — a decaissement to a reinsurer needs
-      // an actual wire order to execute. Previously nothing ever created
-      // one; DAF would have had to notice the decaissement and manually
-      // build the OD with no link back to it. Skips gracefully (with a
-      // note in the decaissement's description) if the reinsurer has no
-      // default bank account on file, rather than failing the whole flow.
-      const defaultBank = r.reassureur.bankAccounts[0];
-      let ordrePaiementId: string | undefined;
-
-      if (defaultBank) {
-        if (affaire.currency !== 'TND' && !defaultBank.swift) {
+        const cedanteBank = affaire.cedante.bankAccounts[0];
+        let cedanteOrdreId: string | undefined;
+        if (!cedanteBank) {
           results.push({
-            step: 2, type: 'WARNING', reassureur: r.reassureur.code,
+            step: 2, type: 'WARNING',
+            message: `Aucun compte bancaire par défaut pour la cédante ${affaire.cedante.raisonSociale} — ordre de paiement à créer manuellement`,
+          });
+        } else if (foreign && !cedanteBank.swift) {
+          results.push({
+            step: 2, type: 'WARNING',
+            message: `Compte bancaire cédante sans SWIFT — ordre de paiement non généré automatiquement pour ${affaire.cedante.raisonSociale}`,
+          });
+        } else {
+          const opRef = await this.sequence.next('ORDRE_PAIEMENT', tx);
+          const op = await tx.ordrePaiement.create({
+            data: {
+              reference: opRef,
+              beneficiaire: affaire.cedante.raisonSociale,
+              cedanteId: affaire.cedanteId,
+              bankAccountId: cedanteBank.id,
+              montant: primeCedee,
+              currency,
+              referenceAffaire: affaire.numero,
+              signataires: [],
+            },
+          });
+          cedanteOrdreId = op.id;
+        }
+
+        const step2Ref = await this.sequence.next('DECAISSEMENT', tx);
+        const step2 = await tx.decaissement.create({
+          data: {
+            reference: step2Ref,
+            affaireId,
+            partyType: 'CEDANTE',
+            cedanteId: affaire.cedanteId,
+            montant: primeCedee,
+            currency,
+            tauxRealisation,
+            tauxReglement,
+            montantTnd: toTnd(primeCedee),
+            flowStep: FluxFacStep.DEC_CEDANTE_100,
+            ordrePaiementId: cedanteOrdreId,
+            description: `DEC_CEDANTE_100 — Prime 100% versée à la cédante (sans commission) — Affaire ${affaire.numero}`,
+          },
+        });
+        results.push({ step: 2, type: 'DECAISSEMENT', id: step2.id, montant: step2.montant, ordrePaiementId: cedanteOrdreId });
+      }
+
+      // ── Movement 3: cédante → ARS, net of cédante commission ──
+      const step3Ref = await this.sequence.next('ENCAISSEMENT', tx);
+      const step3 = await tx.encaissement.create({
+        data: {
+          reference: step3Ref,
+          affaireId,
+          partyType: 'CEDANTE',
+          cedanteId: affaire.cedanteId,
+          montant: primeNetteCedante,
+          currency,
+          tauxRealisation,
+          montantTnd: toTnd(primeNetteCedante),
+          flowStep: FluxFacStep.ENC_CEDANTE_NET,
+          description: `ENC_CEDANTE_NET — Prime nette cédée reçue de la cédante — Affaire ${affaire.numero}`,
+        },
+      });
+      results.push({ step: 3, type: 'ENCAISSEMENT', id: step3.id, montant: step3.montant });
+
+      // ── Movement 4: ARS → each reinsurer, net of ARS brokerage ──
+      for (const r of affaire.reassureurs) {
+        const primeNetteR = this.round3(Number(r.primeNetteReassureur ?? 0));
+        if (primeNetteR <= 0) continue;
+
+        const defaultBank = r.reassureur.bankAccounts[0];
+        let ordrePaiementId: string | undefined;
+        if (!defaultBank) {
+          results.push({
+            step: 4, type: 'WARNING', reassureur: r.reassureur.code,
+            message: `Aucun compte bancaire par défaut — ordre de paiement à créer manuellement pour ${r.reassureur.raisonSociale}`,
+          });
+        } else if (foreign && !defaultBank.swift) {
+          results.push({
+            step: 4, type: 'WARNING', reassureur: r.reassureur.code,
             message: `Compte bancaire par défaut sans SWIFT — ordre de paiement non généré automatiquement pour ${r.reassureur.raisonSociale}`,
           });
         } else {
-          const opRef = await this.sequence.next('ORDRE_PAIEMENT');
-          const op = await this.prisma.ordrePaiement.create({
+          const opRef = await this.sequence.next('ORDRE_PAIEMENT', tx);
+          const op = await tx.ordrePaiement.create({
             data: {
               reference: opRef,
               beneficiaire: r.reassureur.raisonSociale,
+              reassureurId: r.reassureurId,
               bankAccountId: defaultBank.id,
-              montant: montantArrondi,
-              currency: affaire.currency,
+              montant: primeNetteR,
+              currency,
               referenceAffaire: affaire.numero,
               signataires: [],
             },
           });
           ordrePaiementId = op.id;
         }
-      } else {
-        results.push({
-          step: 2, type: 'WARNING', reassureur: r.reassureur.code,
-          message: `Aucun compte bancaire par défaut — ordre de paiement à créer manuellement pour ${r.reassureur.raisonSociale}`,
+
+        const step4Ref = await this.sequence.next('DECAISSEMENT', tx);
+        const step4 = await tx.decaissement.create({
+          data: {
+            reference: step4Ref,
+            affaireId,
+            partyType: 'REASSUREUR',
+            reassureurId: r.reassureurId,
+            montant: primeNetteR,
+            currency,
+            tauxRealisation,
+            tauxReglement,
+            montantTnd: toTnd(primeNetteR),
+            flowStep: FluxFacStep.DEC_REASSUREURS,
+            ordrePaiementId,
+            description: `DEC_REASSUREURS — Prime nette réassureur ${r.reassureur.code} (${r.partPct}%) — Affaire ${affaire.numero}`,
+          },
         });
+        results.push({ step: 4, type: 'DECAISSEMENT', reassureur: r.reassureur.code, id: step4.id, montant: step4.montant, ordrePaiementId });
       }
 
-      const step2Ref = await this.sequence.next('DECAISSEMENT');
-      const step2 = await this.prisma.decaissement.create({
+      await tx.auditLog.create({
         data: {
-          reference: step2Ref,
-          affaireId,
-          partyType: 'REASSUREUR',
-          reassureurId: r.reassureurId,
-          montant: montantArrondi,
-          currency: affaire.currency,
-          tauxReglement: taux,
-          montantTnd: affaire.currency !== 'TND' ? Math.round(montantArrondi * taux * 1000) / 1000 : montantArrondi,
-          flowStep: FluxFacStep.DEC_CEDANTE_100,
-          ordrePaiementId,
-          description: `Étape 2/4 — Prime nette réassureur ${r.reassureur.code} (${r.partPct}%) — Affaire ${affaire.numero}`,
+          userId,
+          action: 'FOUR_STEP_PAYMENT_COMPLETED',
+          entityType: 'Affaire',
+          entityId: affaireId,
+          after: {
+            payeurPrime: fac.payeurPrime,
+            steps: results,
+            tauxRealisation,
+            tauxReglement,
+          },
         },
       });
-      results.push({ step: 2, type: 'DECAISSEMENT', reassureur: r.reassureur.code, id: step2.id, montant: step2.montant, ordrePaiementId });
-    }
 
-    // STEP 3 — Encaissement from cedante: ARS commission
-    if (totalArsCommission > 0) {
-      const step3Ref = await this.sequence.next('ENCAISSEMENT');
-      const step3Amount = Math.round(totalArsCommission * 1000) / 1000;
-      const step3 = await this.prisma.encaissement.create({
-        data: {
-          reference: step3Ref,
-          affaireId,
-          partyType: 'CEDANTE',
-          cedanteId: affaire.cedanteId,
-          montant: step3Amount,
-          currency: affaire.currency,
-          tauxRealisation: taux,
-          montantTnd: affaire.currency !== 'TND' ? Math.round(step3Amount * taux * 1000) / 1000 : step3Amount,
-          flowStep: FluxFacStep.ENC_CEDANTE_NET,
-          description: `Étape 3/4 — Commission ARS — Affaire ${affaire.numero}`,
-        },
-      });
-      results.push({ step: 3, type: 'ENCAISSEMENT', id: step3.id, montant: step3.montant });
-    }
-
-    // STEP 4 — Log completion
-    await this.prisma.auditLog.create({
-      data: {
-        userId,
-        action: 'FOUR_STEP_PAYMENT_COMPLETED',
-        entityType: 'Affaire',
-        entityId: affaireId,
-        after: { steps: results, tauxApplique: taux },
-      },
+      return {
+        affaireNumero: affaire.numero,
+        payeurPrime: fac.payeurPrime,
+        tauxApplique: tauxReglement,
+        tauxRealisation,
+        steps: results,
+      };
     });
+  }
 
-    return { affaireNumero: affaire.numero, tauxApplique: taux, steps: results };
+  private round3(n: number): number {
+    return Math.round(n * 1000) / 1000;
   }
 }

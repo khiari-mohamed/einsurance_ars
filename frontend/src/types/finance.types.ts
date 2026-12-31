@@ -18,7 +18,11 @@ export enum FinancialPartyType {
   CEDANTE = 'CEDANTE',
   REASSUREUR = 'REASSUREUR',
   CO_COURTIER = 'CO_COURTIER',
-  BANQUE_ARS = 'BANQUE_ARS',
+}
+
+export enum FxSens {
+  CREANCE = 'CREANCE',
+  DETTE = 'DETTE',
 }
 
 export enum FinancialMovementType {
@@ -34,6 +38,8 @@ export enum SettlementMode {
 export enum SituationSoldeDirection {
   CEDANTE_DOIT = 'CEDANTE_DOIT',
   ARS_DOIT = 'ARS_DOIT',
+  ARS_DOIT_REASSUREUR = 'ARS_DOIT_REASSUREUR',
+  REASSUREUR_DOIT = 'REASSUREUR_DOIT',
   EQUILIBRE = 'EQUILIBRE',
 }
 
@@ -67,15 +73,22 @@ export interface Encaissement {
   reference: string;
   affaireId?: string;
   affaire?: { numero: string };
+  sinistreId?: string;
   partyType: FinancialPartyType;
+  assureId?: string;
+  assure?: { raisonSociale: string };
   cedanteId?: string;
   cedante?: { raisonSociale: string };
-  assureLabel?: string;
+  reassureurId?: string;
+  reassureur?: { raisonSociale: string };
+  coCourtId?: string;
+  coCourtier?: { raisonSociale: string };
+  assureLabel?: string; // DEPRECATED — backfilled to assureId
   montant: number;
   currency: string;
   tauxRealisation?: number;
   montantTnd?: number;
-  stepNumber?: number;
+  flowStep?: string;
   dateEncaissement: string;
   description?: string;
   settlementId?: string;
@@ -94,15 +107,20 @@ export interface Decaissement {
   id: string;
   reference: string;
   affaireId?: string;
+  sinistreId?: string;
   partyType: FinancialPartyType;
-  reassureurCode?: string;
+  cedanteId?: string;
+  cedante?: { raisonSociale: string };
+  assureId?: string;
+  assure?: { raisonSociale: string };
   reassureur?: PartnerRef;
   coCourtId?: string;
+  coCourtier?: { raisonSociale: string };
   montant: number;
   currency: string;
   tauxReglement?: number;
   montantTnd?: number;
-  stepNumber?: number;
+  flowStep?: string;
   dateDecaissement: string;
   description?: string;
   ordrePaiementId?: string;
@@ -333,8 +351,12 @@ export interface AmlFlaggedEntry {
 
 export interface CreateEncaissementInput {
   affaireId?: string;
+  sinistreId?: string;
   partyType: FinancialPartyType;
+  assureId?: string;
   cedanteId?: string;
+  reassureurId?: string;
+  coCourtId?: string;
   assureLabel?: string;
   montant: number;
   currency?: string;
@@ -346,7 +368,10 @@ export interface CreateEncaissementInput {
 
 export interface CreateDecaissementInput {
   affaireId?: string;
+  sinistreId?: string;
   partyType: FinancialPartyType;
+  cedanteId?: string;
+  assureId?: string;
   reassureurCode?: string;
   coCourtId?: string;
   montant: number;
@@ -365,6 +390,7 @@ export interface CreateSettlementInput {
   tauxRealisation?: number;
   tauxReglement?: number;
   dateSettlement?: string;
+  sens?: FxSens;
 }
 
 export interface CreateSituationInput {
@@ -419,7 +445,6 @@ export const partyTypeLabels: Record<FinancialPartyType, string> = {
   [FinancialPartyType.CEDANTE]: 'Cédante',
   [FinancialPartyType.REASSUREUR]: 'Réassureur',
   [FinancialPartyType.CO_COURTIER]: 'Co-Courtier',
-  [FinancialPartyType.BANQUE_ARS]: 'Banque ARS',
 };
 
 export const decaissementStatutLabels: Record<DecaissementStatut, string> = {
@@ -453,5 +478,7 @@ export const ordreStatutColors: Record<OrdreVirementStatut, string> = {
 export const soldeDirectionLabels: Record<SituationSoldeDirection, string> = {
   [SituationSoldeDirection.CEDANTE_DOIT]: 'La cédante doit à ARS',
   [SituationSoldeDirection.ARS_DOIT]: 'ARS doit (via réassureurs)',
+  [SituationSoldeDirection.ARS_DOIT_REASSUREUR]: 'ARS doit au réassureur',
+  [SituationSoldeDirection.REASSUREUR_DOIT]: 'Le réassureur doit à ARS',
   [SituationSoldeDirection.EQUILIBRE]: 'Équilibré',
 };

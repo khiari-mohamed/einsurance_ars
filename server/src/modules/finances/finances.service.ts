@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { DecaissementStatut, FluxFacStep } from '@prisma/client';
+import { DecaissementStatut, FinancialPartyType, FluxFacStep } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { FxGainLossService } from './fx-gain-loss.service';
@@ -32,7 +32,13 @@ export class FinancesService {
         include: {
           bankMovement: { select: { id: true, isReconciled: true } },
           affaire: { select: { numero: true } },
+          // FIX (Finances pass): include every party the [DB-RULE] allows on an
+          // encaissement so the list shows the real counterparty name for
+          // ASSURE / REASSUREUR / CO_COURTIER, not only CEDANTE.
           cedante: { select: { raisonSociale: true } },
+          assure: { select: { raisonSociale: true } },
+          reassureur: { select: { raisonSociale: true } },
+          coCourtier: { select: { raisonSociale: true } },
         },
         skip, take: limit, orderBy: { dateEncaissement: 'desc' },
       }),
@@ -63,13 +69,25 @@ export class FinancesService {
       ? Math.round(dto.montant * tauxRealisation * 1000) / 1000
       : dto.montant;
 
+    // FIX (Finances pass): previously `cedanteId` + the deprecated `assureLabel`
+    // were written for EVERY partyType, violating [DB-RULE] "exactly the party FK
+    // matching partyType is set" — an ASSURE encaissement (Client ARS step 1) got
+    // no assureId, a REASSUREUR claim recovery got no reassureurId, etc. Now the
+    // single matching FK is resolved and validated; conflicting/missing FKs throw.
+    const partyFk = this.pickPartyFk(dto.partyType, {
+      assureId: dto.assureId,
+      cedanteId: dto.cedanteId,
+      reassureurId: dto.reassureurId,
+      coCourtId: dto.coCourtId,
+    });
+
     const enc = await this.prisma.encaissement.create({
       data: {
         reference,
         affaireId: dto.affaireId,
+        sinistreId: dto.sinistreId,
         partyType: dto.partyType,
-        cedanteId: dto.cedanteId,
-        assureLabel: dto.assureLabel,
+        ...partyFk,
         montant: dto.montant,
         currency,
         tauxRealisation,
@@ -141,7 +159,12 @@ export class FinancesService {
         where,
         include: {
           bankMovement: { select: { id: true, isReconciled: true } },
+          // FIX (Finances pass): include every party the [DB-RULE] allows on a
+          // décaissement so the list can show the real beneficiary name for
+          // CEDANTE / CO_COURTIER too, not only REASSUREUR.
           reassureur: { select: { id: true, code: true, raisonSociale: true } },
+          cedante: { select: { id: true, code: true, raisonSociale: true } },
+          coCourtier: { select: { id: true, code: true, raisonSociale: true } },
         },
         skip,
         take: limit,
@@ -153,7 +176,13 @@ export class FinancesService {
   }
 
   async findDecaissement(id: string) {
-    const dec = await this.prisma.decaissement.findUnique({ where: { id } });
+    // FIX (Finances pass): include the reinsurer code so the edit form can
+    // repopulate its `reassureurCode` selector (the create DTO takes a code,
+    // the row stores reassureurId).
+    const dec = await this.prisma.decaissement.findUnique({
+      where: { id },
+      include: { reassureur: { select: { code: true } } },
+    });
     if (!dec) throw new NotFoundException('Décaissement introuvable');
     return dec;
   }
@@ -174,13 +203,23 @@ export class FinancesService {
       throw new BadRequestException(`Réassureur introuvable: ${dto.reassureurCode}`);
     }
 
+    // FIX (Finances pass): `reassureurId` + `coCourtId` were written for EVERY
+    // partyType, violating [DB-RULE]. A CEDANTE decaissement (Client ARS step 2)
+    // got no cedanteId. Now resolve + validate the single matching party FK.
+    const partyFk = this.pickPartyFk(dto.partyType, {
+      assureId: dto.assureId,
+      cedanteId: dto.cedanteId,
+      reassureurId: reassureur?.id,
+      coCourtId: dto.coCourtId,
+    });
+
     const dec = await this.prisma.decaissement.create({
       data: {
         reference,
         affaireId: dto.affaireId,
+        sinistreId: dto.sinistreId,
         partyType: dto.partyType,
-        reassureurId: reassureur?.id,
-        coCourtId: dto.coCourtId,
+        ...partyFk,
         montant: dto.montant,
         currency,
         tauxReglement,
@@ -407,17 +446,22 @@ export class FinancesService {
       this.prisma.encaissement.aggregate({
         where: { dateEncaissement: { gte: start, lte: end } },
         _count: { id: true },
-        _sum: { montant: true },
+        _sum: { montantTnd: true },
       }),
       this.prisma.decaissement.aggregate({
         where: { dateDecaissement: { gte: start, lte: end } },
         _count: { id: true },
-        _sum: { montant: true },
+        _sum: { montantTnd: true },
       }),
     ]);
 
-    const totalEncaissements = Number(encaissements._sum.montant ?? 0);
-    const totalDecaissements = Number(decaissements._sum.montant ?? 0);
+    // FIX (Finances pass): reports aggregated `montant` (the raw devise amount),
+    // so a TND encaissement and a EUR decaissement were added together as if
+    // they were the same unit. Aggregate `montantTnd` (the TND equivalent already
+    // computed at creation) so the cash-flow / aging / balance figures are a
+    // consistent single-currency total.
+    const totalEncaissements = Number(encaissements._sum.montantTnd ?? 0);
+    const totalDecaissements = Number(decaissements._sum.montantTnd ?? 0);
 
     return {
       totalEncaissements,
@@ -450,10 +494,10 @@ export class FinancesService {
           [dateField]: { lte: maxDate, ...(range.min > 0 ? { gte: minDate } : {}) },
         },
         _count: { id: true },
-        _sum: { montant: true },
+        _sum: { montantTnd: true },
       });
 
-      results.push({ label: range.label, count: agg._count.id, montant: Number(agg._sum.montant ?? 0) });
+      results.push({ label: range.label, count: agg._count.id, montant: Number(agg._sum.montantTnd ?? 0) });
     }
 
     return { ranges: results };
@@ -461,16 +505,48 @@ export class FinancesService {
 
   async getBalanceForAffaire(affaireId: string) {
     const [encTotal, decTotal] = await Promise.all([
-      this.prisma.encaissement.aggregate({ where: { affaireId }, _sum: { montant: true } }),
-      this.prisma.decaissement.aggregate({ where: { affaireId }, _sum: { montant: true } }),
+      this.prisma.encaissement.aggregate({ where: { affaireId }, _sum: { montantTnd: true } }),
+      this.prisma.decaissement.aggregate({ where: { affaireId }, _sum: { montantTnd: true } }),
     ]);
-    const encaisse = Number(encTotal._sum.montant ?? 0);
-    const decaisse = Number(decTotal._sum.montant ?? 0);
+    const encaisse = Number(encTotal._sum.montantTnd ?? 0);
+    const decaisse = Number(decTotal._sum.montantTnd ?? 0);
     return { affaireId, encaisse, decaisse, solde: this.round3(encaisse - decaisse) };
   }
 
   private round3(n: number): number {
     return Math.round(n * 1000) / 1000;
+  }
+
+  /**
+   * [DB-RULE] Encaissement/Decaissement: "exactly the party FK matching partyType
+   * is set." Returns only the one FK that matches partyType, and throws if that
+   * FK is missing or if any other party FK was also supplied (which would leave
+   * the row with two parties, or none). Keeps the party column honest instead of
+   * letting a caller write cedanteId on an ASSURE receipt.
+   */
+  private pickPartyFk(
+    partyType: FinancialPartyType,
+    fk: { assureId?: string; cedanteId?: string; reassureurId?: string; coCourtId?: string },
+  ): { assureId?: string; cedanteId?: string; reassureurId?: string; coCourtId?: string } {
+    const fieldByParty: Record<FinancialPartyType, 'assureId' | 'cedanteId' | 'reassureurId' | 'coCourtId'> = {
+      ASSURE: 'assureId',
+      CEDANTE: 'cedanteId',
+      REASSUREUR: 'reassureurId',
+      CO_COURTIER: 'coCourtId',
+    };
+    const expected = fieldByParty[partyType];
+    const provided = (Object.keys(fk) as (keyof typeof fk)[])
+      .filter((k) => fk[k] !== undefined && fk[k] !== null && fk[k] !== '');
+    if (!fk[expected]) {
+      throw new BadRequestException(`partyType « ${partyType} » requiert « ${expected} » renseigné`);
+    }
+    const conflicting = provided.filter((k) => k !== expected);
+    if (conflicting.length > 0) {
+      throw new BadRequestException(
+        `Un seul FK de partie est autorisé pour partyType « ${partyType} » (renseigné en plus: ${conflicting.join(', ')}).`,
+      );
+    }
+    return { [expected]: fk[expected] };
   }
 
   private toFlowStep(stepNumber?: number): FluxFacStep | undefined {

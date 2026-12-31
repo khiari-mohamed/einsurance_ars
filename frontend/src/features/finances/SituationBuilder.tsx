@@ -90,7 +90,7 @@ export default function SituationBuilder({ onCreated }: Props) {
                 <SelectTrigger><SelectValue placeholder="Tous les traités" /></SelectTrigger>
                 <SelectContent>
                   {traites.map((t: any) => (
-                    <SelectItem key={t.affaireId} value={t.affaireId}>{t.referenceTraite || t.affaire?.numero}</SelectItem>
+                    <SelectItem key={t.id} value={t.id}>{t.referenceTraite || t.affaire?.numero}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

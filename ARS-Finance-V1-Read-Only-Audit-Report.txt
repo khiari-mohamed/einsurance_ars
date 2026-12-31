@@ -1,0 +1,757 @@
+ARS FINANCE MODULE - V1 READ-ONLY AUDIT REPORT
+Repository: D:\house_md\reinsurance_ars
+Audit mode: STRICTLY READ-ONLY
+Date: 2026-12-29
+
+A. Executive summary
+
+Overall score: 78/100
+Readiness classification: CONDITIONAL - NOT PRODUCTION-CERTIFIED
+
+Main strengths:
+- The core Encaissement and Decaissement party-FK rule is implemented in the service.
+- Encaissement validation and Decaissement approval/execution statuses are represented.
+- Bank reconciliation checks exact movement currency and exact millime amount.
+- Lettrage uses transaction locking, exact millimes and over-allocation protection.
+- The four-step facultative flow is atomic and rejects re-running an affair with existing flow movements.
+- The Situation and Settlement models support distinct cédante/reinsurer and party/situation concepts.
+- The database now has Finance party, amount and movement freeze constraints and triggers.
+- Official source text for the CDC Finance and currency sections was available and was inspected.
+
+Main blockers:
+1. Exact/complete Finance movement arithmetic is not consistent:
+   - Encaissement and Decaissement creation convert and round numbers using JavaScript Number/Math.round.
+   - Situation compilation uses JavaScript Number and 3-decimal rounding.
+   - FX gain/loss uses JavaScript Number/Math.round.
+2. The four-step facultative implementation trusts stored reinsurer net-premium values instead of independently
+   validating the netting formula and residual brokerage.
+3. Lettrage is cédante/Encaissement-only. It cannot implement the audited reinsurance or co-broker routes.
+4. Reversal/cancellation fields and services are incomplete for Finance movements.
+5. Reconciler, creator, executor and idempotency fields exist in schema but are not consistently populated.
+6. Pre-approval and validated-movement updates are not protected by a complete maker-checker policy.
+7. Situation implementation lacks reinsurer-side compilation and uses a single DEBIT-CREDIT convention only.
+8. Foreign-currency Encaissement/Decaissement receipt/payment do not appear to trigger FX journal generation.
+9. Only Lettrage has a meaningful focused Finance spec. Encaissement, Decaissement, Situation, Settlement,
+   Ordre, reconciliation and FX lack focused executable regression coverage.
+10. Real PostgreSQL behavior for the newly added constraints/triggers and concurrency is not yet certified.
+
+Controlled PostgreSQL certification: NOT READY
+Release readiness should remain blocked until exact arithmetic, service/DB actor traceability, reversal,
+Situation scope and reconciliation/FX behavior are verified.
+
+B. Requirement traceability matrix
+
+Requirement | Official source/page | Implementation evidence | Result | Severity
+
+Finance manages client and supplier financial settlements | CDC printed p.12-13 | FinancesController and FinancesService expose Encaissement/Decaissement/Settlement/Situation/Lettrage/Ordre | PARTIAL | P1
+Assured direct client payment: insured pays ARS | CDC printed p.12-13 | FourStepPaymentService creates ENC_ASSURE with ASSURE party | IMPLEMENTED | P1
+Assured direct client payment: ARS pays cédante 100% gross | CDC printed p.12-13 | FourStepPaymentService creates DEC_CEDANTE_100 and optional payment order | IMPLEMENTED | P1
+Assured direct client payment: cédante net receipt | CDC printed p.12-13 | FourStepPaymentService creates ENC_CEDANTE_NET | IMPLEMENTED | P1
+Assured direct client payment: reinsurer net payments | CDC printed p.12-13 | FourStepPaymentService creates DEC_REASSUREURS | IMPLEMENTED BUT NOT RECONCILED FORMULA | P1
+Cédante payment per affair | CDC printed p.12-13 | Encaissement CEDANTE plus reinsurer Decaissements | PARTIAL | P1
+Cédante payment by situation | CDC printed p.12-13 | SituationService compiles cédante-side DEBIT-CREDIT statement | PARTIAL | P1
+Reinsurer/co-broker payment by ARS | CDC printed p.12-13 | Manual Decaissement party types include REASSUREUR/CO_COURTIER | PARTIAL | P1
+Payment orders | CDC printed p.13-14 | OrdrePaiement lifecycle and PDF/list/UI | PARTIAL | P1
+Receipt recording | CDC printed p.12-14 | Encaissement model/service/form | PARTIAL | P1
+Allocation to third-party accounts | CDC printed p.13-14 | LettrageItem and BordereauPayment | PARTIAL | P1
+Lettrage | CDC printed p.13-14 | LettrageService partial cédante Encaissement allocation | PARTIAL | P1
+Situation direction: Debit - Credit | CDC printed p.12-13 | SituationService computes DEBIT-CREDIT | IMPLEMENTED FOR CEDANTE | P1
+Reinsurer situation direction: debit - credit | CDC printed p.13-14 | No reinsurer Situation compiler found | MISSING | P1
+Treaty periodic settlement | CDC printed p.13-14 | Periodicity field and treaty Situation scope exist | PARTIAL | P1
+Currency table and BCT rates | CDC printed p.7 | ExchangeRateResolver and ExchangeRate model | PARTIAL | P1
+Realization vs settlement FX difference | CDC printed p.7 | FxGainLossService and Settlement integration | PARTIAL | P1
+Three-decimal TND and exact movement checks | Implemented policy | Decimal(20,3), millime utility and database CHECK | PARTIAL | P1
+Bank-confirmed Encaissement allocation | Approved client decision | Lettrage and Bordereau payment eligibility checks | IMPLEMENTED | P1
+EXECUTE + bank-confirmed Decaissement allocation | Approved client decision | Decaissement status and bankMovement checks | IMPLEMENTED | P1
+Many-to-many allocation | Approved client decision | Lettrage and BordereauPayment support | IMPLEMENTED | P1
+Reversal preserving history and releasing allocations | Approved client decision | No Finance reversal service/controller found | MISSING | P1
+
+C. Detailed functional audit
+
+1. Encaissements
+
+Strength:
+- [finances.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:56) creates Encaissement,
+  resolves currency/BCT rate and calls [pickPartyFk](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:527).
+- [create-encaissement.dto.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/dto/create-encaissement.dto.ts:16)
+  validates numeric input but uses @Min(0), not >0.
+- [EncaissementForm.tsx](D:/house_md/reinsurance_ars/frontend/src/features/finances/EncaissementForm.tsx:130)
+  uses step="0.001" and frontend min=0.
+
+Findings:
+
+F01 - P1 - Zero/negative and floating-point movement risk
+Actual:
+- DTO accepts 0.
+- The database now contains chk_enc_rules with montant > 0, but it is NOT VALID and service does not return
+  a clean positive-amount validation before persistence.
+- Foreign-currency TND conversion uses Math.round(dto.montant * tauxRealisation * 1000) / 1000.
+  This converts a decimal business amount into binary Number and uses decimal rounding outside an exact millime helper.
+Expected:
+- Reject amount <= 0 before sequence or persistence.
+- Parse Decimal input and convert to exact millimes/BigInt.
+Impact:
+- Zero or inconsistent rounding can be persisted before DB checks, and foreign-currency allocation may differ
+  by a millime from exact expected arithmetic.
+
+F02 - P1 - Generic update allows inconsistent movement snapshots
+Actual:
+- [finances.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:105)
+  updates an Encaissement with any dto fields, while only checking isValidated.
+- It does not re-run party-FK selection or recompute montantTnd when montant/currency/rate change.
+Expected:
+- Restricted update DTO, party validation, recomputation of montantTnd, and lock after validation.
+Impact:
+- A non-validated receipt can change party/currency/amount through an open partial update without a consistent
+  TND/effective-rate snapshot.
+
+F03 - P1 - Encaissement creation actor and idempotency fields are unused
+Actual:
+- createEncaissement does not accept or write createdByUserId.
+- idempotencyKey exists in schema but is absent from DTO and create data.
+- Controller createEncaissement has no @CurrentUser.
+Expected:
+- Set createdByUserId transactionally and support client idempotency.
+Impact:
+- Duplicate retries and incomplete audit traceability.
+
+F04 - P1 - Self-validation is not prevented
+Actual:
+- [finances.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:118)
+  validates by userId, but does not compare it with createdByUserId.
+- createdByUserId is not populated during creation.
+Expected:
+- Four-eyes validation when ARS policy requires it.
+Impact:
+- Separation of duties cannot be enforced.
+
+F05 - P2 - Encaissement list is 50/100 bounded in frontend
+Actual:
+- Finance hub queries limit=50.
+- Encaissement affairs selector list is limit=100.
+Expected:
+- Pagination or server-side searchable selectors for operationally complete records.
+
+2. Décaissements
+
+Strength:
+- [finances.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:190)
+  creates Decaissement as BROUILLON with party and currency data.
+- Approval, rejection and execution transitions are implemented in
+  [finances.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:254),
+  [finances.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:273),
+  [finances.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:294).
+- The freeze trigger prevents changes/deletes after EXECUTE.
+
+Findings:
+
+F06 - P1 - Decaissement creation actor/idempotency absent
+Actual:
+- createDecaissement does not set createdByUserId or idempotencyKey.
+- It does not accept @CurrentUser.
+Expected:
+- Set creator and idempotency key; persist exact snapshot.
+
+F07 - P1 - Executor not recorded
+Actual:
+- executeDecaissement accepts userId but writes only statut/ executedAt
+  at [finances.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:294).
+- executedByUserId exists in schema but is never populated.
+Expected:
+- Write executedByUserId with executedAt.
+Impact:
+- Audit trail identifies the action in AuditLog but not the database actor relation.
+
+F08 - P1 - Generic update/recalculation gap
+Actual:
+- updateDecaissement restricts status to BROUILLON but accepts a generic dto and does not
+  revalidate party or recompute foreign montantTnd.
+Expected:
+- Restricted DTO and exact recalculation.
+
+F09 - P1 - Approval-to-execution lacks full authorization controls
+Actual:
+- Approved status is set by approvedByUserId.
+- Execution accepts userId but does not require approver != executor.
+- The new executedBy field is unused.
+Expected:
+- Four-eyes approval policy if ARS requires it, and creator/approver/executor separation.
+
+F10 - P2 - Decaissement form hides ASSURE as beneficiary
+Actual:
+- [DecaissementForm.tsx](D:/house_md/reinsurance_ars/frontend/src/features/finances/DecaissementForm.tsx:91)
+  offers REASSUREUR, CEDANTE and CO_COURTIER only.
+- The backend party enum also permits ASSURE.
+Expected:
+- UI and backend must explicitly support or intentionally reject ASSURE/claim-payment beneficiaries.
+The PR/CDC claim flow indicates Decaissements to cédante and reinsurers/co-courtiers, so ASSURE might
+be an upstream legacy/invalid choice rather than an approved UI route.
+
+F11 - P2 - Delete restrictions do not cover all historical references
+Actual:
+- Brochure delete checks settlement, order and FX, but not BordereauPayment or LettrageItem relations.
+- BROUILLON is allowed; APPROUVE is blocked only as status in service.
+The database freeze trigger only freezes EXECUTE, not APPROUVE.
+Expected:
+- If approved or allocated payments exist, reject deletion and preserve history.
+
+3. Situations
+
+Strength:
+- [situation.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/situation.service.ts:52)
+  has cédante selection, date-range validation and overlap prevention.
+- [situation.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/situation.service.ts:128)
+  calculates a cédante-side debit/credit net balance.
+
+Findings:
+
+F12 - P1 - Reinsurer situations are not implemented
+Actual:
+- CreateSituationDto requires cedanteId and the service's findAll/create paths are cédante-only.
+- The frontend SituationBuilder has no reinsurer mode.
+- DB supports Situation.reassureurId and SituationCote REASSUREUR, but no service compiler sets either.
+Expected:
+- Separate reinsurer-side compiler with the CDC reinsurer direction and party/currency scope.
+Impact:
+- The module cannot satisfy the reinsurer-side situation/payment requirement.
+
+F13 - P1 - Situation calculations use JavaScript Number
+Actual:
+- [situation.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/situation.service.ts:94)
+  uses Number(primeCedee), Number(commissionCedante), Number(inst.montant), Number(sin.partReassureurs),
+  and 0.001 tolerance.
+Expected:
+- Integer millime/BigInt or Decimal sum and exact 3-decimal residual handling.
+
+F14 - P1 - Situation inclusion scope is incomplete
+Actual:
+- For facultative rows, debit is primeCedee - commissionCedante.
+- Credit is sum(sin.partReassureurs) for selected statuses.
+- Treaty rows sum unpaid PMD instalments only.
+- It does not include cash movements already collected, prior balances, prior-period carry, paid claim
+  movements, direct encaissement/decaissement history or reconciliation status explicitly.
+- It does not filter affaire or line amounts by the Situation currency.
+Expected:
+- Source-constrained, period/currency/party-reconciled inclusion rules confirmed by ARS.
+Impact:
+- Significant risk of duplicate or omitted premiums/claims.
+
+F15 - P1 - Overlap prevention uses no currency/reinsurer scope
+Actual:
+- Overlapping situations are checked only by cedante and optional treaty.
+- The DB/codes support reinsurer situations and currencies.
+Expected:
+- Party/currency/period/treaty-safe overlap key, once reinsurer policy is confirmed.
+
+F16 - P2 - Validated Situation freeze not enforced
+Actual:
+- Situation has validatedAt/validatedByUserId fields but no Situation validate endpoint or freeze service.
+- delete only blocks settlements/bordereaux and cancels pending tasks.
+Expected:
+- Freeze/void policy and validatedBy/creator traceability.
+
+4. Payment orders
+
+Findings:
+
+F17 - P1 - Beneficiary bank snapshot fields are unused
+Actual:
+- The schema has beneficiaireBanque, agence, rib, iban, swift and companyBankAccountId.
+- OrdrePaiementService.create stores only bankAccountId and its plain text beneficiary.
+  It does not set snapshot fields or companyBankAccountId.
+- findOne prints live bankAccount details.
+Expected:
+- Snapshot beneficiary and ARS account details at issuance.
+
+F18 - P1 - Bank/currency/beneficiary validation incomplete
+Actual:
+- Foreign currency requires SWIFT.
+- It does not compare bankAccount.currency with ordre.currency.
+- It does not compare bankAccount owner to the selected party, and no beneficiary-party FK is set.
+Expected:
+- Currency and beneficiary validation, plus exact bank snapshot.
+
+F19 - P1 - Creator and maker-checker omitted
+Actual:
+- createdByUserId exists but create() receives no userId.
+- validate() receives userId and writes validatedByUserId.
+- no creator/validator separation check.
+Expected:
+- Capture creator and enforce approved four-eyes policy.
+
+F20 - P2 - Payment order lifecycle lacks cancellation/reversal
+Actual:
+- Endpoints: create, validate, execute, attach SWIFT, PDF.
+- No rejection/cancellation/reversal or delete endpoint.
+The CDC requires transfer orders but no open lifecycle is fully specified.
+
+5. Lettrage and compensation
+
+Strength:
+- [lettrage.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/lettrage.service.ts:228)
+  locks Encaissement and Bordereaux, verifies bank reconciliation, party/currency and remaining balances.
+- Exact millime utility is used.
+- [lettrage.service.spec.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/lettrage.service.spec.ts:42)
+  contains 13 executed Lettrage tests as reported and now executed in this audit.
+
+Findings:
+
+F21 - P1 - Lettrage supports only cédante Encaissement
+Actual:
+- lettre() requires partyType CEDANTE and encaissementId.
+- It does not expose/create Decaissement Lettrage or reinsurer/co-courtier allocations.
+- It requires bordereauId; no co-brokerable Bordereau path exists.
+Expected:
+- Scope and implement only ARS-approved routes; do not add co-broker settlement without a Bordereau contract.
+
+F22 - P1 - LettrageItem FX fields are unused
+Actual:
+- Schema has tauxRealisation, tauxReglement and ecartChangeTnd.
+- lettre() writes neither item-level nor total FX fields.
+Expected:
+- If foreign-currency one receipt settles multiple Bordereaux at multiple rates, derive and store per-item
+  realization/settlement/FX impact exactly.
+
+F23 - P1 - No Lettrage reversal/cancellation
+Actual:
+- No delete/reverse endpoint or audit reversal workflow found.
+The Bordereau and Encaissement freeze trigger prevent some mutation but do not release allocations safely.
+Expected:
+- Preserve projections, reverse with negative/reversal rows or equivalent approved history and update balances.
+
+F24 - P2 - Lettrage DTO/option fields can be weakened
+Actual:
+- cedanteId is optional in DTO; service then rejects only if supplied while enc is tied to a cédante.
+- The service requires enc.cedanteId and matches locked bordereaux anyway.
+- reassureurCode is accepted although cédante Lettrage route does not establish a reinsurer allocation.
+This is not an observed failure, but the UI should not collect irrelevant reinsurer fields.
+
+6. Settlements
+
+Findings:
+
+F25 - P1 - Settlement creation is floating-point
+Actual:
+- [settlement.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/settlement.service.ts:29)
+  uses dto.montant Number and Math.round for TND equivalent.
+- It also uses JavaScript Number for FX.
+Expected:
+- Exact input, millimes and 6-decimal rate multiplication.
+
+F26 - P1 - Settlement can be created without an exact accounting transaction
+Actual:
+- Foreign settlement creates the Settlement row, then calls FxGainLossService.compute.
+- Missing FX accounts or sequence/audit failure can leave the settlement created without balanced FX journals.
+Expected:
+- Create Settlement and FX journal in one transaction with idempotency.
+
+F27 - P1 - Settlement FX realization policy is ambiguous
+Actual:
+- Uses affaire.roe for realization if supplied, otherwise BCT rate on settlement date.
+- It requires an explicit sens.
+Expected:
+- ARS effective-date and realization-rate policy must be confirmed before production use.
+
+F28 - P2 - Validated settlement deletion not frozen
+Actual:
+- deleteSettlement checks linked enc/dec and FX but not validatedAt/settlement history.
+Expected:
+- Reject deletion after validation or reverse with history.
+
+7. Currency and foreign exchange
+
+Strength:
+- Currency model is a FK and ExchangeRate includes code/date/source/monthly marker.
+- [exchange-rate-resolver.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/exchange-rate-resolver.service.ts:30)
+  rejects missing foreign exchange rates.
+- FxGainLoss stores Decimal 15,6 rates and Decimal 20,3 difference.
+- FX compute is idempotent by source relation.
+
+Findings:
+
+F29 - P1 - Settlement-rate effective date and average-interbank policy is not verified
+Actual:
+- Resolver returns latest ExchangeRate.dateEffet <= asOfDate.
+- It ignores isMonthly for no month-end normalization.
+- Explicit taux bypasses all validation.
+Expected:
+- Confirm Tunisia effective-date/timezone and average/interbank quote-unit rule.
+
+F30 - P1 - Quote-unit normalization is not implemented
+Actual:
+- Schema ExchangeRate has uniteCotation on Currency, and ExchangeRate.taux is TND per 1 unit comment.
+- Resolver and movement services do not explicitly use Currency.uniteCotation.
+Expected:
+- Normalize foreign currency units exactly before multiplying.
+
+F31 - P1 - Encaissement/Decaissement foreign-movement FX journals are missing
+Actual:
+- [createEncaissement](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:56)
+  and [createDecaissement](D:/house_md/reinsurance_ars/server/src/modules/finances/finances.service.ts:190)
+  only persist the TND equivalent.
+- Neither invokes FxGainLossService.
+- Only SettlementService invokes FxGainLossService.
+Expected:
+- ARS accounting policy must decide whether FX gain/loss is created at movement settlement,
+  at settlement record, or only on validated accounting close.
+
+F32 - P1 - FX arithmetic uses binary Number
+Actual:
+- differenceRate, montantDiff and montantTnd use Number/Math.round.
+Expected:
+- Decimal6 and Decimal3 exact calculation.
+
+8. Bank reconciliation and bank movements
+
+Strength:
+- [bank-reconciliation.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/bank-reconciliation.service.ts:64)
+  locks bank movement and financial records and validates type/currency/exact amount.
+- [bank-reconciliation.service.ts](D:/house_md/reinsurance_ars/server/src/modules/finances/bank-reconciliation.service.ts:120)
+  blocks unreconciliation for direct/projection/historical allocations.
+- Import checks reference duplication before insert.
+
+Findings:
+
+F33 - P1 - Reconciler and creator actors are unused
+Actual:
+- reconciledByUserId and createdByUserId exist in BankMovement.
+- reconcile() and importBankMovements() do not populate them.
+Expected:
+- Set reconciledBy/creator on these operations.
+
+F34 - P1 - BankMovement DTO accepts zero
+Actual:
+- ImportBankMovementDto @Min(0), while DB chk_bank_movement requires montant > 0.
+- Service also does not prevalidate explicit 0.
+Expected:
+- >0 validation and exact amount.
+
+F35 - P2 - Unreconcile movement itself has no reconciler/time snapshot
+Actual:
+- unreconcile sets isReconciled false/reconciledAt null but leaves reconciledByUserId stale.
+Expected:
+- Clear reconciler or retain immutable reconciliation history; no silent overwrite.
+
+9. Accounting integration
+
+Strength:
+- FxGainLoss creates a BROUILLON balanced journal pair.
+- Journal/FX records are linked through source relations.
+- Encaissement/Decaissement/Settlement each have journal/FX links.
+
+Findings:
+
+F36 - P1 - Movement creation is not connected to FX/accounting journals
+Actual:
+- Encaissement and Decaissement create financial rows but no JournalEntry is created.
+- Settlement creates FX journal only.
+- The CDC says accounting is a separate validation event, so this may be approved as delayed posting.
+However, no traceable trigger or idempotency key is used for movement-to-journal generation.
+
+F37 - P1 - Idempotency fields are absent from service usage
+Actual:
+- Encaissement.idempotencyKey and Decaissement.idempotencyKey exist but DTO/controller/services do not use them.
+- Settlement and Ordre/Lettrage have no idempotency field.
+Expected:
+- At least movement creation and four-step execution need idempotency.
+
+F38 - P1 - Accounting date/fiscal period is not tied to movement date
+Actual:
+- FxGainLossService selects the current open fiscal period, not the movement or settlement date.
+Expected:
+- Confirm accounting date and fiscal-period selection policy.
+
+F39 - P2 - Reversal/journal relationship is incomplete
+Actual:
+- FxGainLoss can connect a journal entry but no reversal link on Finance movement is defined.
+Expected:
+- Preserve historical row and link reversal journal separately.
+
+D. Numerical verification
+
+Official CDC p.11 example:
+
+Source inputs:
+- Original premium: 47,705.565
+- Ceded shares: CICA 8%; SEN 3%; NCA 3%; GHANA 3%
+- Cédante commission: 32.5%
+- ARS brokerage: 4%
+
+Premium cession:
+Formula: premium100 * share
+Expected:
+- CICA: 3,816.445
+- SEN/NCA/GHANA: 1,431.167 each
+- Total: 8,109.946
+Implementation:
+- FourStepPaymentService does not independently calculate these values.
+- It reads primeCedee and primeNetteReassureur stored in AffaireReassureur/facultative data.
+Verdict:
+- The formula is correct in the CDC, but the service has no residual/formula verification.
+
+Cédante commission:
+- CICA: 1,240.345
+- Others: 465.129 each
+- Total: 2,635.732
+Implementation:
+- Reads stored commissionCedante as a total and cédante net = primeCedee - commissionCedante.
+Difference:
+- No independent check that stored commission equals primeCedee * 32.5%.
+
+ARS brokerage:
+- CICA displayed 152.658
+- Others 57.247 each
+- Displayed individual sum 324.399
+- Official aggregate 324.398
+Four individual rounding:
+- 152.658 + 3*57.247 = 324.399
+Aggregate:
+- 8,109.946*4% = 324.39784 -> 324.398
+Verdict:
+- Residual-allocation policy is still absent.
+- V8.3.1/V8.3.2 work did not resolve this CDC one-millime discrepancy.
+
+Net reinsurer:
+- Official aggregate 5,149.816
+- 8,109.946 - 2,635.732 - 324.398 = 5,149.816
+- Using displayed individual components 8,109.946 - 2,635.732 - 324.399 = 5,149.815
+- Using the four displayed reinsurer rows: 2,423.443 + 908.791*3 = 5,149.816
+- CICA displayed components: 3,816.445 - 1,240.345 - 152.658 = 2,423.442 versus displayed 2,423.443.
+Verdict:
+- 1-millime discrepancy is present in the printed table.
+- The implementation does not establish whether it allocates residual to CICA or another participant.
+- This is a P1 residual-allocation policy defect.
+
+Four-step implementation expected:
+- primeNetteCedante = primeCedee - commissionCedante.
+- totalNetteReassureur = sum primeNetteReassureur.
+- It only checks totalNetteReassureur > 0.
+- It does not check that totalNetteReassureur == primeNetteCedante - brokerage or that premium formula reconciles.
+Verdict:
+- A stored inconsistent dataset can create unbalanced movement totals.
+
+Treaty situation:
+- CDC/treaty illustration uses CREDIT - DEBIT for the treaty statement.
+- Finance SituationService uses DEBIT - CREDIT for all cédante situations and PMD-only treaty debit.
+Verdict:
+- MISSING/CONFLICT: the implementation does not have a separate treaty CREDIT-DEBIT convention.
+
+FX example:
+- 10,000 USD at 3.100 = 31,000 TND.
+- Settlement at 3.150 = 31,500 TND.
+- Difference = 500 TND.
+- Settlement at 3.050 = 30,500 TND.
+- Difference = -500 TND.
+Implementation:
+- FxGainLossService formula is correct in sign concept:
+  CREANCE favorable for rate increase; DETTE favorable for rate decrease.
+- It rounds with Math.round(Number(amount) * abs(diff) * 1000)/1000.
+Verdict:
+- Formula correct conceptually, but arithmetic is binary Number rather than exact Decimal/BigInt.
+
+Partial payment:
+- 5,474.214 - 3,000 = 2,474.214.
+- 2,474.214 - 2,474.214 = 0.
+Lettrage:
+- toMillimes and sumMillimes are used in the actual Lettrage service.
+- Direct and historical item allocation are included.
+Verdict:
+- Exact Lettrage matching is strong for cédante Encaissements.
+
+E. Technical findings
+
+P1 - F01 Zero/foreign movement precision
+File: create-encaissement.dto.ts:16; create-decaissement.dto.ts:17; finances.service.ts:56-101 and 190-230
+Behavior: @Min(0), frontend min=0, JavaScript conversion/rounding.
+Impact: invalid/ambiguous zero amounts and float rounding.
+
+P1 - F02 Update recalculation
+File: finances.service.ts:105 and 239
+Behavior: generic update bypasses creation snapshot recalculation.
+Impact: inconsistent currency/rate/TND snapshots.
+
+P1 - F03 Actor/idempotency
+File: controller and services; schema fields
+Behavior: createdBy, executedBy, reconciledBy and idempotency keys exist but are not consistently populated.
+Impact: retry safety and audit attribution incomplete.
+
+P1 - F04 Four-step formula reconciliation
+File: four-step-payment.service.ts:75-170
+Behavior: no verification of primeCedee-commissionCedante-sum(primeNetteReassureur)=brokerage.
+Impact: inconsistent financial movements can be created.
+
+P1 - F05 Reinsurer/treaty situations
+File: situation.service.ts:52-196
+Behavior: cédante-only DTO/service, DEBIT-CREDIT convention only.
+Impact: reinsurer side and treaty CREDIT-DEBIT statements are not implemented.
+
+P1 - F06 Lettrage scope
+File: lettrage.service.ts:228-350
+Behavior: requires cédante Encaissement and Bordereau.
+Impact: reinsurer/co-broker and Decaissement allocation routes are absent.
+
+P1 - F07 Reversal
+Files: Finances services/controllers
+Behavior: no validated movement reverse/cancel/negative projection workflow found.
+Impact: real financial corrections cannot preserve history safely.
+
+P1 - F08 FX trigger gaps
+File: fx-gain-loss.service.ts and settlement.service.ts
+Behavior: Settlement alone invokes FX; Encaissement/Decaissement do not.
+Impact: accounting treatment for foreign movements is incomplete or ambiguous.
+
+P1 - F09 Order snapshot
+File: ordre-paiement.service.ts:44-68
+Behavior: no frozen bank snapshot or company-bank account snapshot.
+Impact: edited live account details can change historical payment evidence.
+
+P1 - F10 Maker-checker
+Files: validateEncaissement, approveDecaissement, executeDecaissement, validateOrdre, validateSettlement
+Behavior: no creator/approver/executor separation.
+Impact: self-approval and untraceable actor flow.
+
+P2 - F11 Frontend 50/100 limits
+Files: FinancesPage.tsx, EncaissementForm.tsx, LettrageView.tsx
+Behavior: fixed list limits.
+Impact: eligible or historical records can be omitted from selectors.
+
+P2 - F12 Situation validated freeze
+File: situation.service.ts
+Behavior: no validate endpoint or immutable freeze.
+Impact: a compiled situation can be changed/deleted before settlement policy is confirmed.
+
+P2 - F13 Settlement delete
+File: settlement.service.ts:143
+Behavior: linked rows and FX checked, validatedAt is not checked.
+Impact: approved settlement may be deleted if no linked records.
+
+P2 - F14 Bank movement reconciliation actor
+File: bank-reconciliation.service.ts
+Behavior: reconciledByUserId/createdByUserId not populated.
+Impact: incomplete reconciliation audit.
+
+P2 - F15 DTO inconsistency
+File: create-settlement.dto.ts:8, create-ordre-paiement.dto.ts:7, import-bank-movement.dto.ts:6
+Behavior: @Min(0) allows zero in service DTOs.
+Impact: DB and UI reject/accept inconsistency.
+
+F. Test coverage
+
+Executed in this audit:
+- Backend build: PASS.
+- Prisma validate: PASS.
+- Lettrage focused suite: PASS.
+- 13 Lettrage tests passed, 0 failed, 0 skipped.
+- Migration status read-only: 77 migrations applied before this audit's existing state; no pending migration run.
+- DB constraint and migration checks: existing data counts 0 as previously reported.
+- git diff --check: PASS.
+
+Not executed:
+- PostgreSQL integration/concurrency tests.
+- Database trigger mutation tests.
+- New migration replay in disposable PostgreSQL.
+- Real FX account posting.
+- Real Situation historical replay.
+- Browser/Playwright Finance flow.
+
+Existing test files:
+- One finance-focused Jest suite: lettrage.service.spec.ts.
+- No dedicated service specs found for Encaissement, Decaissement, Settlement, Situation, OrdrePaiement,
+  BankReconciliation or FxGainLoss.
+- No frontend test runner or selector test suite found for the Finance forms.
+
+Missing test scenarios:
+- zero/negative movement rejection
+- party/FK mismatch
+- duplicate Encaissement/Decaissement submission
+- update after validation
+- self-validation/self-approval
+- exact foreign-currency millime conversion
+- four-step formula residual
+- cédante/reinsurer situation period/currency inclusion
+- settlement plus FX journal atomicity
+- payment order snapshot immutability
+- reversal release allocations
+- concurrent enc/dec/lettrage/bank unreconciliation
+- accounting idempotency
+- historical records
+
+G. Open ARS decisions
+
+1. Rate effective date and average interbank settlement convention.
+2. Quote-unit normalization for EUR/USD/other currencies.
+3. Whether Encaissement/Decaissement foreign movement creates FX journal immediately or at accounting close.
+4. Rounding residual allocation across reinsurer lines.
+5. Validated/cancelled Finance movement lifecycle and authorized roles.
+6. Four-step approval separation and maker-checker policy.
+7. Situation scope for reinsurers and co-brokers.
+8. Deal-level vs treaty-level situation balance convention.
+9. Inclusion of prior balances, existing receipts and paid claims in Situation compilation.
+10. Payment-order bank account and beneficiary snapshot policy.
+11. Co-broker Lettrage/Bordereau support.
+12. Foreign-currency Lettrage per-item FX rates.
+
+H. Final score breakdown
+
+- Functional compliance: 13/20
+- Calculation accuracy: 11/20
+- Financial integrity: 12/20
+- Database integrity: 15/20
+- Security and authorization: 7/10
+- Frontend/backend consistency: 8/10
+- Testing/regression: 5/10
+- Operational readiness: 7/10
+
+Total: 78/100
+
+Database hardening improved negative/party constraints and freeze behavior, but source-level arithmetic,
+actors, reversals and situation scope remain incomplete.
+
+I. Recommended smallest safe implementation scope
+
+Do not redesign the module. Start with one surgical Finance hardening pass:
+
+1. Replace movement DTO @Min(0) with @Min(0.001) or strict positive validators.
+2. Add idempotencyKey and creator fields to create DTO/controller/service.
+3. Set decaissement executedByUserId and Encaissement/Decaissement/Settlement/Ordre/Situation/BankMovement actor fields.
+4. Replace generic update DTOs with restricted DTOs and exact TND/rate recalculation.
+5. Use exact millime/Decimal utilities for Encaissement, Decaissement, Situation, Settlement and FX.
+6. Add four-step formula verification and residual brokerage allocation policy.
+7. Implement only the approved reinsurer Situation route; keep co-broker out until data model exists.
+8. Add LettrageItem foreign-currency fields into a real allocation transaction.
+9. Make Encaissement/Decaissement/Settlement/Ordre reversal workflow explicitly approved or blocked.
+10. Make Settlement and FX journal generation atomic.
+11. Add PaymentOrder currency/beneficiary/account snapshots.
+12. Add Finance service/DTO/controller test suites, including exact arithmetic and authorization.
+
+Acceptance criteria:
+- No zero/negative movement can pass service or DB.
+- No update changes a validated/frozen movement or snapshot inconsistently.
+- Four-step amounts reconcile exactly or block with an explicit residual.
+- All cédante/reinsurer situations use their approved, separate conventions.
+- Lettrage cannot over-allocate and supports only approved parties.
+- Foreign-currency amount/rate calculations use exact arithmetic.
+- PostgreSQL constraints/triggers and concurrency are tested on a disposable database.
+
+Scope file priorities:
+- server/src/modules/finances/dto/create-encaissement.dto.ts
+- server/src/modules/finances/dto/create-decaissement.dto.ts
+- server/src/modules/finances/dto/create-settlement.dto.ts
+- server/src/modules/finances/dto/create-ordre-paiement.dto.ts
+- server/src/modules/finances/dto/import-bank-movement.dto.ts
+- server/src/modules/finances/finances.service.ts
+- server/src/modules/finances/situation.service.ts
+- server/src/modules/finances/settlement.service.ts
+- server/src/modules/finances/ordre-paiement.service.ts
+- server/src/modules/finances/four-step-payment.service.ts
+- server/src/modules/finances/lettrage.service.ts
+- server/src/modules/finances/fx-gain-loss.service.ts
+- server/src/modules/finances/bank-reconciliation.service.ts
+- matching frontend forms/selectors where data entry is misleading.
+
+J. Audit boundary
+
+No source, migration or database changes were made during this audit.
+No migration was applied or rolled back.
+No financial record was inserted, updated or deleted.
+No PostgreSQL mutation/concurrency test was run.

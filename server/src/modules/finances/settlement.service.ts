@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { FxGainLossService } from './fx-gain-loss.service';
+import { ExchangeRateResolverService } from './exchange-rate-resolver.service';
 import { CreateSettlementDto } from './dto/create-settlement.dto';
 
 @Injectable()
@@ -10,6 +11,7 @@ export class SettlementService {
     private prisma: PrismaService,
     private sequence: SequenceService,
     private fxService: FxGainLossService,
+    private exchangeRates: ExchangeRateResolverService,
   ) {}
 
   async findAll(affaireId?: string, situationId?: string, page = 1, limit = 20) {
@@ -33,9 +35,39 @@ export class SettlementService {
     }
 
     const reference = await this.sequence.next('SETTLEMENT');
-    const tauxRealisation = dto.tauxRealisation ?? 1;
-    const tauxReglement = dto.tauxReglement ?? tauxRealisation;
     const currency = dto.currency ?? 'TND';
+    const dateSettlement = dto.dateSettlement ? new Date(dto.dateSettlement) : new Date();
+
+    // FIX (Finances pass): FxGainLoss.sens is non-nullable, and a 'settlement'
+    // source cannot auto-derive it the way encaissement→CREANCE /
+    // decaissement→DETTE do. Without an explicit sens a foreign-currency
+    // settlement would persist the Settlement row and THEN throw inside
+    // fxService.compute(), leaving a settlement with no FX entry. Require it
+    // up front so nothing is written on an incomplete request.
+    if (currency !== 'TND' && !dto.sens) {
+      throw new BadRequestException(
+        'Le sens (CREANCE/DETTE) est requis pour un règlement en devise étrangère — il détermine le signe du gain ou de la perte de change.',
+      );
+    }
+
+    // FIX (Finances pass): taux previously defaulted to `1` for ANY unsupplied
+    // rate, including foreign currencies — a EUR/USD settlement with a missing
+    // rate was silently booked 1:1 with TND, producing a wrong TND equivalent
+    // and a wrong (or zero) FX gain/loss. Now resolved from the BCT referential;
+    // tauxRealisation falls back to the affaire's realization rate (roe) when the
+    // caller did not supply one, since that is the rate the gain/loss is measured against.
+    const tauxReglement = await this.exchangeRates.resolve(currency, dto.tauxReglement, dateSettlement);
+    let tauxRealisation: number;
+    if (dto.tauxRealisation !== undefined && dto.tauxRealisation !== null) {
+      tauxRealisation = dto.tauxRealisation;
+    } else if (dto.affaireId) {
+      const aff = await this.prisma.affaire.findUnique({ where: { id: dto.affaireId }, select: { roe: true } });
+      tauxRealisation = aff?.roe != null
+        ? Number(aff.roe)
+        : await this.exchangeRates.resolve(currency, undefined, dateSettlement);
+    } else {
+      tauxRealisation = await this.exchangeRates.resolve(currency, undefined, dateSettlement);
+    }
     const montantTnd = currency !== 'TND'
       ? Math.round(dto.montant * tauxReglement * 1000) / 1000
       : dto.montant;
@@ -51,7 +83,7 @@ export class SettlementService {
         tauxRealisation,
         tauxReglement,
         montantTnd,
-        dateSettlement: dto.dateSettlement ? new Date(dto.dateSettlement) : new Date(),
+        dateSettlement,
       },
     });
 

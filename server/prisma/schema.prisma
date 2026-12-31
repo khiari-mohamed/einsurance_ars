@@ -568,6 +568,7 @@ model CompanyBankAccount {
   codeJournal     String? // CJ BQ code (dossier tab "CJ BQ")
   isDefault       Boolean        @default(false)
   bankMovements   BankMovement[]
+  ordresPaiement  OrdrePaiement[]
   createdAt       DateTime       @default(now())
 
   @@index([companyId])
@@ -683,6 +684,7 @@ model Currency {
   journalEntries      JournalEntry[]
   journalLines        JournalLine[]
   recoveries          SinistreRecovery[]
+  lettrages           Lettrage[]
 }
 
 // Single FK on the code (the old currencyId + denormalized currencyCode could disagree)
@@ -759,6 +761,17 @@ model User {
   documentVersionsUploaded    DocumentVersion[]        @relation("docVersionUploader")
   documentSharesReceived      DocumentShare[]          @relation("docShareUser")
   documentAccessLogs          DocumentAccessLog[]      @relation("docAccessUser")
+  // Finance actors
+  encaissementsCreated    Encaissement[]  @relation("encCreator")
+  decaissementsCreated    Decaissement[]  @relation("decCreator")
+  decaissementsExecuted   Decaissement[]  @relation("decExecutor")
+  settlementsCreated      Settlement[]    @relation("settlementCreator")
+  ordresCreated           OrdrePaiement[] @relation("ordreCreator")
+  lettragesCreated        Lettrage[]      @relation("lettrageCreator")
+  situationsCreated       Situation[]     @relation("situationCreator")
+  situationsValidated     Situation[]     @relation("situationValidator")
+  bankMovementsCreated    BankMovement[]  @relation("bmCreator")
+  bankMovementsReconciled BankMovement[]  @relation("bmReconciler")
   dataTransferJobs            DataTransferJob[]        @relation("dtjCreator")
   backupJobs                  BackupJob[]              @relation("backupCreator")
 
@@ -1848,6 +1861,7 @@ model SinistrePayment {
   reversalReason  String?
   participations  SinistrePaymentParticipation[]
   bordereauLines  BordereauLine[]
+  situationLines  SituationLine[]
 
   @@index([sinistreId, datePaiement])
   @@index([reversalOfId])
@@ -2041,6 +2055,10 @@ model Encaissement {
   journalEntries    JournalEntry[]
   documents         DocumentLink[]     @relation("encaissementDocuments")
 
+  createdByUserId String?
+  createdByUser   User?           @relation("encCreator", fields: [createdByUserId], references: [id])
+  idempotencyKey  String?         @unique
+  situationLines  SituationLine[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2053,6 +2071,7 @@ model Encaissement {
   @@index([settlementId])
   @@index([bankMovementId])
   @@index([validatedByUserId])
+  @@index([createdByUserId])
 }
 
 // [DB-RULE] exactly the party FK matching partyType is set
@@ -2111,6 +2130,12 @@ model Decaissement {
   journalEntries     JournalEntry[]
   documents          DocumentLink[]      @relation("decaissementDocuments")
 
+  createdByUserId  String?
+  createdByUser    User?           @relation("decCreator", fields: [createdByUserId], references: [id])
+  executedByUserId String?
+  executedByUser   User?           @relation("decExecutor", fields: [executedByUserId], references: [id])
+  idempotencyKey   String?         @unique
+  situationLines   SituationLine[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2124,6 +2149,8 @@ model Decaissement {
   @@index([settlementId])
   @@index([bankMovementId])
   @@index([approvedByUserId])
+  @@index([createdByUserId])
+  @@index([executedByUserId])
 }
 
 model Settlement {
@@ -2154,12 +2181,15 @@ model Settlement {
   fxGainLoss    FxGainLoss?
   documents     DocumentLink[] @relation("settlementDocuments")
 
+  createdByUserId String?
+  createdByUser   User?   @relation("settlementCreator", fields: [createdByUserId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([affaireId])
   @@index([situationId])
   @@index([validatedByUserId])
+  @@index([createdByUserId])
 }
 
 // [DB-RULE] exactly one of cedanteId / reassureurId, and cote matches.
@@ -2183,7 +2213,7 @@ model Situation {
 
   totalDebit     Decimal?                 @db.Decimal(20, 3)
   totalCredit    Decimal?                 @db.Decimal(20, 3)
-  soldeNet       Decimal?                 @db.Decimal(20, 3) // DEBIT - CREDIT (signed, both directions possible)
+  soldeNet       Decimal?                 @db.Decimal(20, 3) // deal-level: DEBIT - CREDIT [CDC p.12-13]; treaty statement: CREDIT - DEBIT [CDC p.15, p.20]
   soldeDirection SituationSoldeDirection?
 
   currency    String   @default("TND")
@@ -2196,12 +2226,19 @@ model Situation {
   journalEntries JournalEntry[]
   documents      DocumentLink[]  @relation("situationDocuments")
 
+  createdByUserId   String?
+  createdByUser     User?     @relation("situationCreator", fields: [createdByUserId], references: [id])
+  validatedAt       DateTime?
+  validatedByUserId String?
+  validatedByUser   User?     @relation("situationValidator", fields: [validatedByUserId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([cedanteId])
   @@index([reassureurId])
   @@index([traiteId])
+  @@index([createdByUserId])
+  @@index([validatedByUserId])
 }
 
 // Full treaty statement columns [CDC p.15, p.20]. Deal-level situations only use debit/credit/solde.
@@ -2242,6 +2279,15 @@ model SituationLine {
 
   description String?
 
+  encaissementId    String?
+  encaissement      Encaissement?    @relation(fields: [encaissementId], references: [id])
+  decaissementId    String?
+  decaissement      Decaissement?    @relation(fields: [decaissementId], references: [id])
+  sinistrePaymentId String?
+  sinistrePayment   SinistrePayment? @relation(fields: [sinistrePaymentId], references: [id])
+  @@index([encaissementId])
+  @@index([decaissementId])
+  @@index([sinistrePaymentId])
   @@index([situationId])
   @@index([affaireId])
   @@index([sectionId])
@@ -2283,6 +2329,15 @@ model OrdrePaiement {
   decaissements     Decaissement[]
   workflowTasks     WorkflowTask[]
   documents         DocumentLink[] @relation("ordrePaiementDocuments")
+  createdByUserId      String?
+  createdByUser        User?               @relation("ordreCreator", fields: [createdByUserId], references: [id])
+  companyBankAccountId String?
+  companyBankAccount   CompanyBankAccount? @relation(fields: [companyBankAccountId], references: [id])
+  beneficiaireBanque   String?
+  beneficiaireAgence   String?
+  beneficiaireRib      String?
+  beneficiaireIban     String?
+  beneficiaireSwift    String?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
@@ -2293,6 +2348,8 @@ model OrdrePaiement {
   @@index([bankAccountId])
   @@index([swiftDocumentId])
   @@index([validatedByUserId])
+  @@index([createdByUserId])
+  @@index([companyBankAccountId])
 }
 
 // [DB-RULE] exactly one third party. Items: bordereau required, exactly one of encaissement/decaissement.
@@ -2317,11 +2374,16 @@ model Lettrage {
   items             LettrageItem[]
   bordereauPayments BordereauPayment[] // compensation payments point here (v4, AUDIT-036)
 
+  currency        String   @default("TND")
+  currencyRef     Currency @relation(fields: [currency], references: [code])
+  createdByUserId String?
+  createdByUser   User?    @relation("lettrageCreator", fields: [createdByUserId], references: [id])
   createdAt DateTime @default(now())
 
   @@index([cedanteId])
   @@index([reassureurId])
   @@index([assureId])
+  @@index([createdByUserId])
 }
 
 model LettrageItem {
@@ -2340,6 +2402,9 @@ model LettrageItem {
   montant  Decimal   @db.Decimal(20, 3)
   isLettre Boolean   @default(false)
   lettreAt DateTime?
+  tauxRealisation Decimal? @db.Decimal(15, 6)
+  tauxReglement   Decimal? @db.Decimal(15, 6)
+  ecartChangeTnd  Decimal? @db.Decimal(20, 3)
   bordereauPayments BordereauPayment[]
 
   @@index([lettrageId])
@@ -2366,9 +2431,15 @@ model BankMovement {
   decaissements Decaissement[]
   documents     DocumentLink[] @relation("bankMovementDocuments")
 
+  createdByUserId    String?
+  createdByUser      User?   @relation("bmCreator", fields: [createdByUserId], references: [id])
+  reconciledByUserId String?
+  reconciledByUser   User?   @relation("bmReconciler", fields: [reconciledByUserId], references: [id])
   createdAt DateTime @default(now())
 
   @@index([companyBankAccountId])
+  @@index([createdByUserId])
+  @@index([reconciledByUserId])
 }
 
 // [DB-RULE] exactly one source. Sign rule [SERVICE-RULE]:
