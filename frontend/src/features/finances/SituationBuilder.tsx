@@ -43,6 +43,10 @@ export default function SituationBuilder({ onCreated }: Props) {
     queryFn: async () => (await traitesApi.getAll({ cedanteId, limit: 100 })).data.data,
     enabled: !!cedanteId,
   });
+  const selectedTraite = traites.find((t: any) => t.id === traiteId);
+  const periodiciteWarning = selectedTraite?.periodicite
+    ? `Périodicité du traité: ${selectedTraite.periodicite}. Vérifiez que la période respecte les bornes de cette périodicité.`
+    : '';
 
   const compileMutation = useMutation({
     mutationFn: (data: CreateSituationInput) => financesApi.createSituation(data),
@@ -118,6 +122,9 @@ export default function SituationBuilder({ onCreated }: Props) {
             Seules les affaires placées, au mode de paiement "Par Situation", sont éligibles. La compilation calcule
             automatiquement le débit (primes cédées nettes de commission) et le crédit (sinistres réglés) par affaire.
           </p>
+          {periodiciteWarning && (
+            <p className="text-[11px] text-warning">{periodiciteWarning}</p>
+          )}
 
           <div className="flex justify-end">
             <Button type="submit" disabled={compileMutation.isPending}>

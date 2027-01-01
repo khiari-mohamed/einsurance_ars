@@ -358,12 +358,13 @@ export interface CreateEncaissementInput {
   reassureurId?: string;
   coCourtId?: string;
   assureLabel?: string;
-  montant: number;
+  montant: string;
   currency?: string;
-  tauxRealisation?: number;
+  tauxRealisation?: string;
   dateEncaissement?: string;
   description?: string;
   stepNumber?: number;
+  idempotencyKey?: string;
 }
 
 export interface CreateDecaissementInput {
@@ -374,21 +375,23 @@ export interface CreateDecaissementInput {
   assureId?: string;
   reassureurCode?: string;
   coCourtId?: string;
-  montant: number;
+  montant: string;
   currency?: string;
-  tauxReglement?: number;
+  tauxReglement?: string;
   description?: string;
+  dateDecaissement?: string;
   stepNumber?: number;
+  idempotencyKey?: string;
 }
 
 export interface CreateSettlementInput {
   mode: SettlementMode;
   affaireId?: string;
   situationId?: string;
-  montant: number;
+  montant: string;
   currency?: string;
-  tauxRealisation?: number;
-  tauxReglement?: number;
+  tauxRealisation?: string;
+  tauxReglement?: string;
   dateSettlement?: string;
   sens?: FxSens;
 }
@@ -405,7 +408,7 @@ export interface CreateSituationInput {
 export interface CreateOrdrePaiementInput {
   beneficiaire: string;
   bankAccountId?: string;
-  montant: number;
+  montant: string;
   currency?: string;
   referenceAffaire?: string;
   referenceBordereau?: string;
@@ -413,7 +416,7 @@ export interface CreateOrdrePaiementInput {
   signataires?: string[];
 }
 
-export interface LettrageMatchInput { bordereauId: string; montant: number | string }
+export interface LettrageMatchInput { bordereauId: string; montant: string }
 export interface CreateLettrageInput {
   encaissementId: string;
   matches: LettrageMatchInput[];
@@ -423,7 +426,7 @@ export interface CreateLettrageInput {
 
 export interface ImportBankMovementInput {
   type: FinancialMovementType;
-  montant: number;
+  montant: string;
   currency: string;
   dateValeur: string;
   reference?: string;

@@ -5,8 +5,9 @@ import { SequenceService } from '../../shared/services/sequence.service';
 import { FxGainLossService } from './fx-gain-loss.service';
 import { AmlService } from './aml.service';
 import { ExchangeRateResolverService } from './exchange-rate-resolver.service';
-import { CreateEncaissementDto } from './dto/create-encaissement.dto';
-import { CreateDecaissementDto } from './dto/create-decaissement.dto';
+import { CreateEncaissementDto, UpdateEncaissementDto } from './dto/create-encaissement.dto';
+import { CreateDecaissementDto, UpdateDecaissementDto } from './dto/create-decaissement.dto';
+import { fxToTndMillimes, millimesToString, rate6ToString, sumMillimes, toMillimes } from '../../utils/money.util';
 
 @Injectable()
 export class FinancesService {
@@ -53,7 +54,13 @@ export class FinancesService {
     return enc;
   }
 
-  async createEncaissement(dto: CreateEncaissementDto) {
+  async createEncaissement(dto: CreateEncaissementDto, userId?: string) {
+    if (dto.idempotencyKey) {
+      const existing = await this.prisma.encaissement.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
+      if (existing) return existing;
+    }
+    const amountMillimes = toMillimes(dto.montant);
+    if (amountMillimes <= 0n) throw new BadRequestException('Le montant de l’encaissement doit être strictement positif');
     const reference = await this.sequence.next('ENCAISSEMENT');
     const currency = dto.currency ?? 'TND';
     const dateEncaissement = dto.dateEncaissement ? new Date(dto.dateEncaissement) : new Date();
@@ -66,8 +73,8 @@ export class FinancesService {
     // rather than silently defaulting.
     const tauxRealisation = await this.exchangeRates.resolve(currency, dto.tauxRealisation, dateEncaissement);
     const montantTnd = currency !== 'TND'
-      ? Math.round(dto.montant * tauxRealisation * 1000) / 1000
-      : dto.montant;
+      ? millimesToString(fxToTndMillimes(millimesToString(amountMillimes), tauxRealisation))
+      : millimesToString(amountMillimes);
 
     // FIX (Finances pass): previously `cedanteId` + the deprecated `assureLabel`
     // were written for EVERY partyType, violating [DB-RULE] "exactly the party FK
@@ -81,33 +88,98 @@ export class FinancesService {
       coCourtId: dto.coCourtId,
     });
 
-    const enc = await this.prisma.encaissement.create({
-      data: {
+    let enc;
+    try {
+      enc = await this.prisma.encaissement.create({
+        data: {
         reference,
         affaireId: dto.affaireId,
         sinistreId: dto.sinistreId,
         partyType: dto.partyType,
         ...partyFk,
-        montant: dto.montant,
+        montant: millimesToString(amountMillimes),
         currency,
         tauxRealisation,
         montantTnd,
         flowStep: this.toFlowStep(dto.stepNumber),
         dateEncaissement,
         description: dto.description,
-      },
-    });
+        createdByUserId: userId,
+        idempotencyKey: dto.idempotencyKey,
+        },
+      });
+    } catch (error: any) {
+      if (dto.idempotencyKey && error?.code === 'P2002') {
+        enc = await this.prisma.encaissement.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
+        if (enc) return enc;
+      }
+      throw error;
+    }
 
     const amlResult = await this.aml.checkEncaissement(enc.id);
     return { ...enc, amlFlagged: amlResult.flagged, amlReason: amlResult.reason };
   }
 
-  async updateEncaissement(id: string, dto: any) {
+  async updateEncaissement(id: string, dto: UpdateEncaissementDto) {
     const existing = await this.findEncaissement(id);
     if (existing.isValidated) {
       throw new BadRequestException('Impossible de modifier un encaissement déjà validé');
     }
-    return this.prisma.encaissement.update({ where: { id }, data: dto });
+    if (existing.bankMovementId || existing.settlementId) {
+      throw new BadRequestException('Un encaissement rapproché ou lié à un règlement ne peut plus être modifié');
+    }
+    const lettrageCount = await this.prisma.lettrageItem.count({ where: { encaissementId: id, isLettre: true } });
+    if (lettrageCount > 0) {
+      throw new BadRequestException('Un encaissement déjà lettré ne peut plus être modifié');
+    }
+
+    const partyType = dto.partyType ?? existing.partyType;
+    const partyInputs = {
+      assureId: dto.assureId,
+      cedanteId: dto.cedanteId,
+      reassureurId: dto.reassureurId,
+      coCourtId: dto.coCourtId,
+    };
+    const hasPartyUpdate = dto.partyType !== undefined || Object.values(partyInputs).some((v) => v !== undefined);
+    let partyData: Record<string, unknown> = {};
+    if (hasPartyUpdate) {
+      partyData = this.pickPartyFk(partyType, {
+        assureId: dto.assureId ?? (partyType === 'ASSURE' ? existing.assureId : undefined),
+        cedanteId: dto.cedanteId ?? (partyType === 'CEDANTE' ? existing.cedanteId : undefined),
+        reassureurId: dto.reassureurId ?? (partyType === 'REASSUREUR' ? existing.reassureurId : undefined),
+        coCourtId: dto.coCourtId ?? (partyType === 'CO_COURTIER' ? existing.coCourtId : undefined),
+      });
+    }
+
+    const amountMillimes = dto.montant !== undefined ? toMillimes(dto.montant) : toMillimes(existing.montant);
+    if (amountMillimes <= 0n) throw new BadRequestException('Le montant de l’encaissement doit être strictement positif');
+    const currency = dto.currency ?? existing.currency;
+    const date = dto.dateEncaissement ? new Date(dto.dateEncaissement) : existing.dateEncaissement;
+    const tauxRealisation = await this.exchangeRates.resolve(
+      currency,
+      dto.tauxRealisation,
+      date,
+    );
+    const montantTnd = currency !== 'TND'
+      ? millimesToString(fxToTndMillimes(millimesToString(amountMillimes), tauxRealisation))
+      : millimesToString(amountMillimes);
+
+    return this.prisma.encaissement.update({
+      where: { id },
+      data: {
+        ...partyData,
+        ...(dto.affaireId !== undefined ? { affaireId: dto.affaireId } : {}),
+        ...(dto.sinistreId !== undefined ? { sinistreId: dto.sinistreId } : {}),
+        ...(dto.partyType !== undefined ? { partyType: dto.partyType } : {}),
+        montant: millimesToString(amountMillimes),
+        currency,
+        tauxRealisation,
+        montantTnd,
+        ...(dto.dateEncaissement !== undefined ? { dateEncaissement: date } : {}),
+        ...(dto.description !== undefined ? { description: dto.description } : {}),
+        ...(dto.stepNumber !== undefined ? { flowStep: this.toFlowStep(dto.stepNumber) } : {}),
+      },
+    });
   }
 
   /**
@@ -187,15 +259,32 @@ export class FinancesService {
     return dec;
   }
 
-  async createDecaissement(dto: CreateDecaissementDto) {
+  async createDecaissement(dto: CreateDecaissementDto, userId?: string) {
+    if (dto.idempotencyKey) {
+      const existing = await this.prisma.decaissement.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
+      if (existing) return existing;
+    }
+    const amountMillimes = toMillimes(dto.montant);
+    if (amountMillimes <= 0n) throw new BadRequestException('Le montant du décaissement doit être strictement positif');
     const reference = await this.sequence.next('DECAISSEMENT');
     const currency = dto.currency ?? 'TND';
-    const now = new Date();
+    const now = dto.dateDecaissement ? new Date(dto.dateDecaissement) : new Date();
 
     const tauxReglement = await this.exchangeRates.resolve(currency, dto.tauxReglement, now);
+    let tauxRealisation: string = '1.000000';
+    if (dto.affaireId) {
+      const affaire = await this.prisma.affaire.findUnique({ where: { id: dto.affaireId }, select: { roe: true } });
+      tauxRealisation = currency === 'TND'
+        ? '1.000000'
+        : affaire?.roe != null
+          ? rate6ToString(affaire.roe)
+          : await this.exchangeRates.resolve(currency, undefined, now);
+    } else if (currency !== 'TND') {
+      tauxRealisation = await this.exchangeRates.resolve(currency, undefined, now);
+    }
     const montantTnd = currency !== 'TND'
-      ? Math.round(dto.montant * tauxReglement * 1000) / 1000
-      : dto.montant;
+      ? millimesToString(fxToTndMillimes(millimesToString(amountMillimes), tauxReglement))
+      : millimesToString(amountMillimes);
     const reassureur = dto.reassureurCode
       ? await this.prisma.reassureur.findUnique({ where: { code: dto.reassureurCode }, select: { id: true } })
       : null;
@@ -213,21 +302,34 @@ export class FinancesService {
       coCourtId: dto.coCourtId,
     });
 
-    const dec = await this.prisma.decaissement.create({
-      data: {
+    let dec;
+    try {
+      dec = await this.prisma.decaissement.create({
+        data: {
         reference,
         affaireId: dto.affaireId,
         sinistreId: dto.sinistreId,
         partyType: dto.partyType,
         ...partyFk,
-        montant: dto.montant,
+        montant: millimesToString(amountMillimes),
         currency,
+        tauxRealisation,
         tauxReglement,
         montantTnd,
         flowStep: this.toFlowStep(dto.stepNumber),
         description: dto.description,
-      },
-    });
+        dateDecaissement: now,
+        createdByUserId: userId,
+        idempotencyKey: dto.idempotencyKey,
+        },
+      });
+    } catch (error: any) {
+      if (dto.idempotencyKey && error?.code === 'P2002') {
+        dec = await this.prisma.decaissement.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
+        if (dec) return dec;
+      }
+      throw error;
+    }
 
     // FIX (Finances pass): AML screening previously only ran on
     // encaissements — wires OUT to reinsurers/co-courtiers were never
@@ -236,12 +338,78 @@ export class FinancesService {
     return { ...dec, amlFlagged: amlResult.flagged, amlReason: amlResult.reason };
   }
 
-  async updateDecaissement(id: string, dto: any) {
+  async updateDecaissement(id: string, dto: UpdateDecaissementDto) {
     const existing = await this.findDecaissement(id);
     if (existing.statut !== DecaissementStatut.BROUILLON) {
       throw new BadRequestException('Seul un décaissement en brouillon peut être modifié');
     }
-    return this.prisma.decaissement.update({ where: { id }, data: dto });
+    if (existing.bankMovementId || existing.settlementId || existing.ordrePaiementId) {
+      throw new BadRequestException('Un décaissement rapproché, lié ou ordonné ne peut plus être modifié');
+    }
+
+    let reassureurId = existing.reassureurId;
+    if (dto.reassureurCode) {
+      const reassureur = await this.prisma.reassureur.findUnique({ where: { code: dto.reassureurCode }, select: { id: true } });
+      if (!reassureur) throw new BadRequestException(`Réassureur introuvable: ${dto.reassureurCode}`);
+      reassureurId = reassureur.id;
+    }
+    const partyType = dto.partyType ?? existing.partyType;
+    const partyInputs = {
+      assureId: dto.assureId,
+      cedanteId: dto.cedanteId,
+      reassureurId,
+      coCourtId: dto.coCourtId,
+    };
+    const hasPartyUpdate = dto.partyType !== undefined || dto.assureId !== undefined || dto.cedanteId !== undefined
+      || dto.reassureurCode !== undefined || dto.coCourtId !== undefined;
+    let partyData: Record<string, unknown> = {};
+    if (hasPartyUpdate) {
+      partyData = this.pickPartyFk(partyType, {
+        assureId: dto.assureId ?? (partyType === 'ASSURE' ? existing.assureId : undefined),
+        cedanteId: dto.cedanteId ?? (partyType === 'CEDANTE' ? existing.cedanteId : undefined),
+        reassureurId: partyType === 'REASSUREUR' ? reassureurId : undefined,
+        coCourtId: dto.coCourtId ?? (partyType === 'CO_COURTIER' ? existing.coCourtId : undefined),
+      });
+    }
+
+    const amountMillimes = dto.montant !== undefined ? toMillimes(dto.montant) : toMillimes(existing.montant);
+    if (amountMillimes <= 0n) throw new BadRequestException('Le montant du décaissement doit être strictement positif');
+    const currency = dto.currency ?? existing.currency;
+    const now = new Date();
+    const tauxReglement = await this.exchangeRates.resolve(currency, dto.tauxReglement, now);
+    let tauxRealisation = existing.tauxRealisation != null
+      ? rate6ToString(existing.tauxRealisation)
+      : '1.000000';
+    if (dto.tauxRealisation !== undefined) {
+      tauxRealisation = dto.tauxRealisation;
+    } else if (currency !== 'TND') {
+      const affaireId = dto.affaireId ?? existing.affaireId;
+      if (affaireId) {
+        const affaire = await this.prisma.affaire.findUnique({ where: { id: affaireId }, select: { roe: true } });
+        if (affaire?.roe != null) tauxRealisation = rate6ToString(affaire.roe);
+      }
+    }
+    const montantTnd = currency !== 'TND'
+      ? millimesToString(fxToTndMillimes(millimesToString(amountMillimes), tauxReglement))
+      : millimesToString(amountMillimes);
+
+    return this.prisma.decaissement.update({
+      where: { id },
+      data: {
+        ...partyData,
+        ...(dto.affaireId !== undefined ? { affaireId: dto.affaireId } : {}),
+        ...(dto.sinistreId !== undefined ? { sinistreId: dto.sinistreId } : {}),
+        ...(dto.partyType !== undefined ? { partyType: dto.partyType } : {}),
+        montant: millimesToString(amountMillimes),
+        currency,
+        tauxRealisation,
+        tauxReglement,
+        montantTnd,
+        ...(dto.description !== undefined ? { description: dto.description } : {}),
+        ...(dto.dateDecaissement !== undefined ? { dateDecaissement: new Date(dto.dateDecaissement) } : {}),
+        ...(dto.stepNumber !== undefined ? { flowStep: this.toFlowStep(dto.stepNumber) } : {}),
+      },
+    });
   }
 
   /**
@@ -298,7 +466,7 @@ export class FinancesService {
     }
     const updated = await this.prisma.decaissement.update({
       where: { id },
-      data: { statut: DecaissementStatut.EXECUTE, executedAt: new Date() },
+      data: { statut: DecaissementStatut.EXECUTE, executedAt: new Date(), executedByUserId: userId },
     });
     if (userId) {
       await this.prisma.auditLog.create({
@@ -414,8 +582,10 @@ export class FinancesService {
       orderBy: { affaire: { createdAt: 'asc' } },
     });
 
-    const totalPrimeBrute = this.round3(lines.reduce((s, l) => s + Number(l.primeBrute ?? 0), 0));
-    const totalCommissionArs = this.round3(lines.reduce((s, l) => s + Number(l.commissionArs ?? 0), 0));
+    const totalPrimeBruteMillimes = sumMillimes(lines.map((l) => toMillimes(l.primeBrute)));
+    const totalCommissionArsMillimes = sumMillimes(lines.map((l) => toMillimes(l.commissionArs)));
+    const totalPrimeBrute = Number(millimesToString(totalPrimeBruteMillimes));
+    const totalCommissionArs = Number(millimesToString(totalCommissionArsMillimes));
 
     return {
       cedante: { code: cedante.code, raisonSociale: cedante.raisonSociale },
@@ -460,13 +630,18 @@ export class FinancesService {
     // they were the same unit. Aggregate `montantTnd` (the TND equivalent already
     // computed at creation) so the cash-flow / aging / balance figures are a
     // consistent single-currency total.
-    const totalEncaissements = Number(encaissements._sum.montantTnd ?? 0);
-    const totalDecaissements = Number(decaissements._sum.montantTnd ?? 0);
+    const totalEncaissementsMillimes = encaissements._sum.montantTnd
+      ? toMillimes(encaissements._sum.montantTnd)
+      : 0n;
+    const totalDecaissementsMillimes = decaissements._sum.montantTnd
+      ? toMillimes(decaissements._sum.montantTnd)
+      : 0n;
+    const soldeNetMillimes = totalEncaissementsMillimes - totalDecaissementsMillimes;
 
     return {
-      totalEncaissements,
-      totalDecaissements,
-      soldeNet: this.round3(totalEncaissements - totalDecaissements),
+      totalEncaissements: Number(millimesToString(totalEncaissementsMillimes)),
+      totalDecaissements: Number(millimesToString(totalDecaissementsMillimes)),
+      soldeNet: Number(millimesToString(soldeNetMillimes)),
       encaissements: encaissements._count.id,
       decaissements: decaissements._count.id,
     };
@@ -497,7 +672,8 @@ export class FinancesService {
         _sum: { montantTnd: true },
       });
 
-      results.push({ label: range.label, count: agg._count.id, montant: Number(agg._sum.montantTnd ?? 0) });
+      const montantMillimes = agg._sum.montantTnd ? toMillimes(agg._sum.montantTnd) : 0n;
+      results.push({ label: range.label, count: agg._count.id, montant: Number(millimesToString(montantMillimes)) });
     }
 
     return { ranges: results };
@@ -508,13 +684,15 @@ export class FinancesService {
       this.prisma.encaissement.aggregate({ where: { affaireId }, _sum: { montantTnd: true } }),
       this.prisma.decaissement.aggregate({ where: { affaireId }, _sum: { montantTnd: true } }),
     ]);
-    const encaisse = Number(encTotal._sum.montantTnd ?? 0);
-    const decaisse = Number(decTotal._sum.montantTnd ?? 0);
-    return { affaireId, encaisse, decaisse, solde: this.round3(encaisse - decaisse) };
-  }
-
-  private round3(n: number): number {
-    return Math.round(n * 1000) / 1000;
+    const encaisseMillimes = encTotal._sum.montantTnd ? toMillimes(encTotal._sum.montantTnd) : 0n;
+    const decaisseMillimes = decTotal._sum.montantTnd ? toMillimes(decTotal._sum.montantTnd) : 0n;
+    const soldeMillimes = encaisseMillimes - decaisseMillimes;
+    return {
+      affaireId,
+      encaisse: Number(millimesToString(encaisseMillimes)),
+      decaisse: Number(millimesToString(decaisseMillimes)),
+      solde: Number(millimesToString(soldeMillimes)),
+    };
   }
 
   /**

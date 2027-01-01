@@ -40,7 +40,7 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
   const { register, handleSubmit, watch, control, reset, formState: { errors } } = useForm<CreateEncaissementInput>({
     defaultValues: {
       partyType: FinancialPartyType.CEDANTE,
-      montant: 0,
+      montant: '0.000',
       currency: 'TND',
       dateEncaissement: new Date().toISOString().split('T')[0],
       affaireId: affaireId || undefined,
@@ -82,9 +82,9 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
           cedanteId: data.cedanteId,
           reassureurId: data.reassureurId,
           coCourtId: data.coCourtId,
-          montant: data.montant,
+          montant: String(data.montant),
           currency: data.currency,
-          tauxRealisation: data.tauxRealisation,
+          tauxRealisation: data.tauxRealisation ? String(data.tauxRealisation) : undefined,
           dateEncaissement: data.dateEncaissement?.split('T')[0],
           description: data.description,
         };
@@ -130,7 +130,11 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
 
             <div>
               <Label>Montant *</Label>
-              <Input type="number" step="0.001" {...register('montant', { required: true, min: 0, valueAsNumber: true })} />
+              <Input type="text" inputMode="decimal" {...register('montant', {
+                required: true,
+                validate: (value) => /^\d+(?:\.\d{1,3})?$/.test(value) && Number(value) > 0
+                  ? true : 'Montant positif avec au plus 3 décimales',
+              })} />
               {errors.montant && <span className="text-red-500 text-sm">Requis</span>}
             </div>
 
@@ -152,7 +156,10 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
 
             <div>
               <Label>Taux de réalisation {currency !== 'TND' && <span className="text-muted-foreground text-xs">(optionnel — résolu depuis le référentiel BCT si vide)</span>}</Label>
-              <Input type="number" step="0.000001" {...register('tauxRealisation', { valueAsNumber: true })} disabled={currency === 'TND'} placeholder={currency === 'TND' ? '1' : 'Auto'} />
+              <Input type="text" inputMode="decimal" {...register('tauxRealisation', {
+                validate: (value) => !value || /^\d+(?:\.\d{1,6})?$/.test(value)
+                  ? true : 'Taux avec au plus 6 décimales',
+              })} disabled={currency === 'TND'} placeholder={currency === 'TND' ? '1.000000' : 'Auto'} />
             </div>
 
             <div>

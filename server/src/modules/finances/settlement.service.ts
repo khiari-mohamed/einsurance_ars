@@ -4,6 +4,7 @@ import { SequenceService } from '../../shared/services/sequence.service';
 import { FxGainLossService } from './fx-gain-loss.service';
 import { ExchangeRateResolverService } from './exchange-rate-resolver.service';
 import { CreateSettlementDto } from './dto/create-settlement.dto';
+import { fxToTndMillimes, millimesToString, rate6ToString, toMillimes, toScaled } from '../../utils/money.util';
 
 @Injectable()
 export class SettlementService {
@@ -26,7 +27,7 @@ export class SettlementService {
     return { data, total, page, limit };
   }
 
-  async create(dto: CreateSettlementDto) {
+  async create(dto: CreateSettlementDto, userId?: string) {
     if (dto.mode === 'PAR_AFFAIRE' && !dto.affaireId) {
       throw new BadRequestException('affaireId requis pour settlement PAR_AFFAIRE');
     }
@@ -34,7 +35,8 @@ export class SettlementService {
       throw new BadRequestException('situationId requis pour settlement PAR_SITUATION');
     }
 
-    const reference = await this.sequence.next('SETTLEMENT');
+    const amountMillimes = toMillimes(dto.montant);
+    if (amountMillimes <= 0n) throw new BadRequestException('Le montant du règlement doit être strictement positif');
     const currency = dto.currency ?? 'TND';
     const dateSettlement = dto.dateSettlement ? new Date(dto.dateSettlement) : new Date();
 
@@ -57,50 +59,55 @@ export class SettlementService {
     // tauxRealisation falls back to the affaire's realization rate (roe) when the
     // caller did not supply one, since that is the rate the gain/loss is measured against.
     const tauxReglement = await this.exchangeRates.resolve(currency, dto.tauxReglement, dateSettlement);
-    let tauxRealisation: number;
+    let tauxRealisation: string;
     if (dto.tauxRealisation !== undefined && dto.tauxRealisation !== null) {
       tauxRealisation = dto.tauxRealisation;
     } else if (dto.affaireId) {
       const aff = await this.prisma.affaire.findUnique({ where: { id: dto.affaireId }, select: { roe: true } });
       tauxRealisation = aff?.roe != null
-        ? Number(aff.roe)
+        ? rate6ToString(aff.roe)
         : await this.exchangeRates.resolve(currency, undefined, dateSettlement);
     } else {
       tauxRealisation = await this.exchangeRates.resolve(currency, undefined, dateSettlement);
     }
     const montantTnd = currency !== 'TND'
-      ? Math.round(dto.montant * tauxReglement * 1000) / 1000
-      : dto.montant;
+      ? fxToTndMillimes(millimesToString(amountMillimes), tauxReglement)
+      : amountMillimes;
 
-    const settlement = await this.prisma.settlement.create({
-      data: {
-        reference,
-        mode: dto.mode,
-        affaireId: dto.affaireId,
-        situationId: dto.situationId,
-        montant: dto.montant,
-        currency,
-        tauxRealisation,
-        tauxReglement,
-        montantTnd,
-        dateSettlement,
-      },
-    });
-
-    if (currency !== 'TND' && tauxRealisation !== tauxReglement) {
-      await this.fxService.compute({
-        montantDevise: dto.montant,
-        currency,
-        tauxRealisation,
-        tauxReglement,
-        sourceType: 'settlement',
-        sourceId: settlement.id,
-        sens: dto.sens,
-        affaireId: dto.affaireId,
+    return this.prisma.$transaction(async (tx) => {
+      const reference = await this.sequence.next('SETTLEMENT', tx);
+      const settlement = await tx.settlement.create({
+        data: {
+          reference,
+          mode: dto.mode,
+          affaireId: dto.affaireId,
+          situationId: dto.situationId,
+          montant: millimesToString(amountMillimes),
+          currency,
+          tauxRealisation,
+          tauxReglement,
+          montantTnd: millimesToString(montantTnd),
+          dateSettlement,
+          createdByUserId: userId,
+        },
       });
-    }
 
-    return settlement;
+      if (currency !== 'TND'
+        && toScaled(tauxRealisation, 6) !== toScaled(tauxReglement, 6)) {
+        await this.fxService.compute({
+          montantDevise: millimesToString(amountMillimes),
+          currency,
+          tauxRealisation,
+          tauxReglement,
+          sourceType: 'settlement',
+          sourceId: settlement.id,
+          sens: dto.sens,
+          affaireId: dto.affaireId,
+        }, tx);
+      }
+
+      return settlement;
+    });
   }
 
   async findOne(id: string) {
@@ -116,10 +123,14 @@ export class SettlementService {
     const s = await this.findOne(id);
     const currency = s.currency ?? 'TND';
     const tauxReglement = s.tauxReglement ?? 1;
+    const amountMillimes = toMillimes(s.montant);
     const montantTnd = currency !== 'TND'
-      ? Math.round(Number(s.montant) * Number(tauxReglement) * 1000) / 1000
-      : s.montant;
-    return this.prisma.settlement.update({ where: { id }, data: { montantTnd } });
+      ? fxToTndMillimes(millimesToString(amountMillimes), tauxReglement)
+      : amountMillimes;
+    return this.prisma.settlement.update({
+      where: { id },
+      data: { montantTnd: millimesToString(montantTnd) },
+    });
   }
 
   async validate(id: string, userId: string) {
@@ -143,6 +154,7 @@ export class SettlementService {
   async delete(id: string) {
     const s = await this.prisma.settlement.findUnique({ where: { id } });
     if (!s) throw new NotFoundException('Settlement introuvable');
+    if (s.validatedAt) throw new BadRequestException('Un règlement validé ne peut pas être supprimé');
 
     const enc = await this.prisma.encaissement.count({ where: { settlementId: id } });
     if (enc > 0) throw new BadRequestException('Impossible de supprimer un settlement avec des encaissements liés');

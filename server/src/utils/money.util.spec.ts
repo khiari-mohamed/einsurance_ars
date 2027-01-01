@@ -1,5 +1,5 @@
 import {
-  MoneyError, formatAmountFr, formatPercentFr, millimesToString, percentOf, quantize, roundDiv,
+  fxDifferenceMillimes, fxToTndMillimes, MoneyError, formatAmountFr, formatPercentFr, millimesToString, percentOf, quantize, roundDiv,
   sumMillimes, toMillimes,
 } from './money.util';
 
@@ -76,5 +76,15 @@ describe('money.util', () => {
     expect(formatPercentFr('100')).toBe('100%');
     expect(formatPercentFr('12.000')).toBe('12%');
     expect(formatPercentFr('99.9999')).toBe('99,9999%');
+  });
+
+  it('converts foreign-currency amounts at exact 6-decimal rates', () => {
+    expect(millimesToString(fxToTndMillimes('10000.000', '3.100000'))).toBe('31000.000');
+    expect(millimesToString(fxToTndMillimes('10000.000', '3.150000'))).toBe('31500.000');
+  });
+
+  it('calculates exact signed FX differences', () => {
+    expect(millimesToString(fxDifferenceMillimes('10000.000', '3.100000', '3.150000'))).toBe('500.000');
+    expect(millimesToString(fxDifferenceMillimes('10000.000', '3.100000', '3.050000'))).toBe('-500.000');
   });
 });

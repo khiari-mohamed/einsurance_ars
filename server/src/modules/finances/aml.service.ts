@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { millimesToString, toMillimes } from '../../utils/money.util';
 
-const AML_THRESHOLD_TND = 10_000;
+const AML_THRESHOLD_MILLIMES = 10_000_000n;
 
 @Injectable()
 export class AmlService {
@@ -13,20 +14,23 @@ export class AmlService {
     const enc = await this.prisma.encaissement.findUnique({ where: { id: encaissementId } });
     if (!enc) return { flagged: false };
 
-    const montantTnd = enc.montantTnd ? Number(enc.montantTnd) : Number(enc.montant);
-    if (montantTnd >= AML_THRESHOLD_TND) {
-      this.logger.warn(`AML flag: Encaissement ${enc.reference} — ${montantTnd} TND (seuil: ${AML_THRESHOLD_TND})`);
+    const montantTndMillimes = enc.montantTnd
+      ? toMillimes(enc.montantTnd)
+      : toMillimes(enc.montant);
+    if (montantTndMillimes >= AML_THRESHOLD_MILLIMES) {
+      const montantTndText = millimesToString(montantTndMillimes);
+      this.logger.warn(`AML flag: Encaissement ${enc.reference} — ${montantTndText} TND (seuil: 10000.000)`);
 
       await this.prisma.auditLog.create({
         data: {
           action: 'AML_FLAG',
           entityType: 'Encaissement',
           entityId: encaissementId,
-          after: { montantTnd, threshold: AML_THRESHOLD_TND, reason: 'Montant supérieur au seuil AML' },
+          after: { montantTnd: montantTndText, threshold: '10000.000', reason: 'Montant supérieur au seuil AML' },
         },
       });
 
-      return { flagged: true, reason: `Montant ${montantTnd} TND dépasse le seuil AML de ${AML_THRESHOLD_TND} TND` };
+      return { flagged: true, reason: `Montant ${montantTndText} TND dépasse le seuil AML de 10000.000 TND` };
     }
 
     return { flagged: false };
@@ -42,20 +46,23 @@ export class AmlService {
     const dec = await this.prisma.decaissement.findUnique({ where: { id: decaissementId } });
     if (!dec) return { flagged: false };
 
-    const montantTnd = dec.montantTnd ? Number(dec.montantTnd) : Number(dec.montant);
-    if (montantTnd >= AML_THRESHOLD_TND) {
-      this.logger.warn(`AML flag: Decaissement ${dec.reference} — ${montantTnd} TND (seuil: ${AML_THRESHOLD_TND})`);
+    const montantTndMillimes = dec.montantTnd
+      ? toMillimes(dec.montantTnd)
+      : toMillimes(dec.montant);
+    if (montantTndMillimes >= AML_THRESHOLD_MILLIMES) {
+      const montantTndText = millimesToString(montantTndMillimes);
+      this.logger.warn(`AML flag: Decaissement ${dec.reference} — ${montantTndText} TND (seuil: 10000.000)`);
 
       await this.prisma.auditLog.create({
         data: {
           action: 'AML_FLAG',
           entityType: 'Decaissement',
           entityId: decaissementId,
-          after: { montantTnd, threshold: AML_THRESHOLD_TND, reason: 'Montant supérieur au seuil AML' },
+          after: { montantTnd: montantTndText, threshold: '10000.000', reason: 'Montant supérieur au seuil AML' },
         },
       });
 
-      return { flagged: true, reason: `Montant ${montantTnd} TND dépasse le seuil AML de ${AML_THRESHOLD_TND} TND` };
+      return { flagged: true, reason: `Montant ${montantTndText} TND dépasse le seuil AML de 10000.000 TND` };
     }
 
     return { flagged: false };

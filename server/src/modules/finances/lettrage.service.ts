@@ -4,7 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { CreateLettrageDto } from './dto/lettrage.dto';
 import { acquireContractMutationLock } from '../affaires/affaire-mutation-lock';
-import { millimesToString, sumMillimes, toMillimes } from '../../utils/money.util';
+import { fxDifferenceMillimes, millimesToString, sumMillimes, toMillimes } from '../../utils/money.util';
 
 @Injectable()
 export class LettrageService {
@@ -331,6 +331,8 @@ export class LettrageService {
           reference,
           cedanteId,
           reassureurId: reassureur?.id,
+          currency: enc.currency,
+          createdByUserId: userId,
           montantEncaisse: enc.montant,
           montantLettre: millimesToString(totalMatched),
           residuel: millimesToString(residuel),
@@ -342,6 +344,17 @@ export class LettrageService {
               montant: millimesToString(matchAmounts[index]),
               isLettre: true,
               lettreAt: new Date(),
+              tauxRealisation: enc.tauxRealisation ?? undefined,
+              tauxReglement: enc.tauxReglement ?? undefined,
+              ecartChangeTnd: enc.currency !== 'TND'
+                && enc.tauxRealisation != null
+                && enc.tauxReglement != null
+                ? millimesToString(fxDifferenceMillimes(
+                    millimesToString(matchAmounts[index]),
+                    enc.tauxRealisation,
+                    enc.tauxReglement,
+                  ))
+                : undefined,
             })),
           },
         },

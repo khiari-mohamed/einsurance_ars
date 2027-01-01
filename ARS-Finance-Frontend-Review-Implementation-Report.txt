@@ -1,0 +1,105 @@
+ARS FINANCE FRONTEND REVIEW - IMPLEMENTATION REPORT
+Date: 2026-12-31
+Repository: D:\house_md\reinsurance_ars
+
+A. Executive summary
+
+Implemented the confirmed frontend review fixes without redesigning the Finance UI:
+
+- Decaissement form now has dateDecaissement input and backend DTO/service support.
+- Decaissement backend expects reassureurCode; the UI already uses reassureurCode, confirmed.
+- SituationsPage now creates a PAR_SITUATION Settlement from CEDANTE_DOIT / ARS_DOIT.
+- FourStepPaymentWizard now guards payeurPrime === ASSURE.
+- CommissionCalculator now supports CALCULABLE and FORFAITAIRE ARS commission.
+- SituationBuilder shows the selected treaty periodicity warning.
+- ExchangeRates screen already provides BCT course table and average interbank source.
+- No frontend action was invented for actual payment/recovery after PAR_SITUATION settlement.
+
+No database migration or historical data modification occurred.
+
+B. Changed files
+
+1. frontend/src/features/finances/DecaissementForm.tsx
+   - Added dateDecaissement field.
+   - Reset/edit date from backend response.
+   - Existing reassureurCode selector preserved.
+
+2. frontend/src/types/finance.types.ts
+   - Added dateDecaissement to CreateDecaissementInput.
+   - Removed incorrect dateDecaissement from Encaissement interface.
+   - Removed duplicate optional dateDecaissement from Decaissement interface.
+   - ImportBankMovementInput montant changed to decimal string.
+
+3. server/src/modules/finances/dto/create-decaissement.dto.ts
+   - Added optional dateDecaissement with IsDateString.
+   - Update DTO also accepts dateDecaissement.
+
+4. server/src/modules/finances/finances.service.ts
+   - Create Decaissement uses dto.dateDecaissement or now.
+   - Update Decaissement updates dateDecaissement when supplied.
+
+5. frontend/src/features/finances/SituationsPage.tsx
+   - Added Create règlement PAR_SITUATION action.
+   - CEDANTE_DOIT uses CREANCE.
+   - ARS_DOIT uses DETTE.
+   - Amount uses exact text abs(solde) and backend millime parsing.
+   - Actual payment/recovery remains separate and is not invented.
+
+6. frontend/src/features/finances/FourStepPaymentWizard.tsx
+   - Guards payeurPrime === ASSURE.
+   - Cédante paie is explicitly blocked from Client ARS 4-step flow.
+
+7. frontend/src/components/financial/CommissionCalculator.tsx
+   - Added CALCULABLE / FORFAITAIRE mode.
+   - Forfaitaire uses flat commission amount.
+   - Calculable uses percentage.
+
+8. frontend/src/features/finances/SituationBuilder.tsx
+   - Displays selected treaty periodicity warning.
+   - No backend enforcement was invented.
+
+C. Verified existing UI
+
+ExchangeRates screen:
+- Existing BCT sync endpoint.
+- Average interbank source label.
+- Unit normalization display.
+- Effective date display.
+- Currency table for EUR/USD/GBP.
+
+Decaissement party key:
+- UI uses reassureurCode.
+- Backend CreateDecaissementDto expects reassureurCode.
+- Backend resolves code to reassureurId.
+- Cédante and co-courtier use IDs.
+
+D. Verification
+
+Backend build:
+- PASS.
+
+Frontend build:
+- PASS.
+
+Focused Finance tests:
+- 10 suites passed.
+- 47 tests passed.
+- 0 failed.
+- 0 skipped.
+
+Prisma validate:
+- PASS.
+
+git diff --check:
+- PASS.
+
+No migration was created or applied.
+No database data was modified.
+
+E. Remaining frontend/business decisions
+
+- Actual PAR_SITUATION payment/recovery trigger remains absent.
+- Reinsurer-side Situation workflow remains unsupported.
+- Periodicity warning is non-blocking; backend enforcement requires ARS policy.
+- Exchange-rate effective-date/timezone policy remains open.
+- Commission Forfaitaire UI is a standalone calculator, not a persisted Affaire editor.

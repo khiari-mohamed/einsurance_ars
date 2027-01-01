@@ -98,6 +98,25 @@ export function percentOf(millimes: bigint, pct: MoneyInput): bigint {
   return roundDiv(millimes * pct1e4, 1_000_000n);
 }
 
+/** Convert a 3-decimal foreign-currency amount to TND millimes using a 6-decimal rate. */
+export function fxToTndMillimes(amount: MoneyInput, rate: MoneyInput): bigint {
+  const amountMillimes = toMillimes(amount);
+  const rate1e6 = toScaled(rate, 6);
+  if (rate1e6 <= 0n) throw new MoneyError('Taux de change invalide');
+  return roundDiv(amountMillimes * rate1e6, 1_000_000n);
+}
+
+/** Signed TND millime difference: settlement TND minus realization TND. */
+export function fxDifferenceMillimes(
+  amount: MoneyInput,
+  realizationRate: MoneyInput,
+  settlementRate: MoneyInput,
+): bigint {
+  const realization = fxToTndMillimes(amount, realizationRate);
+  const settlement = fxToTndMillimes(amount, settlementRate);
+  return settlement - realization;
+}
+
 /** Canonical string for Prisma Decimal(20,3): always exactly 3 decimals. */
 export function millimesToString(m: bigint): string {
   const negative = m < 0n;
@@ -105,6 +124,21 @@ export function millimesToString(m: bigint): string {
   const units = abs / MILLIMES_PER_UNIT;
   const frac = (abs % MILLIMES_PER_UNIT).toString().padStart(3, '0');
   return `${negative ? '-' : ''}${units}.${frac}`;
+}
+
+export function scaledToString(value: bigint, scale: number): string {
+  if (!Number.isInteger(scale) || scale < 0) throw new MoneyError(`Échelle invalide: ${scale}`);
+  if (scale === 0) return value.toString();
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  const divisor = 10n ** BigInt(scale);
+  const units = abs / divisor;
+  const fraction = (abs % divisor).toString().padStart(scale, '0');
+  return `${negative ? '-' : ''}${units}.${fraction}`;
+}
+
+export function rate6ToString(rate: MoneyInput): string {
+  return scaledToString(toScaled(rate, 6), 6);
 }
 
 export const sumMillimes = (values: bigint[]): bigint => values.reduce((a, b) => a + b, 0n);

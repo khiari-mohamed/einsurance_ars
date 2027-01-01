@@ -10,6 +10,7 @@ import { soldeDirectionLabels, SituationSoldeDirection } from '@/types/finance.t
 import { toast } from 'sonner';
 import { formatCurrency, formatDate } from '@/lib/currency';
 import SituationBuilder from './SituationBuilder';
+import { FxSens, SettlementMode } from '@/types/finance.types';
 
 const soldeColors: Record<SituationSoldeDirection, string> = {
   [SituationSoldeDirection.CEDANTE_DOIT]: 'bg-green-100 text-green-700',
@@ -40,6 +41,38 @@ export default function SituationsPage() {
       queryClient.invalidateQueries({ queryKey: ['situations'] });
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Erreur');
+    }
+  };
+
+  const handleCreateSituationSettlement = async (s: any) => {
+    const rawSolde = String(s.soldeNet ?? '0');
+    const amount = rawSolde.startsWith('-') ? rawSolde.slice(1) : rawSolde;
+    if (!/^\d+(?:\.\d{1,3})?$/.test(amount) || /^0+(?:\.0{1,3})?$/.test(amount)) {
+      toast.error('Le solde est nul');
+      return;
+    }
+    const sens = s.soldeDirection === 'CEDANTE_DOIT'
+      ? FxSens.CREANCE
+      : s.soldeDirection === 'ARS_DOIT'
+        ? FxSens.DETTE
+        : undefined;
+    if (!sens) {
+      toast.error('Cette direction ne permet pas encore de créer un règlement PAR_SITUATION');
+      return;
+    }
+    try {
+      await financesApi.createSettlement({
+        mode: SettlementMode.PAR_SITUATION,
+        situationId: s.id,
+        montant: amount,
+        currency: s.currency,
+        sens,
+      });
+      toast.success('Règlement PAR_SITUATION créé');
+      queryClient.invalidateQueries({ queryKey: ['situations'] });
+      queryClient.invalidateQueries({ queryKey: ['settlements'] });
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Erreur lors de la création du règlement');
     }
   };
 
@@ -85,6 +118,15 @@ export default function SituationsPage() {
                           {s.soldeDirection && <Badge className={soldeColors[s.soldeDirection]}>{soldeDirectionLabels[s.soldeDirection]}</Badge>}
                         </td>
                         <td className="px-4 py-3">
+                          {(s.soldeDirection === 'CEDANTE_DOIT' || s.soldeDirection === 'ARS_DOIT') && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={(e) => { e.stopPropagation(); void handleCreateSituationSettlement(s); }}
+                            >
+                              Créer règlement
+                            </Button>
+                          )}
                           <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); handleDelete(s.id); }}><Trash2 size={14} /></Button>
                         </td>
                       </tr>

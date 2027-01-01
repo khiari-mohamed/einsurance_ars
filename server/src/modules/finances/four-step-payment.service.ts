@@ -4,6 +4,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { ExchangeRateResolverService } from './exchange-rate-resolver.service';
 import { acquireContractMutationLock } from '../affaires/affaire-mutation-lock';
+import {
+  fxToTndMillimes,
+  millimesToString,
+  rate6ToString,
+  toMillimes,
+} from '../../utils/money.util';
 
 /**
  * CDC p.12 facultative payment flow, driven by FacultativeAffaire.payeurPrime.
@@ -95,18 +101,56 @@ export class FourStepPaymentService {
 
       const currency = affaire.currency;
       const foreign = currency !== 'TND';
-      const primeCedee = this.round3(Number(fac.primeCedee ?? 0));
-      const commissionCedante = this.round3(Number(fac.commissionCedante ?? 0));
-      const primeNetteCedante = this.round3(primeCedee - commissionCedante);
+      const primeCedee = toMillimes(fac.primeCedee);
+      const commissionCedante = toMillimes(fac.commissionCedante);
+      const primeNetteCedante = primeCedee - commissionCedante;
 
-      if (primeNetteCedante <= 0) {
+      if (primeNetteCedante <= 0n) {
         throw new BadRequestException('Prime nette cédée nulle ou négative — vérifiez la commission cédante');
       }
-      const totalNetteReassureur = affaire.reassureurs.reduce(
-        (s, r) => s + Number(r.primeNetteReassureur ?? 0), 0,
-      );
-      if (totalNetteReassureur <= 0) {
+      let totalNetteReassureur = 0n;
+      let totalCommissionArs = 0n;
+      let totalGrossReassureur = 0n;
+      let totalCedanteCommissionReinsurers = 0n;
+      for (const r of affaire.reassureurs) {
+        const primeBrute = toMillimes(r.primeBrute);
+        const commissionCedanteR = toMillimes(r.commissionCedante);
+        const commissionArsR = r.commissionMode === 'FORFAITAIRE'
+          ? toMillimes(r.commissionForfait)
+          : toMillimes(r.commissionArs);
+        const storedNetR = toMillimes(r.primeNetteReassureur);
+        const expectedNetR = primeBrute - commissionCedanteR - commissionArsR;
+        if (primeBrute <= 0n || commissionCedanteR < 0n || commissionArsR < 0n || expectedNetR <= 0n) {
+          throw new BadRequestException(`Placement réassureur ${r.reassureur.code}: montants ou commissions invalides`);
+        }
+        if (storedNetR !== expectedNetR) {
+          throw new BadRequestException(
+            `Placement réassureur ${r.reassureur.code}: prime nette incohérente (attendue ${millimesToString(expectedNetR)}, stockée ${millimesToString(storedNetR)})`,
+          );
+        }
+        totalNetteReassureur += storedNetR;
+        totalCommissionArs += commissionArsR;
+        totalGrossReassureur += primeBrute;
+        totalCedanteCommissionReinsurers += commissionCedanteR;
+      }
+      if (totalGrossReassureur !== primeCedee) {
+        throw new BadRequestException(
+          `Réconciliation facultative impossible: somme des primes brutes réassureurs ${millimesToString(totalGrossReassureur)}, prime cédée ${millimesToString(primeCedee)}`,
+        );
+      }
+      if (totalCedanteCommissionReinsurers !== commissionCedante) {
+        throw new BadRequestException(
+          `Réconciliation facultative impossible: sommes des commissions cédantes ${millimesToString(totalCedanteCommissionReinsurers)}, affaire ${millimesToString(commissionCedante)}`,
+        );
+      }
+      if (totalNetteReassureur <= 0n) {
         throw new BadRequestException('Aucune prime nette réassureur positive — rien à régler');
+      }
+      if (primeNetteCedante !== totalNetteReassureur + totalCommissionArs) {
+        throw new BadRequestException(
+          `Réconciliation facultative impossible: prime nette cédante ${millimesToString(primeNetteCedante)}, ` +
+          `net réassureurs ${millimesToString(totalNetteReassureur)}, courtage ${millimesToString(totalCommissionArs)}`,
+        );
       }
 
       // tauxRealisation = the deal's realization-rate snapshot (Affaire.roe);
@@ -115,11 +159,13 @@ export class FourStepPaymentService {
       // (Finance records the movement, Comptabilité posts the entry — CDC p.14).
       const now = new Date();
       const tauxRealisation = foreign
-        ? (affaire.roe != null ? Number(affaire.roe) : await this.exchangeRates.resolve(currency, undefined, now))
-        : 1;
+        ? (affaire.roe != null ? rate6ToString(affaire.roe) : await this.exchangeRates.resolve(currency, undefined, now))
+        : '1.000000';
       const tauxReglement = await this.exchangeRates.resolve(currency, undefined, now);
-      const toTnd = (montantDevise: number) =>
-        (foreign ? Math.round(montantDevise * tauxReglement * 1000) / 1000 : montantDevise);
+      const toTnd = (montantMillimes: bigint) =>
+        foreign
+          ? fxToTndMillimes(millimesToString(montantMillimes), tauxReglement)
+          : montantMillimes;
 
       const results: any[] = [];
 
@@ -132,12 +178,13 @@ export class FourStepPaymentService {
             affaireId,
             partyType: 'ASSURE',
             assureId: fac.assureId,
-            montant: primeCedee,
+            montant: millimesToString(primeCedee),
             currency,
             tauxRealisation,
-            montantTnd: toTnd(primeCedee),
+            montantTnd: millimesToString(toTnd(primeCedee)),
             flowStep: FluxFacStep.ENC_ASSURE,
             description: `ENC_ASSURE — Prime reçue de l'assuré — Affaire ${affaire.numero}`,
+            createdByUserId: userId,
           },
         });
         results.push({ step: 1, type: 'ENCAISSEMENT', id: step1.id, montant: step1.montant });
@@ -162,10 +209,16 @@ export class FourStepPaymentService {
               beneficiaire: affaire.cedante.raisonSociale,
               cedanteId: affaire.cedanteId,
               bankAccountId: cedanteBank.id,
-              montant: primeCedee,
+              montant: millimesToString(primeCedee),
               currency,
               referenceAffaire: affaire.numero,
               signataires: [],
+              createdByUserId: userId,
+              beneficiaireBanque: cedanteBank.banque,
+              beneficiaireAgence: cedanteBank.agence,
+              beneficiaireRib: cedanteBank.rib,
+              beneficiaireIban: cedanteBank.iban,
+              beneficiaireSwift: cedanteBank.swift,
             },
           });
           cedanteOrdreId = op.id;
@@ -178,14 +231,15 @@ export class FourStepPaymentService {
             affaireId,
             partyType: 'CEDANTE',
             cedanteId: affaire.cedanteId,
-            montant: primeCedee,
+            montant: millimesToString(primeCedee),
             currency,
             tauxRealisation,
             tauxReglement,
-            montantTnd: toTnd(primeCedee),
+            montantTnd: millimesToString(toTnd(primeCedee)),
             flowStep: FluxFacStep.DEC_CEDANTE_100,
             ordrePaiementId: cedanteOrdreId,
             description: `DEC_CEDANTE_100 — Prime 100% versée à la cédante (sans commission) — Affaire ${affaire.numero}`,
+            createdByUserId: userId,
           },
         });
         results.push({ step: 2, type: 'DECAISSEMENT', id: step2.id, montant: step2.montant, ordrePaiementId: cedanteOrdreId });
@@ -199,20 +253,21 @@ export class FourStepPaymentService {
           affaireId,
           partyType: 'CEDANTE',
           cedanteId: affaire.cedanteId,
-          montant: primeNetteCedante,
+          montant: millimesToString(primeNetteCedante),
           currency,
           tauxRealisation,
-          montantTnd: toTnd(primeNetteCedante),
+          montantTnd: millimesToString(toTnd(primeNetteCedante)),
           flowStep: FluxFacStep.ENC_CEDANTE_NET,
           description: `ENC_CEDANTE_NET — Prime nette cédée reçue de la cédante — Affaire ${affaire.numero}`,
+          createdByUserId: userId,
         },
       });
       results.push({ step: 3, type: 'ENCAISSEMENT', id: step3.id, montant: step3.montant });
 
       // ── Movement 4: ARS → each reinsurer, net of ARS brokerage ──
       for (const r of affaire.reassureurs) {
-        const primeNetteR = this.round3(Number(r.primeNetteReassureur ?? 0));
-        if (primeNetteR <= 0) continue;
+        const primeNetteR = toMillimes(r.primeNetteReassureur);
+        if (primeNetteR <= 0n) continue;
 
         const defaultBank = r.reassureur.bankAccounts[0];
         let ordrePaiementId: string | undefined;
@@ -234,10 +289,16 @@ export class FourStepPaymentService {
               beneficiaire: r.reassureur.raisonSociale,
               reassureurId: r.reassureurId,
               bankAccountId: defaultBank.id,
-              montant: primeNetteR,
+              montant: millimesToString(primeNetteR),
               currency,
               referenceAffaire: affaire.numero,
               signataires: [],
+              createdByUserId: userId,
+              beneficiaireBanque: defaultBank.banque,
+              beneficiaireAgence: defaultBank.agence,
+              beneficiaireRib: defaultBank.rib,
+              beneficiaireIban: defaultBank.iban,
+              beneficiaireSwift: defaultBank.swift,
             },
           });
           ordrePaiementId = op.id;
@@ -250,14 +311,15 @@ export class FourStepPaymentService {
             affaireId,
             partyType: 'REASSUREUR',
             reassureurId: r.reassureurId,
-            montant: primeNetteR,
+            montant: millimesToString(primeNetteR),
             currency,
             tauxRealisation,
             tauxReglement,
-            montantTnd: toTnd(primeNetteR),
+            montantTnd: millimesToString(toTnd(primeNetteR)),
             flowStep: FluxFacStep.DEC_REASSUREURS,
             ordrePaiementId,
             description: `DEC_REASSUREURS — Prime nette réassureur ${r.reassureur.code} (${r.partPct}%) — Affaire ${affaire.numero}`,
+            createdByUserId: userId,
           },
         });
         results.push({ step: 4, type: 'DECAISSEMENT', reassureur: r.reassureur.code, id: step4.id, montant: step4.montant, ordrePaiementId });
@@ -288,7 +350,4 @@ export class FourStepPaymentService {
     });
   }
 
-  private round3(n: number): number {
-    return Math.round(n * 1000) / 1000;
-  }
 }

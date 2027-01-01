@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { FinancialMovementType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ImportBankMovementDto } from './dto/import-bank-movement.dto';
-import { toMillimes } from '../../utils/money.util';
+import { millimesToString, toMillimes } from '../../utils/money.util';
 import { acquireContractMutationLock } from '../affaires/affaire-mutation-lock';
 
 @Injectable()
@@ -58,7 +58,7 @@ export class BankReconciliationService {
     return { unreconciled: { encaissements, decaissements } };
   }
 
-  async reconcile(encaissementId: string, bankMovementId: string) {
+  async reconcile(encaissementId: string, bankMovementId: string, userId?: string) {
     await this.prisma.$transaction(async (tx) => {
       await acquireContractMutationLock(tx);
       await tx.$queryRaw`SELECT "id" FROM "Encaissement" WHERE "id" = ${encaissementId} FOR UPDATE`;
@@ -81,12 +81,15 @@ export class BankReconciliationService {
       });
       if (alreadyLinked) throw new BadRequestException('Mouvement bancaire déjà rapproché avec un autre encaissement');
       await tx.encaissement.update({ where: { id: encaissementId }, data: { bankMovementId } });
-      await tx.bankMovement.update({ where: { id: bankMovementId }, data: { isReconciled: true, reconciledAt: new Date() } });
+      await tx.bankMovement.update({
+        where: { id: bankMovementId },
+        data: { isReconciled: true, reconciledAt: new Date(), reconciledByUserId: userId },
+      });
     });
     return { message: 'Rapprochement effectué' };
   }
 
-  async reconcileDecaissement(decaissementId: string, bankMovementId: string) {
+  async reconcileDecaissement(decaissementId: string, bankMovementId: string, userId?: string) {
     await this.prisma.$transaction(async (tx) => {
       await acquireContractMutationLock(tx);
       await tx.$queryRaw`SELECT "id" FROM "Decaissement" WHERE "id" = ${decaissementId} FOR UPDATE`;
@@ -109,7 +112,10 @@ export class BankReconciliationService {
       });
       if (alreadyLinked) throw new BadRequestException('Mouvement bancaire déjà rapproché avec un autre décaissement');
       await tx.decaissement.update({ where: { id: decaissementId }, data: { bankMovementId } });
-      await tx.bankMovement.update({ where: { id: bankMovementId }, data: { isReconciled: true, reconciledAt: new Date() } });
+      await tx.bankMovement.update({
+        where: { id: bankMovementId },
+        data: { isReconciled: true, reconciledAt: new Date(), reconciledByUserId: userId },
+      });
     });
     return { message: 'Rapprochement effectué' };
   }
@@ -173,18 +179,20 @@ export class BankReconciliationService {
       });
       await tx.bankMovement.update({
         where: { id: bankMovementId },
-        data: { isReconciled: false, reconciledAt: null },
+        data: { isReconciled: false, reconciledAt: null, reconciledByUserId: null },
       });
     });
 
     return { message: 'Rapprochement annulé' };
   }
 
-  async importBankMovements(movements: ImportBankMovementDto[]) {
+  async importBankMovements(movements: ImportBankMovementDto[], userId?: string) {
     const results: { reference?: string; success: boolean; error?: string }[] = [];
 
     for (const m of movements) {
       try {
+        const amountMillimes = toMillimes(m.montant);
+        if (amountMillimes <= 0n) throw new Error('Le montant du mouvement bancaire doit être strictement positif');
         if (m.reference) {
           const dup = await this.prisma.bankMovement.findFirst({ where: { reference: m.reference } });
           if (dup) throw new Error(`Référence ${m.reference} déjà importée`);
@@ -192,15 +200,24 @@ export class BankReconciliationService {
         await this.prisma.bankMovement.create({
           data: {
             type: m.type,
-            montant: m.montant,
+            montant: millimesToString(amountMillimes),
             currency: m.currency,
             dateValeur: new Date(m.dateValeur),
             reference: m.reference,
             description: m.description,
+            createdByUserId: userId,
           },
         });
         results.push({ reference: m.reference, success: true });
       } catch (err: any) {
+        if (err?.code === 'P2002') {
+          results.push({
+            reference: m.reference,
+            success: false,
+            error: 'Référence bancaire déjà importée pour ce compte',
+          });
+          continue;
+        }
         results.push({ reference: m.reference, success: false, error: err?.message || 'Erreur inconnue' });
       }
     }

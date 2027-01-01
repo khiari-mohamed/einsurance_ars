@@ -35,8 +35,9 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
   const { register, handleSubmit, watch, control, reset, formState: { errors } } = useForm<CreateDecaissementInput>({
     defaultValues: {
       partyType: FinancialPartyType.REASSUREUR,
-      montant: 0,
+      montant: '0.000',
       currency: 'TND',
+      dateDecaissement: new Date().toISOString().split('T')[0],
       affaireId: affaireId || undefined,
     },
   });
@@ -72,10 +73,11 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
           cedanteId: data.cedanteId,
           coCourtId: data.coCourtId,
           assureId: data.assureId,
-          montant: data.montant,
+          montant: String(data.montant),
           currency: data.currency,
-          tauxReglement: data.tauxReglement,
+          tauxReglement: data.tauxReglement ? String(data.tauxReglement) : undefined,
           description: data.description,
+          dateDecaissement: data.dateDecaissement?.split('T')[0],
         });
       });
     }
@@ -190,8 +192,18 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
 
             <div>
               <Label>Montant *</Label>
-              <Input type="number" step="0.001" {...register('montant', { required: true, min: 0, valueAsNumber: true })} />
+              <Input type="text" inputMode="decimal" {...register('montant', {
+                required: true,
+                validate: (value) => /^\d+(?:\.\d{1,3})?$/.test(value) && Number(value) > 0
+                  ? true : 'Montant positif avec au plus 3 décimales',
+              })} />
               {errors.montant && <span className="text-red-500 text-sm">Requis</span>}
+            </div>
+
+            <div>
+              <Label>Date du décaissement *</Label>
+              <Input type="date" {...register('dateDecaissement', { required: true })} />
+              {errors.dateDecaissement && <span className="text-red-500 text-sm">Requis</span>}
             </div>
 
             <div>
@@ -212,7 +224,10 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
 
             <div>
               <Label>Taux de règlement {currency !== 'TND' && <span className="text-muted-foreground text-xs">(optionnel — auto BCT si vide)</span>}</Label>
-              <Input type="number" step="0.000001" {...register('tauxReglement', { valueAsNumber: true })} disabled={currency === 'TND'} placeholder={currency === 'TND' ? '1' : 'Auto'} />
+              <Input type="text" inputMode="decimal" {...register('tauxReglement', {
+                validate: (value) => !value || /^\d+(?:\.\d{1,6})?$/.test(value)
+                  ? true : 'Taux avec au plus 6 décimales',
+              })} disabled={currency === 'TND'} placeholder={currency === 'TND' ? '1.000000' : 'Auto'} />
             </div>
 
             <div className="col-span-2">

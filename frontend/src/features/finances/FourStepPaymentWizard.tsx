@@ -36,6 +36,7 @@ export default function FourStepPaymentWizard({ affaireId, onComplete }: Props) 
   if (!affaire) return <div className="p-6 text-muted-foreground">Chargement...</div>;
 
   const totalArsCommission = affaire.reassureurs.reduce((s: number, r: any) => s + (r.commissionArs ?? 0), 0);
+  const isClientArsFlow = affaire.facultativeData?.payeurPrime === 'ASSURE';
 
   return (
     <div className="max-w-2xl mx-auto p-6 space-y-6">
@@ -50,6 +51,12 @@ export default function FourStepPaymentWizard({ affaireId, onComplete }: Props) 
         </div>
       )}
 
+      {!isClientArsFlow && (
+        <div className="p-3 bg-red-50 border-l-4 border-red-500 rounded-2xl text-sm text-red-800">
+          Cette affaire est configurée « Cédante paie ». Le flux 4 étapes Client ARS ne s'applique pas.
+        </div>
+      )}
+
       <div className="p-4 bg-gray-50 rounded-2xl space-y-2 text-sm">
         <div className="flex justify-between"><span className="text-gray-600">Prime cédée</span><span className="font-semibold">{formatCurrency(affaire.facultativeData?.primeCedee ?? 0, affaire.currency)}</span></div>
         <div className="flex justify-between"><span className="text-gray-600">Commission cédante</span><span className="font-semibold">{formatCurrency(affaire.facultativeData?.commissionCedante ?? 0, affaire.currency)}</span></div>
@@ -60,7 +67,7 @@ export default function FourStepPaymentWizard({ affaireId, onComplete }: Props) 
       {!result ? (
         <button
           onClick={() => executeMutation.mutate()}
-          disabled={executeMutation.isPending || affaire.modePaiement !== 'PAR_AFFAIRE'}
+          disabled={executeMutation.isPending || affaire.modePaiement !== 'PAR_AFFAIRE' || !isClientArsFlow}
           className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white rounded-full hover:bg-green-700 disabled:opacity-50 font-medium"
         >
           <DollarSign size={18} />

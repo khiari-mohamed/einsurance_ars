@@ -11,9 +11,13 @@ export default function CommissionCalculator() {
   const [primeBrute, setPrimeBrute] = useState(0);
   const [tauxCedante, setTauxCedante] = useState(0);
   const [tauxARS, setTauxARS] = useState(0);
+  const [commissionMode, setCommissionMode] = useState<'CALCULABLE' | 'FORFAITAIRE'>('CALCULABLE');
+  const [forfaitARS, setForfaitARS] = useState(0);
 
   const commissionCedante = primeBrute * (tauxCedante / 100);
-  const commissionARS = primeBrute * (tauxARS / 100);
+  const commissionARS = commissionMode === 'FORFAITAIRE'
+    ? forfaitARS
+    : primeBrute * (tauxARS / 100);
   const primeNetteReassureur = primeBrute - commissionARS - commissionCedante;
 
   return (
@@ -29,9 +33,23 @@ export default function CommissionCalculator() {
           <input type="number" value={tauxCedante} onChange={(e) => setTauxCedante(Number(e.target.value))} className="w-full px-4 py-2 border rounded-2xl" />
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1">Taux Commission ARS (%)</label>
-          <input type="number" value={tauxARS} onChange={(e) => setTauxARS(Number(e.target.value))} className="w-full px-4 py-2 border rounded-2xl" />
+          <label className="block text-sm font-medium mb-1">Mode Commission ARS</label>
+          <select value={commissionMode} onChange={(e) => setCommissionMode(e.target.value as 'CALCULABLE' | 'FORFAITAIRE')} className="w-full px-4 py-2 border rounded-2xl">
+            <option value="CALCULABLE">Calculable (%)</option>
+            <option value="FORFAITAIRE">Forfaitaire</option>
+          </select>
         </div>
+        {commissionMode === 'FORFAITAIRE' ? (
+          <div>
+            <label className="block text-sm font-medium mb-1">Commission ARS forfaitaire</label>
+            <input type="number" value={forfaitARS} onChange={(e) => setForfaitARS(Number(e.target.value))} className="w-full px-4 py-2 border rounded-2xl" />
+          </div>
+        ) : (
+          <div>
+            <label className="block text-sm font-medium mb-1">Taux Commission ARS (%)</label>
+            <input type="number" value={tauxARS} onChange={(e) => setTauxARS(Number(e.target.value))} className="w-full px-4 py-2 border rounded-2xl" />
+          </div>
+        )}
         <div className="pt-4 border-t space-y-2">
           <div className="flex justify-between"><span className="font-medium">Commission Cédante:</span><span className="text-blue-600 font-bold">{commissionCedante.toFixed(3)} TND</span></div>
           <div className="flex justify-between"><span className="font-medium">Commission ARS:</span><span className="text-green-600 font-bold">{commissionARS.toFixed(3)} TND</span></div>

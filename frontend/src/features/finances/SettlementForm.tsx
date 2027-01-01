@@ -23,7 +23,7 @@ interface Props { onSuccess?: () => void; onCancel?: () => void }
 export default function SettlementForm({ onSuccess, onCancel }: Props) {
   const [loading, setLoading] = useState(false);
   const { register, handleSubmit, watch, control, formState: { errors } } = useForm<CreateSettlementInput>({
-    defaultValues: { mode: SettlementMode.PAR_AFFAIRE, montant: 0, currency: 'TND', dateSettlement: new Date().toISOString().split('T')[0] },
+    defaultValues: { mode: SettlementMode.PAR_AFFAIRE, montant: '0.000', currency: 'TND', dateSettlement: new Date().toISOString().split('T')[0] },
   });
 
   const currency = watch('currency');
@@ -72,7 +72,11 @@ export default function SettlementForm({ onSuccess, onCancel }: Props) {
             </div>
             <div>
               <Label>Montant *</Label>
-              <Input type="number" step="0.001" {...register('montant', { required: true, min: 0, valueAsNumber: true })} />
+              <Input type="text" inputMode="decimal" {...register('montant', {
+                required: true,
+                validate: (value) => /^\d+(?:\.\d{1,3})?$/.test(value) && Number(value) > 0
+                  ? true : 'Montant positif avec au plus 3 décimales',
+              })} />
             </div>
             <div>
               <Label>Devise *</Label>
@@ -91,11 +95,17 @@ export default function SettlementForm({ onSuccess, onCancel }: Props) {
               <>
                 <div>
                   <Label>Taux de réalisation</Label>
-                  <Input type="number" step="0.000001" {...register('tauxRealisation', { valueAsNumber: true })} placeholder="Auto BCT si vide" />
+                  <Input type="text" inputMode="decimal" {...register('tauxRealisation', {
+                    validate: (value) => !value || /^\d+(?:\.\d{1,6})?$/.test(value)
+                      ? true : 'Taux avec au plus 6 décimales',
+                  })} placeholder="Auto BCT si vide" />
                 </div>
                 <div>
                   <Label>Taux de règlement</Label>
-                  <Input type="number" step="0.000001" {...register('tauxReglement', { valueAsNumber: true })} placeholder="Auto BCT si vide" />
+                  <Input type="text" inputMode="decimal" {...register('tauxReglement', {
+                    validate: (value) => !value || /^\d+(?:\.\d{1,6})?$/.test(value)
+                      ? true : 'Taux avec au plus 6 décimales',
+                  })} placeholder="Auto BCT si vide" />
                 </div>
                 <div className="col-span-2">
                   <Label>

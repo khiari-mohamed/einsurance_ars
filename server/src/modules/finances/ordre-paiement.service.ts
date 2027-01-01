@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { PdfService } from '../../shared/services/pdf.service';
 import { CreateOrdrePaiementDto } from './dto/create-ordre-paiement.dto';
+import { millimesToString, toMillimes } from '../../utils/money.util';
 
 @Injectable()
 export class OrdrePaiementService {
@@ -41,15 +42,39 @@ export class OrdrePaiementService {
     return op;
   }
 
-  async create(dto: CreateOrdrePaiementDto) {
+  async create(dto: CreateOrdrePaiementDto, userId?: string) {
+    const amountMillimes = toMillimes(dto.montant);
+    if (amountMillimes <= 0n) throw new BadRequestException('Le montant de l’ordre doit être strictement positif');
     const reference = await this.sequence.next('ORDRE_PAIEMENT');
 
+    const partyIds = [dto.assureId, dto.cedanteId, dto.reassureurId, dto.coCourtId].filter(Boolean);
+    if (partyIds.length > 1) {
+      throw new BadRequestException('Un ordre ne peut avoir qu’une seule partie bénéficiaire');
+    }
+
+    let snapshot: Record<string, unknown> = {};
     if (dto.bankAccountId) {
-      const bank = await this.prisma.bankAccount.findUnique({ where: { id: dto.bankAccountId } });
+      const bank = await this.prisma.bankAccount.findUnique({
+        where: { id: dto.bankAccountId },
+        include: { reassureur: true, cedante: true, coCourtier: true },
+      });
       if (!bank) throw new NotFoundException('Compte bancaire bénéficiaire introuvable');
       if ((dto.currency ?? 'TND') !== 'TND' && !bank.swift) {
         throw new BadRequestException('Code SWIFT obligatoire pour les virements en devises étrangères');
       }
+      if (bank.currency !== (dto.currency ?? 'TND')) {
+        throw new BadRequestException('Devise du compte bancaire incompatible avec la devise de l’ordre');
+      }
+      if (dto.reassureurId && bank.reassureurId !== dto.reassureurId) throw new BadRequestException('Le compte bancaire n’appartient pas au réassureur sélectionné');
+      if (dto.cedanteId && bank.cedanteId !== dto.cedanteId) throw new BadRequestException('Le compte bancaire n’appartient pas à la cédante sélectionnée');
+      if (dto.coCourtId && bank.coCourtId !== dto.coCourtId) throw new BadRequestException('Le compte bancaire n’appartient pas au co-courtier sélectionné');
+      snapshot = {
+        beneficiaireBanque: bank.banque,
+        beneficiaireAgence: bank.agence,
+        beneficiaireRib: bank.rib,
+        beneficiaireIban: bank.iban,
+        beneficiaireSwift: bank.swift,
+      };
     }
 
     return this.prisma.ordrePaiement.create({
@@ -58,12 +83,18 @@ export class OrdrePaiementService {
         statut: OrdreVirementStatut.BROUILLON,
         beneficiaire: dto.beneficiaire,
         bankAccountId: dto.bankAccountId,
-        montant: dto.montant,
+        reassureurId: dto.reassureurId,
+        cedanteId: dto.cedanteId,
+        coCourtId: dto.coCourtId,
+        assureId: dto.assureId,
+        ...snapshot,
+        montant: millimesToString(amountMillimes),
         currency: dto.currency ?? 'TND',
         referenceAffaire: dto.referenceAffaire,
         referenceBordereau: dto.referenceBordereau,
         dateExecution: dto.dateExecution ? new Date(dto.dateExecution) : undefined,
         signataires: dto.signataires ?? [],
+        createdByUserId: userId,
       },
       include: { bankAccount: true },
     });
@@ -94,26 +125,30 @@ export class OrdrePaiementService {
   }
 
   async markExecuted(id: string, userId?: string) {
-    const op = await this.findOne(id);
-    if (op.statut !== OrdreVirementStatut.VALIDE) {
-      throw new BadRequestException('L\'ordre doit être VALIDE avant exécution');
-    }
-
-    const updated = await this.prisma.ordrePaiement.update({
-      where: { id },
-      data: { statut: OrdreVirementStatut.EXECUTE, dateExecution: new Date() },
-    });
-
-    if (userId) {
-      await this.prisma.auditLog.create({
+    if (!userId) throw new BadRequestException('Utilisateur authentifié requis pour exécuter l’ordre');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "OrdrePaiement" WHERE "id" = ${id} FOR UPDATE`;
+      const op = await tx.ordrePaiement.findUnique({ where: { id } });
+      if (!op) throw new NotFoundException('Ordre de paiement introuvable');
+      if (op.statut !== OrdreVirementStatut.VALIDE) {
+        throw new BadRequestException('L\'ordre doit être VALIDE avant exécution');
+      }
+      const updated = await tx.ordrePaiement.update({
+        where: { id },
+        data: {
+          statut: OrdreVirementStatut.EXECUTE,
+          dateExecution: new Date(),
+          executedByUserId: userId,
+        },
+      });
+      await tx.auditLog.create({
         data: {
           userId, action: 'ORDRE_PAIEMENT_EXECUTED', entityType: 'OrdrePaiement', entityId: id,
           before: { statut: op.statut }, after: { statut: OrdreVirementStatut.EXECUTE },
         },
       });
-    }
-
-    return updated;
+      return updated;
+    });
   }
 
   async attachSwift(id: string, swiftDocumentId: string, userId?: string) {

@@ -1,0 +1,253 @@
+ARS FINANCE V2 - Surgical Financial Integrity Hardening
+Repository: D:\house_md\reinsurance_ars
+Date: 2026-12-31
+
+A. Executive summary
+
+Implemented the confirmed Finance V1 technical hardening corrections without redesigning
+the module or changing unrelated Finance, Bordereaux, Comptabilite or Affaire behavior.
+
+Verified:
+- Backend build passed.
+- Frontend build passed.
+- Prisma schema validation passed.
+- 43 focused Finance/money tests passed.
+- 69 Bordereaux regression tests passed.
+- 65 Comptabilite regression tests passed.
+- git diff --check passed.
+- Prisma migration status is up to date.
+- No migration was created or applied.
+
+Remaining blockers:
+- Reversal/cancellation lifecycle requires ARS approval.
+- Reinsurer/co-broker situation scope remains unsupported.
+- FX recognition timing, effective date and quote-unit policy remain open.
+- PostgreSQL concurrency and trigger integration require disposable-database verification.
+- Residual millime allocation remains open.
+
+B. Implemented changes
+
+Money utilities
+1. D:\house_md\reinsurance_ars\server\src\utils\money.util.ts
+   - Added fxToTndMillimes().
+   - Added fxDifferenceMillimes().
+   - These use existing BigInt millime and 6-decimal rate parsing.
+
+2. D:\house_md\reinsurance_ars\server\src\utils\money.util.spec.ts
+   - Added exact FX conversion and signed difference regressions.
+
+Positive amount validation
+3. D:\house_md\reinsurance_ars\server\src\modules\finances\dto\create-encaissement.dto.ts
+   - Changed Encaissement montant minimum from 0 to 0.001.
+   - Added UpdateEncaissementDto.
+   - Added idempotencyKey.
+
+4. D:\house_md\reinsurance_ars\server\src\modules\finances\dto\create-decaissement.dto.ts
+   - Changed Decaissement montant minimum from 0 to 0.001.
+   - Added UpdateDecaissementDto.
+   - Added idempotencyKey.
+
+5. D:\house_md\reinsurance_ars\server\src\modules\finances\dto\create-settlement.dto.ts
+   - Changed Settlement montant minimum from 0 to 0.001.
+
+6. D:\house_md\reinsurance_ars\server\src\modules\finances\dto\create-ordre-paiement.dto.ts
+   - Changed payment-order montant minimum from 0 to 0.001.
+   - Added optional beneficiary party fields.
+
+7. D:\house_md\reinsurance_ars\server\src\modules\finances\dto\import-bank-movement.dto.ts
+   - Changed BankMovement montant minimum from 0 to 0.001.
+
+8. Frontend Finance forms
+   - Encaissement, Decaissement and Settlement forms now require min 0.001.
+
+Encaissement and Decaissement safe updates
+9. D:\house_md\reinsurance_ars\server\src\modules\finances\finances.service.ts
+   - Replaced generic update behavior with explicit UpdateEncaissementDto/UpdateDecaissementDto.
+   - Encaissement and Decaissement create use exact millime amounts.
+   - Foreign-currency TND equivalents use exact BigInt FX conversion.
+   - Encaissement/Decaissement updates recompute TND equivalent.
+   - Draft-only edits are restricted.
+   - Validated Encaissements and approved/executed Decaissements cannot be edited.
+   - Existing idempotencyKey uniqueness is used for Encaissement/Decaissement retries.
+   - Unique-key conflicts return the original record when a matching idempotency key exists.
+
+10. D:\house_md\reinsurance_ars\server\src\modules\finances\finances.controller.ts
+   - Create Encaissement/Decaissement/Settlement/Ordre endpoints receive authenticated user IDs.
+   - Restricted update DTOs replace the generic update payloads.
+   - Reconciliation and import endpoints pass the authenticated reconciling/creating user.
+
+Actor traceability
+11. Encaissement creation sets createdByUserId.
+12. Decaissement creation sets createdByUserId.
+13. Decaissement execution sets executedByUserId.
+14. Settlement creation sets createdByUserId.
+15. Payment-order creation sets createdByUserId.
+16. Bank reconciliation sets reconciledByUserId.
+17. Bank movement import sets createdByUserId.
+18. Existing validated/approved actor fields remain preserved.
+
+Four-step facultative payment
+19. D:\house_md\reinsurance_ars\server\src\modules\finances\four-step-payment.service.ts
+   - Uses exact millime values for movement amounts.
+   - Validates stored reinsurer premiums and commissions before creating movements.
+   - Reconciles net-cédante, net-reassureur and ARS brokerage totals exactly.
+   - Rejects inconsistent source placement data before movement creation.
+   - Does not invent residual allocation.
+   - Sets creator actor fields on generated movements and payment orders.
+
+Situations
+20. D:\house_md\reinsurance_ars\server\src\modules\finances\situation.service.ts
+   - Replaced cédante debit/credit/solde JavaScript arithmetic with BigInt millimes.
+   - Rejects Affair records in a currency different from the Situation.
+   - Includes currency in overlap detection.
+   - Sets situation createdByUserId.
+   - Does not add reinsurer-side, co-broker or treaty statements.
+
+Settlement and FX
+21. D:\house_md\reinsurance_ars\server\src\modules\finances\settlement.service.ts
+   - Rejects zero Settlement amounts before sequence creation.
+   - Uses exact millimes for Settlement montant/montantTnd.
+   - Runs Settlement and FX persistence in one transaction.
+   - Sets Settlement createdByUserId.
+   - Rejects deletion of a validated Settlement.
+
+22. D:\house_md\reinsurance_ars\server\src\modules\finances\fx-gain-loss.service.ts
+   - Uses exact 6-decimal rate scaling and exact millime FX difference.
+   - Preserves source relations and idempotent duplicate lookup.
+   - Produces balanced BROUILLON journal entries.
+   - Reports montantDiff in exact 3-decimal text.
+
+Payment orders
+23. D:\house_md\reinsurance_ars\server\src\modules\finances\ordre-paiement.service.ts
+   - Rejects zero/negative amounts.
+   - Rejects multiple beneficiary party IDs.
+   - Validates third-party bank currency.
+   - Validates reinsurer/cédante/co-courtier bank ownership.
+   - Preserves beneficiary bank snapshot fields.
+   - Stores exact millime montant and creator actor.
+
+Bank reconciliation
+24. D:\house_md\reinsurance_ars\server\src\modules\finances\bank-reconciliation.service.ts
+   - Uses exact millimes for movement imports and reconciliation comparisons.
+   - Rejects zero bank movements.
+   - Sets reconciledByUserId.
+   - Sets createdByUserId for imported movements.
+   - Clears reconciledByUserId on unreconciliation.
+
+Lettrage
+25. D:\house_md\reinsurance_ars\server\src\modules\finances\lettrage.service.ts
+   - Stores Lettrage currency and creator.
+   - Stores item realization/settlement rates and exact FX difference for foreign allocations.
+   - Existing exact-millime allocation and RepeatableRead behavior is preserved.
+
+AML
+26. D:\house_md\reinsurance_ars\server\src\modules\finances\aml.service.ts
+   - AML threshold comparison uses exact millime integer values.
+
+C. Financial calculation verification
+
+1. Three-decimal precision
+   - 18314.592 remains exactly 18314592 millimes.
+   - Ten 0.100 amounts sum to exactly 1.000.
+
+2. Foreign-currency conversion
+   - 10000.000 at 3.100000 => 31000.000 TND.
+   - 10000.000 at 3.150000 => 31500.000 TND.
+
+3. Foreign-currency difference
+   - CREANCE: 3.150000 - 3.100000 => +500.000 TND.
+   - CREANCE: 3.050000 - 3.100000 => -500.000 TND.
+
+4. Four-step CDC example
+   - Cédante net remains primeCedee - commissionCedante.
+   - Reinsurer net remains based on placement records.
+   - The flow now rejects inconsistent source/net data before creating movements.
+   - No residual allocation to leader or last reinsurer was introduced.
+
+The one-millime CDC individual/aggregate discrepancy remains documented for ARS:
+there is no approved residual-allocation policy, so the implementation blocks mismatches.
+
+D. Database and migration status
+
+- No Finance schema migration was created.
+- No migration was applied.
+- No migration SQL was edited.
+- Existing database migration status remains up to date.
+- No historical financial data was modified.
+- Existing database constraints added in the earlier Finance hardening pass remain present.
+
+E. Regression tests
+
+Finance/money suites:
+- 9 suites passed.
+- 43 tests passed.
+- 0 failed.
+- 0 skipped.
+
+Bordereaux regression suite:
+- 6 suites passed.
+- 69 tests passed.
+- 0 failed.
+- 0 skipped.
+
+Comptabilite regression suite:
+- 7 suites passed.
+- 65 tests passed.
+- 0 failed.
+- 0 skipped.
+
+Total executed: 22 suites, 177 tests, 0 failures.
+
+Build and validation:
+- Backend npm run build: PASS.
+- Frontend npm run build: PASS.
+- Prisma validate: PASS.
+- Migration status: Database schema up to date.
+- git diff --check: PASS.
+
+Test warning:
+- Jest reported that some worker processes did not exit gracefully after successful suites.
+  This is an open-handle warning, not a failed test.
+
+F. Open ARS decisions
+
+1. Residual millime allocation for the CDC one-millime discrepancy.
+2. Maker-checker/creator-validator-executor role separation.
+3. Reinsurer-side situation compilation.
+4. Treaty statement balance convention and source inclusions.
+5. Co-broker situation scope.
+6. Prior-balance and already-collected-movement treatment in situations.
+7. FX recognition timing.
+8. Settlement/effective-date/timezone policy.
+9. Quote-unit normalization.
+10. Reversal/cancellation lifecycle.
+11. Foreign-currency Lettrage item recognition policy.
+12. Payment-order account snapshot fields: existing Tiers BankAccount remains used,
+    while ARS CompanyBankAccount requires a separate approved selection policy.
+
+G. Remaining technical scope
+
+No ARS policy was invented for:
+- reversal or cancellation,
+- reinsurer/co-broker situations,
+- treaty accounting meaning,
+- FX recognition timing,
+- maker-checker roles.
+
+The following still require real PostgreSQL integration verification:
+- constraint validation,
+- concurrent movement and idempotency,
+- four-step atomic rollback,
+- settlement/FX atomicity,
+- bank reconciliation and unreconciliation concurrency,
+- Lettrage/multi-Bordereau allocation concurrency.
+
+H. Updated readiness score
+
+Finance V2 implementation score: 88/100
+
+Increase is justified by exact arithmetic, positive validation, restricted updates,
+actor traceability, settlement atomicity, four-step reconciliation and expanded tests.
+
+The module remains not production-certified until disposable PostgreSQL integration
+and concurrency verification is completed and open ARS business policies are confirmed.

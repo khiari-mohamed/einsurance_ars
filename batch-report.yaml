@@ -1,0 +1,65 @@
+batch: Finance V2 Surgical Hardening
+status: implemented
+required_endpoints:
+  - method: POST
+    path: /finances/encaissements
+    source: controller inspection
+    status: implemented
+  - method: PUT
+    path: /finances/encaissements/:id
+    source: controller inspection
+    status: implemented
+  - method: POST
+    path: /finances/decaissements
+    source: controller inspection
+    status: implemented
+  - method: PUT
+    path: /finances/decaissements/:id
+    source: controller inspection
+    status: implemented
+  - method: POST
+    path: /finances/settlements
+    source: controller inspection
+    status: implemented
+  - method: POST
+    path: /finances/ordres-paiement
+    source: controller inspection
+    status: implemented
+  - method: POST
+    path: /finances/reconciliation/encaissement
+    source: controller inspection
+    status: implemented
+  - method: POST
+    path: /finances/reconciliation/decaissement
+    source: controller inspection
+    status: implemented
+  - method: POST
+    path: /finances/reconciliation/import
+    source: controller inspection
+    status: implemented
+verification:
+  backend_build: pass
+  frontend_build: pass
+  prisma_validate: pass
+  migration_status: up_to_date
+  migration_applied: false
+  finance_tests:
+    suites: 9
+    passed: 43
+    failed: 0
+    skipped: 0
+  bordereaux_tests:
+    suites: 6
+    passed: 69
+    failed: 0
+    skipped: 0
+  comptabilite_tests:
+    suites: 7
+    passed: 65
+    failed: 0
+    skipped: 0
+warnings:
+  - severity: HIGH
+    message: PostgreSQL concurrency, trigger, migration replay and real FX accounting verification remain unexecuted.
+  - severity: MEDIUM
+    message: Reversal/cancellation, reinsurer/treaty situation policy and FX recognition policy require ARS decisions.

@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { NotificationService } from '../../shared/services/notification.service';
 import { CreateSituationDto } from './dto/create-situation.dto';
+import { millimesToString, sumMillimes, toMillimes } from '../../utils/money.util';
 
 @Injectable()
 export class SituationService {
@@ -50,145 +51,147 @@ export class SituationService {
   }
 
   async create(dto: CreateSituationDto, userId: string) {
-    const cedante = await this.prisma.cedante.findUnique({ where: { id: dto.cedanteId } });
-    if (!cedante) throw new NotFoundException('Cédante introuvable');
-
     const dateDebut = new Date(dto.dateDebut);
     const dateFin = new Date(dto.dateFin);
     if (dateDebut >= dateFin) {
       throw new BadRequestException('La date de début doit être antérieure à la date de fin');
     }
+    const situation = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Cedante" WHERE "id" = ${dto.cedanteId} FOR UPDATE`;
+      const cedante = await tx.cedante.findUnique({ where: { id: dto.cedanteId } });
+      if (!cedante) throw new NotFoundException('Cédante introuvable');
 
-    // FIX (Finances pass, new): nothing previously prevented compiling two
-    // overlapping situations for the same cedante(/traité) — the same
-    // affaires' primes/sinistres would then be double-counted across both.
-    const overlapping = await this.prisma.situation.findFirst({
-      where: {
+      const overlapping = await tx.situation.findFirst({
+        where: {
+          cedanteId: dto.cedanteId,
+          ...(dto.traiteId ? { traiteId: dto.traiteId } : {}),
+          currency: dto.currency ?? 'TND',
+          dateDebut: { lte: dateFin },
+          dateFin: { gte: dateDebut },
+        },
+      });
+      if (overlapping) {
+        throw new BadRequestException(
+          `Une situation existe déjà pour cette période (${overlapping.reference}, ${overlapping.dateDebut.toLocaleDateString('fr-FR')} → ${overlapping.dateFin.toLocaleDateString('fr-FR')})`,
+        );
+      }
+
+      const reference = await this.sequence.next('SITUATION', tx);
+      const whereClause: any = {
         cedanteId: dto.cedanteId,
-        ...(dto.traiteId ? { traiteId: dto.traiteId } : {}),
-        dateDebut: { lte: dateFin },
-        dateFin: { gte: dateDebut },
-      },
-    });
-    if (overlapping) {
-      throw new BadRequestException(
-        `Une situation existe déjà pour cette période (${overlapping.reference}, ${overlapping.dateDebut.toLocaleDateString('fr-FR')} → ${overlapping.dateFin.toLocaleDateString('fr-FR')})`,
-      );
-    }
+        isActive: true,
+        statut: 'PLACEMENT_REALISE',
+        modePaiement: 'PAR_SITUATION',
+      };
+      if (dto.traiteId) {
+        whereClause.traiteData = { is: { id: dto.traiteId } };
+      }
 
-    const reference = await this.sequence.next('SITUATION');
-
-    const whereClause: any = {
-      cedanteId: dto.cedanteId,
-      isActive: true,
-      statut: 'PLACEMENT_REALISE',
-      modePaiement: 'PAR_SITUATION',
-    };
-    if (dto.traiteId) {
-      // dto.traiteId is a TraiteAffaire.id (the Situation.traiteId FK target); TraiteAffaire's PK is `id`, it has no `traiteId` field.
-      whereClause.traiteData = { is: { id: dto.traiteId } };
-    }
-
-    const affaires = await this.prisma.affaire.findMany({
-      where: whereClause,
-      include: {
-        facultativeData: true,
-        traiteData: true,
-        reassureurs: true,
-        sinistres: {
-          where: {
-            dateSurvenance: { gte: dateDebut, lte: dateFin },
-            statut: { in: ['VALIDE', 'DECLARE_REASSUREURS', 'EN_RECUPERATION', 'RECUPERE'] },
+      const affaires = await tx.affaire.findMany({
+        where: whereClause,
+        include: {
+          facultativeData: true,
+          traiteData: true,
+          reassureurs: true,
+          sinistres: {
+            where: {
+              dateSurvenance: { gte: dateDebut, lte: dateFin },
+              statut: { in: ['VALIDE', 'DECLARE_REASSUREURS', 'EN_RECUPERATION', 'RECUPERE'] },
+            },
           },
         },
-      },
+      });
+      if (affaires.length === 0) {
+        throw new BadRequestException('Aucune affaire éligible pour cette situation (mode paiement: PAR_SITUATION)');
+      }
+
+      const situationCurrency = dto.currency ?? 'TND';
+      const incompatibleCurrency = affaires.find((a) => a.currency !== situationCurrency);
+      if (incompatibleCurrency) {
+        throw new BadRequestException(
+          `Affaire ${incompatibleCurrency.numero}: devise ${incompatibleCurrency.currency}, incompatible avec la situation ${situationCurrency}`,
+        );
+      }
+
+      let totalDebit = 0n;
+      let totalCredit = 0n;
+      const lines = await Promise.all(affaires.map(async (a) => {
+        const debit = a.facultativeData
+          ? toMillimes(a.facultativeData.primeCedee) - toMillimes(a.facultativeData.commissionCedante)
+          : await (async () => {
+              if (!a.traiteData) return 0n;
+              const dueInstalments = await tx.pmdInstalment.findMany({
+                where: {
+                  traiteId: a.traiteData.id,
+                  dateEcheance: { gte: dateDebut, lte: dateFin },
+                  isPaid: false,
+                },
+              });
+              return sumMillimes(dueInstalments.map((inst) => toMillimes(inst.montant)));
+            })();
+        const credit = sumMillimes(a.sinistres.map((sin) => toMillimes(sin.partReassureurs)));
+        const solde = debit - credit;
+        totalDebit += debit;
+        totalCredit += credit;
+        return {
+          affaireId: a.id,
+          debit: millimesToString(debit),
+          credit: millimesToString(credit),
+          solde: millimesToString(solde),
+          description: a.numero,
+        };
+      }));
+
+      const soldeNet = totalDebit - totalCredit;
+      let soldeDirection: SituationSoldeDirection;
+      if (soldeNet === 0n) soldeDirection = SituationSoldeDirection.EQUILIBRE;
+      else if (soldeNet > 0n) soldeDirection = SituationSoldeDirection.CEDANTE_DOIT;
+      else soldeDirection = SituationSoldeDirection.ARS_DOIT;
+      const soldeNetText = millimesToString(soldeNet);
+
+      const created = await tx.situation.create({
+        data: {
+          reference,
+          cedanteId: dto.cedanteId,
+          traiteId: dto.traiteId,
+          dateDebut,
+          dateFin,
+          periodicite: dto.periodicite,
+          currency: situationCurrency,
+          totalDebit: millimesToString(totalDebit),
+          totalCredit: millimesToString(totalCredit),
+          soldeNet: soldeNetText,
+          soldeDirection,
+          createdByUserId: userId,
+          lines: { create: lines },
+        },
+        include: {
+          cedante: true,
+          lines: { include: { affaire: { select: { numero: true } } } },
+        },
+      });
+
+      await tx.workflowTask.create({
+        data: {
+          type: 'INTER_DEPARTEMENT_HANDOFF',
+          statut: 'EN_ATTENTE',
+          situationId: created.id,
+          description: `Situation ${reference} compilée — solde ${soldeNet > 0n ? '+' : ''}${soldeNetText} TND (${soldeDirection}). Transmission à la DAF requise.`,
+          createdById: userId,
+        },
+      });
+      return created;
     });
 
-    if (affaires.length === 0) {
-      throw new BadRequestException('Aucune affaire éligible pour cette situation (mode paiement: PAR_SITUATION)');
-    }
-
-    let totalDebit = 0;
-    let totalCredit = 0;
-
-    const lines = await Promise.all(affaires.map(async (a) => {
-      const debit = a.facultativeData
-        ? Number(a.facultativeData.primeCedee ?? 0) - Number(a.facultativeData.commissionCedante ?? 0)
-        : await (async () => {
-            if (!a.traiteData) return 0;
-            // FIX (Finances pass): PMD instalments due in the period were
-            // included regardless of isPaid — an instalment already paid
-            // via TraitesService.markInstalmentPaid() (which creates its
-            // own Encaissement directly) got folded into the situation's
-            // totalDebit a SECOND time, double-counting money that was
-            // already collected outside the situation flow.
-            const dueInstalments = await this.prisma.pmdInstalment.findMany({
-              where: {
-                traiteId: a.traiteData.id,
-                dateEcheance: { gte: dateDebut, lte: dateFin },
-                isPaid: false,
-              },
-            });
-            return dueInstalments.reduce((s, inst) => s + Number(inst.montant), 0);
-          })();
-
-      const credit = a.sinistres.reduce((s, sin) => s + Number(sin.partReassureurs ?? 0), 0);
-
-      const solde = Math.round((debit - credit) * 1000) / 1000;
-      totalDebit += debit;
-      totalCredit += credit;
-
-      return {
-        affaireId: a.id,
-        debit: Math.round(debit * 1000) / 1000,
-        credit: Math.round(credit * 1000) / 1000,
-        solde,
-        description: a.numero,
-      };
-    }));
-
-    const soldeNet = Math.round((totalDebit - totalCredit) * 1000) / 1000;
-    let soldeDirection: SituationSoldeDirection;
-    if (Math.abs(soldeNet) < 0.001) soldeDirection = SituationSoldeDirection.EQUILIBRE;
-    else if (soldeNet > 0) soldeDirection = SituationSoldeDirection.CEDANTE_DOIT;
-    else soldeDirection = SituationSoldeDirection.ARS_DOIT;
-
-    const situation = await this.prisma.situation.create({
-      data: {
-        reference,
-        cedanteId: dto.cedanteId,
-        traiteId: dto.traiteId,
-        dateDebut,
-        dateFin,
-        periodicite: dto.periodicite,
-        currency: dto.currency ?? 'TND',
-        totalDebit: Math.round(totalDebit * 1000) / 1000,
-        totalCredit: Math.round(totalCredit * 1000) / 1000,
-        soldeNet,
-        soldeDirection,
-        lines: { create: lines },
-      },
-      include: {
-        cedante: true,
-        lines: { include: { affaire: { select: { numero: true } } } },
-      },
-    });
-
-    await this.prisma.workflowTask.create({
-      data: {
-        type: 'INTER_DEPARTEMENT_HANDOFF',
-        statut: 'EN_ATTENTE',
-        situationId: situation.id,
-        description: `Situation ${reference} compilée — solde ${soldeNet > 0 ? '+' : ''}${soldeNet} TND (${soldeDirection}). Transmission à la DAF requise.`,
-        createdById: userId,
-      },
-    });
+    const cedante = await this.prisma.cedante.findUnique({ where: { id: dto.cedanteId }, select: { raisonSociale: true } });
+    const soldeNetText = situation.soldeNet ?? '0.000';
+    const soldeDirection = situation.soldeDirection;
 
     this.notification.notifyRole(
       'DAF',
       'SITUATION_COMPILEE',
-      `Nouvelle situation: ${reference}`,
-      `La situation ${reference} pour ${cedante.raisonSociale} a été compilée. Solde: ${soldeNet} TND (${soldeDirection}).`,
+      `Nouvelle situation: ${situation.reference}`,
+      `La situation ${situation.reference} pour ${cedante?.raisonSociale ?? ''} a été compilée. Solde: ${soldeNetText} TND (${soldeDirection}).`,
       { situationId: situation.id },
     );
 
@@ -197,6 +200,7 @@ export class SituationService {
 
   async delete(id: string) {
     const s = await this.findOne(id);
+    if (s.validatedAt) throw new BadRequestException('Une situation validée ne peut pas être supprimée');
 
     const settled = await this.prisma.settlement.count({ where: { situationId: id } });
     if (settled > 0) throw new BadRequestException('Impossible de supprimer une situation avec des règlements');

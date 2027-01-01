@@ -13,8 +13,8 @@ import { OrdrePaiementService } from './ordre-paiement.service';
 import { FourStepPaymentService } from './four-step-payment.service';
 import { BankReconciliationService } from './bank-reconciliation.service';
 import { AmlService } from './aml.service';
-import { CreateEncaissementDto } from './dto/create-encaissement.dto';
-import { CreateDecaissementDto } from './dto/create-decaissement.dto';
+import { CreateEncaissementDto, UpdateEncaissementDto } from './dto/create-encaissement.dto';
+import { CreateDecaissementDto, UpdateDecaissementDto } from './dto/create-decaissement.dto';
 import { CreateSettlementDto } from './dto/create-settlement.dto';
 import { CreateSituationDto } from './dto/create-situation.dto';
 import { CreateOrdrePaiementDto } from './dto/create-ordre-paiement.dto';
@@ -66,11 +66,11 @@ export class FinancesController {
 
   @Post('encaissements')
   @RequirePermissions(Permission.FINANCES_CREATE)
-  createEncaissement(@Body() dto: CreateEncaissementDto) { return this.finances.createEncaissement(dto); }
+  createEncaissement(@Body() dto: CreateEncaissementDto, @CurrentUser() user: any) { return this.finances.createEncaissement(dto, user.id); }
 
   @Put('encaissements/:id')
   @RequirePermissions(Permission.FINANCES_UPDATE)
-  updateEncaissement(@Param('id') id: string, @Body() dto: any) { return this.finances.updateEncaissement(id, dto); }
+  updateEncaissement(@Param('id') id: string, @Body() dto: UpdateEncaissementDto) { return this.finances.updateEncaissement(id, dto); }
 
   @Put('encaissements/:id/validate')
   @RequirePermissions(Permission.FINANCES_APPROVE)
@@ -99,11 +99,11 @@ export class FinancesController {
 
   @Post('decaissements')
   @RequirePermissions(Permission.FINANCES_CREATE)
-  createDecaissement(@Body() dto: CreateDecaissementDto) { return this.finances.createDecaissement(dto); }
+  createDecaissement(@Body() dto: CreateDecaissementDto, @CurrentUser() user: any) { return this.finances.createDecaissement(dto, user.id); }
 
   @Put('decaissements/:id')
   @RequirePermissions(Permission.FINANCES_UPDATE)
-  updateDecaissement(@Param('id') id: string, @Body() dto: any) { return this.finances.updateDecaissement(id, dto); }
+  updateDecaissement(@Param('id') id: string, @Body() dto: UpdateDecaissementDto) { return this.finances.updateDecaissement(id, dto); }
 
   @Put('decaissements/:id/approve')
   @RequirePermissions(Permission.FINANCES_APPROVE)
@@ -197,7 +197,9 @@ export class FinancesController {
 
   @Post('settlements')
   @RequirePermissions(Permission.FINANCES_CREATE)
-  createSettlement(@Body() dto: CreateSettlementDto) { return this.settlements.create(dto); }
+  createSettlement(@Body() dto: CreateSettlementDto, @CurrentUser() user: any) {
+    return this.settlements.create(dto, user.id);
+  }
 
   @Patch('settlements/:id/calculate')
   @RequirePermissions(Permission.FINANCES_UPDATE)
@@ -282,7 +284,7 @@ export class FinancesController {
 
   @Post('ordres-paiement')
   @RequirePermissions(Permission.FINANCES_CREATE)
-  createOrdre(@Body() dto: CreateOrdrePaiementDto) { return this.ordres.create(dto); }
+  createOrdre(@Body() dto: CreateOrdrePaiementDto, @CurrentUser() user: any) { return this.ordres.create(dto, user.id); }
 
   @Patch('ordres-paiement/:id/validate')
   @RequirePermissions(Permission.FINANCES_APPROVE)
@@ -344,14 +346,14 @@ export class FinancesController {
 
   @Post('reconciliation/encaissement')
   @RequirePermissions(Permission.FINANCES_CREATE)
-  reconcileEncaissement(@Body() dto: ReconcileEncaissementDto) {
-    return this.reconciliation.reconcile(dto.encaissementId, dto.bankMovementId);
+  reconcileEncaissement(@Body() dto: ReconcileEncaissementDto, @CurrentUser() user: any) {
+    return this.reconciliation.reconcile(dto.encaissementId, dto.bankMovementId, user.id);
   }
 
   @Post('reconciliation/decaissement')
   @RequirePermissions(Permission.FINANCES_CREATE)
-  reconcileDecaissement(@Body() dto: ReconcileDecaissementDto) {
-    return this.reconciliation.reconcileDecaissement(dto.decaissementId, dto.bankMovementId);
+  reconcileDecaissement(@Body() dto: ReconcileDecaissementDto, @CurrentUser() user: any) {
+    return this.reconciliation.reconcileDecaissement(dto.decaissementId, dto.bankMovementId, user.id);
   }
 
   @Post('reconciliation/:bankMovementId/unreconcile')
@@ -361,7 +363,9 @@ export class FinancesController {
 
   @Post('reconciliation/import')
   @RequirePermissions(Permission.FINANCES_CREATE)
-  importMovements(@Body() movements: ImportBankMovementDto[]) { return this.reconciliation.importBankMovements(movements); }
+  importMovements(@Body() movements: ImportBankMovementDto[], @CurrentUser() user: any) {
+    return this.reconciliation.importBankMovements(movements, user.id);
+  }
 
   // ── AML ───────────────────────────────────────────────────────────
   @Get('aml/flagged')

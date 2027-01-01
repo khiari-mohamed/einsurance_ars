@@ -1,5 +1,5 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
-import { FxGainLossType, FxSens, JournalEntryType } from '@prisma/client';
+import { FxGainLossType, FxSens, JournalEntryType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 // FIX (Finances pass): was '@/shared/services/sequence.service' — no other
 // file in this codebase uses the '@/' alias; everything else uses relative
@@ -7,12 +7,20 @@ import { PrismaService } from '../../prisma/prisma.service';
 // happens to exist, which is unverified and inconsistent with every other
 // reviewed file. Switched to the relative import used everywhere else.
 import { SequenceService } from '../../shared/services/sequence.service';
+import {
+  fxDifferenceMillimes,
+  millimesToString,
+  toMillimes,
+  toScaled,
+  absMillimes,
+  MoneyInput,
+} from '../../utils/money.util';
 
 export interface FxComputeInput {
-  montantDevise: number;
+  montantDevise: MoneyInput;
   currency: string;
-  tauxRealisation: number;
-  tauxReglement: number;
+  tauxRealisation: string;
+  tauxReglement: string;
   sourceType: 'encaissement' | 'decaissement' | 'settlement';
   sourceId: string;
   sens?: FxSens;
@@ -23,7 +31,7 @@ export interface FxComputeResult {
   fxGainLossId: string;
   journalEntryId: string;
   type: FxGainLossType;
-  montantDiff: number;
+  montantDiff: string;
 }
 
 @Injectable()
@@ -44,9 +52,12 @@ export class FxGainLossService {
    * that costs more TND at settlement than at realization is a loss for ARS.
    * Auto-generates a balanced BROUILLON journal entry.
    */
-  async compute(input: FxComputeInput): Promise<FxComputeResult | null> {
+  async compute(input: FxComputeInput, txOverride?: Prisma.TransactionClient): Promise<FxComputeResult | null> {
     if (input.currency === 'TND') return null;
-    if (input.tauxRealisation === input.tauxReglement) return null;
+    const realizationRate = toScaled(input.tauxRealisation, 6);
+    const settlementRate = toScaled(input.tauxReglement, 6);
+    if (realizationRate === settlementRate) return null;
+    const db = txOverride ?? this.prisma;
 
     // FIX (Finances pass): FxGainLoss has a @unique constraint on each of
     // encaissementId/decaissementId/settlementId — calling compute() twice
@@ -57,19 +68,28 @@ export class FxGainLossService {
       input.sourceType === 'encaissement' ? { encaissementId: input.sourceId }
       : input.sourceType === 'decaissement' ? { decaissementId: input.sourceId }
       : { settlementId: input.sourceId };
-    const existing = await this.prisma.fxGainLoss.findFirst({ where: existingWhere });
+    const existing = await db.fxGainLoss.findFirst({ where: existingWhere });
     if (existing) {
       this.logger.warn(`FX gain/loss already computed for ${input.sourceType} ${input.sourceId} — returning existing record`);
       return {
         fxGainLossId: existing.id,
         journalEntryId: existing.journalEntryId ?? '',
         type: existing.type,
-        montantDiff: Number(existing.montantDiff),
+        montantDiff: millimesToString(toMillimes(existing.montantDiff)),
       };
     }
 
-    const differenceRate = input.tauxReglement - input.tauxRealisation;
-    const montantDiff = Math.round(input.montantDevise * Math.abs(differenceRate) * 1000) / 1000;
+    const signedDiff = fxDifferenceMillimes(
+      input.montantDevise,
+      input.tauxRealisation,
+      input.tauxReglement,
+    );
+    const differenceRate1e6 = settlementRate - realizationRate;
+    const negativeRate = differenceRate1e6 < 0n;
+    const absRate = negativeRate ? -differenceRate1e6 : differenceRate1e6;
+    const differenceRateText =
+      `${negativeRate ? '-' : ''}${absRate / 1_000_000n}.${(absRate % 1_000_000n).toString().padStart(6, '0')}`;
+    const montantDiff = absMillimes(signedDiff);
 
     // [SERVICE-RULE] resolve sens FIRST, then derive the type from it — the same
     // rate move is a gain on a receivable and a loss on a payable (and vice versa).
@@ -82,20 +102,22 @@ export class FxGainLossService {
     if (!sens) {
       throw new BadRequestException('Le sens CREANCE/DETTE est requis pour un règlement de change');
     }
-    const favorable = sens === FxSens.CREANCE ? differenceRate > 0 : differenceRate < 0;
+    const favorable = sens === FxSens.CREANCE
+      ? differenceRate1e6 > 0n
+      : differenceRate1e6 < 0n;
     const type: FxGainLossType = favorable ? FxGainLossType.GAIN : FxGainLossType.PERTE;
 
     this.logger.log(
-      `FX ${type}: ${input.currency} ${input.montantDevise} — diff rate ${differenceRate.toFixed(6)} → TND diff ${montantDiff}`,
+      `FX ${type}: ${input.currency} ${millimesToString(toMillimes(input.montantDevise))} — diff rate ${differenceRateText} → TND diff ${millimesToString(montantDiff)}`,
     );
 
-    const gainAccount = await this.prisma.planComptable.findFirst({
+    const gainAccount = await db.planComptable.findFirst({
       where: { compte: { startsWith: '776' }, isActive: true },
     });
-    const perteAccount = await this.prisma.planComptable.findFirst({
+    const perteAccount = await db.planComptable.findFirst({
       where: { compte: { startsWith: '676' }, isActive: true },
     });
-    const bankAccount = await this.prisma.planComptable.findFirst({
+    const bankAccount = await db.planComptable.findFirst({
       where: { compte: { startsWith: '532' }, isActive: true },
     });
 
@@ -117,7 +139,7 @@ export class FxGainLossService {
     }
 
     const now = new Date();
-    const fiscalPeriod = await this.prisma.fiscalPeriod.findFirst({
+    const fiscalPeriod = await db.fiscalPeriod.findFirst({
       where: { dateDebut: { lte: now }, dateFin: { gte: now }, isClosed: false },
     });
 
@@ -126,34 +148,34 @@ export class FxGainLossService {
         ? [
             {
               planComptableId: bankAccount.id,
-              debit: montantDiff,
+              debit: millimesToString(montantDiff),
               credit: null as number | null,
               libelle: `Gain de change ${input.currency} — taux réal. ${input.tauxRealisation} vs règl. ${input.tauxReglement}`,
             },
             {
               planComptableId: gainAccount!.id,
               debit: null as number | null,
-              credit: montantDiff,
+              credit: millimesToString(montantDiff),
               libelle: `Gain de change ${input.currency}`,
             },
           ]
         : [
             {
               planComptableId: perteAccount!.id,
-              debit: montantDiff,
+              debit: millimesToString(montantDiff),
               credit: null as number | null,
               libelle: `Perte de change ${input.currency} — taux réal. ${input.tauxRealisation} vs règl. ${input.tauxReglement}`,
             },
             {
               planComptableId: bankAccount.id,
               debit: null as number | null,
-              credit: montantDiff,
+              credit: millimesToString(montantDiff),
               libelle: `Perte de change ${input.currency}`,
             },
           ];
 
-    return this.prisma.$transaction(async (tx) => {
-      const entryNumero = await this.sequence.next('JOURNAL_ENTRY');
+    const persist = async (tx: Prisma.TransactionClient) => {
+      const entryNumero = await this.sequence.next('JOURNAL_ENTRY', tx);
 
       const journalEntry = await tx.journalEntry.create({
         data: {
@@ -188,9 +210,9 @@ export class FxGainLossService {
           sens,
           tauxRealisation: input.tauxRealisation,
           tauxReglement: input.tauxReglement,
-          montantDevise: input.montantDevise,
-          differenceRate,
-          montantDiff,
+          montantDevise: millimesToString(toMillimes(input.montantDevise)),
+          differenceRate: differenceRateText,
+          montantDiff: millimesToString(montantDiff),
           journalEntry: { connect: { id: journalEntry.id } },
           ...sourceRelation,
         },
@@ -198,7 +220,15 @@ export class FxGainLossService {
 
       // FIX (Finances pass): compute() previously returned void — callers
       // had no way to link back to the created records.
-      return { fxGainLossId: fxGainLoss.id, journalEntryId: journalEntry.id, type, montantDiff };
-    });
+      return {
+        fxGainLossId: fxGainLoss.id,
+        journalEntryId: journalEntry.id,
+        type,
+        montantDiff: millimesToString(montantDiff),
+      };
+    };
+
+    if (txOverride) return persist(txOverride);
+    return this.prisma.$transaction(persist);
   }
 }

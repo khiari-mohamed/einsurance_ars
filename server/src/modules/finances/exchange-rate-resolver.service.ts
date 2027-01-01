@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { rate6ToString, toScaled } from '../../utils/money.util';
 
 /**
  * NEW (Finances pass): the Currency/ExchangeRate infrastructure built in
@@ -27,9 +28,13 @@ export class ExchangeRateResolverService {
    * Throws rather than silently defaulting to 1 — a missing rate must be a
    * visible error, not a silent accounting mistake.
    */
-  async resolve(currency: string, explicitTaux?: number, asOfDate?: Date): Promise<number> {
-    if (currency === 'TND') return 1;
-    if (explicitTaux !== undefined && explicitTaux !== null) return explicitTaux;
+  async resolve(currency: string, explicitTaux?: number | string, asOfDate?: Date): Promise<string> {
+    if (currency === 'TND') return '1.000000';
+    if (explicitTaux !== undefined && explicitTaux !== null) {
+      const scaled = toScaled(explicitTaux, 6);
+      if (scaled <= 0n) throw new BadRequestException('Le taux de change doit être strictement positif');
+      return rate6ToString(explicitTaux);
+    }
 
     const asOf = asOfDate ?? new Date();
     const rate = await this.prisma.exchangeRate.findFirst({
@@ -43,6 +48,8 @@ export class ExchangeRateResolverService {
       );
     }
 
-    return Number(rate.taux);
+    const scaled = toScaled(rate.taux, 6);
+    if (scaled <= 0n) throw new BadRequestException(`Taux de change invalide pour ${currency}`);
+    return rate6ToString(rate.taux);
   }
 }

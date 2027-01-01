@@ -1,0 +1,186 @@
+ARS FINANCE V3.1 - Implementation Report
+Date: 2026-12-31
+Repository: D:\house_md\reinsurance_ars
+
+A. Executive summary
+
+V3.1 implements the confirmed V2.1 technical corrections:
+
+- Decimal-string monetary input contract.
+- Exact millime parsing and 3-decimal rejection.
+- Exact 6-decimal FX rate string flow.
+- Four-step aggregate gross/cédante commission reconciliation.
+- Situation check-and-create transaction with Cedante row lock.
+- Payment-order execution identity persisted.
+- Bank movement scoped reference uniqueness migration.
+- Concurrent duplicate-import conflict handling.
+- Frontend financial inputs remain strings and no valueAsNumber.
+- Focused tests for decimal DTOs, overlap, executor and import conflict.
+
+Verification:
+- Backend build: PASS.
+- Frontend build: PASS.
+- Prisma validate: PASS.
+- Focused Finance tests: 47 passed, 0 failed, 0 skipped.
+- git diff --check: PASS.
+- Migration status: V3 migration pending, not applied.
+- No database mutation or migration deployment.
+
+B. Implemented findings
+
+F01 - Decimal-string monetary input
+- Create Encaissement/Decaissement/Settlement/Ordre/BankMovement/Lettrage DTOs now use decimal strings.
+- Update Encaissement/Decaissement amounts now use decimal strings.
+- 3-decimal precision is enforced by regex.
+- Zero/negative values are rejected by positive regex or service validation.
+- Frontend forms use text input and string validation instead of valueAsNumber.
+
+F02 - Exact FX rate flow
+- ExchangeRateResolver returns exact 6-decimal string rates.
+- Settlement and four-step use rate strings.
+- FxGainLoss accepts rate strings and exact millime difference.
+- DifferenceRate persists exact 6-decimal text.
+
+F03 - FAC aggregate reconciliation
+- Four-step now checks:
+  - sum gross reinsurer premiums = affair ceded premium.
+  - sum cédante commissions = affair cédante commission.
+  - individual net formula.
+  - net cédante = net reinsurers + ARS brokerage.
+- No residual allocation policy was invented.
+- If an affair-level ARS brokerage source is unavailable, the source remains a policy blocker.
+
+F04 - Situation concurrency
+- Situation create now runs in a transaction.
+- Cedante row is locked with FOR UPDATE.
+- Overlap check and create occur under the same transaction.
+- Concurrent overlapping requests serialize on Cedante.
+- Current cédante-only scope is preserved.
+- Reinsurer-side Situation remains unsupported.
+
+F05 - Payment-order executor
+- Schema has executedByUserId + relation.
+- MarkExecuted requires authenticated user.
+- Execution locks OrdrePaiement row.
+- Execution status/timestamp/executor/audit are one transaction.
+- Repeated execution is rejected.
+- Bank confirmation remains separate.
+
+F06 - Bank movement import uniqueness
+- Forward migration adds:
+  - scoped unique (companyBankAccountId, reference).
+  - unscoped unique reference when companyBankAccountId is null.
+- Preflight SQL rejects existing duplicate scoped/unscoped references.
+- Import catches P2002 and reports clean duplicate conflict.
+- Existing historical rows are not rewritten.
+- Migration is pending and unapplied.
+
+F07 - Frontend integrity
+- Encaissement/Decaissement/Settlement amounts remain strings.
+- No valueAsNumber for financial amount/rate input.
+- Currency and FX rate inputs remain explicit.
+
+C. Exact calculations
+
+Money input:
+- '100.125' -> 100125 millimes.
+- '100.1234' -> rejected for 3-decimal money.
+- '0.000' -> rejected for positive money.
+
+FX:
+- 10000.000 at 3.100000 -> 31000.000 TND.
+- 10000.000 at 3.150000 -> 31500.000 TND.
+- Difference -> +500.000 TND.
+
+FAC:
+- Gross sum check exact.
+- Cédante commission sum check exact.
+- Individual net formula exact.
+- Net cédante = net reinsurers + ARS brokerage exact.
+
+Situation:
+- Exact millime debit/credit/solde.
+- Currency mismatch rejected.
+- Concurrent overlap serialized.
+
+D. Test evidence
+
+Focused Finance tests:
+Command:
+npm test -- --runInBand src/modules/finances/finance-dto.spec.ts src/modules/finances/finances.service.spec.ts src/modules/finances/situation.service.spec.ts src/modules/finances/settlement.service.spec.ts src/modules/finances/fx-gain-loss.service.spec.ts src/modules/finances/ordre-paiement.service.spec.ts src/modules/finances/four-step-payment.service.spec.ts src/modules/finances/bank-reconciliation.service.spec.ts src/modules/finances/lettrage.service.spec.ts src/utils/money.util.spec.ts
+
+Result:
+- 10 suites passed.
+- 47 tests passed.
+- 0 failed.
+- 0 skipped.
+
+Backend build:
+- PASS.
+
+Frontend build:
+- PASS.
+
+Prisma validate:
+- PASS.
+
+Migration status:
+- 78 migrations found.
+- 20261231160000_finance_v3_hardening pending.
+- No migration applied.
+
+git diff --check:
+- PASS.
+
+E. Database and migration
+
+Migration:
+D:\house_md\reinsurance_ars\server\prisma\migrations\20261231160000_finance_v3_hardening\migration.sql
+
+Changes:
+- executedByUserId on OrdrePaiement.
+- executor FK.
+- executor index.
+- scoped BankMovement reference/account unique partial index.
+- unscoped reference unique partial index.
+- duplicate preflight checks.
+
+No migration was applied.
+No database data was modified.
+No reset, seed or truncate was executed.
+
+F. Remaining ARS decisions
+
+- FAC rounding residual allocation.
+- Affair-level ARS brokerage authoritative source.
+- Reinsurer-side Situation scope.
+- Complete Situation inclusion rules.
+- FX recognition timing/counterpart.
+- FX effective date/timezone/quote-unit policy.
+- Reversal/cancellation lifecycle.
+- Maker-checker role separation.
+- Payment-order bank confirmation policy.
+
+G. Updated readiness
+
+V2 baseline: 86/100.
+V3.1 source/test score: 92/100.
+
+Increase justified by:
+- exact decimal-string contract,
+- exact FX rate flow,
+- aggregate FAC reconciliation,
+- Situation concurrency,
+- executor traceability,
+- bank import uniqueness,
+- focused tests.
+
+Penalties remain:
+- PostgreSQL integration/concurrency unexecuted.
+- Migration pending.
+- ARS policy decisions unresolved.
+- Reversal/cancellation and reinsurer Situation remain open.
+
+Release recommendation:
+READY FOR CONTROLLED DISPOSABLE POSTGRESQL CERTIFICATION.
+Not production-ready.

@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsDateString, IsEnum, Min } from 'class-validator';
+import { IsString, IsOptional, IsDateString, IsEnum, IsNumber, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { FinancialPartyType } from '@prisma/client';
 
@@ -13,9 +13,26 @@ export class CreateEncaissementDto {
   @IsOptional() @IsString() reassureurId?: string;
   @IsOptional() @IsString() coCourtId?: string;
   @IsOptional() @IsString() assureLabel?: string; // DEPRECATED — prefer assureId
-  @ApiProperty() @IsNumber() @Min(0) montant: number;
+  @ApiProperty() @IsString() @Matches(/^(?!0+(?:\.0{1,3})?$)\d+(?:\.\d{1,3})?$/, { message: 'Montant monétaire positif invalide: 1 à 3 décimales attendues' }) montant: string;
   @IsOptional() @IsString() currency?: string;
-  @IsOptional() @IsNumber() tauxRealisation?: number;
+  @IsOptional() @IsString() @Matches(/^\d+(?:\.\d{1,6})?$/, { message: 'Taux de change invalide: 1 à 6 décimales attendues' }) tauxRealisation?: string;
+  @IsOptional() @IsDateString() dateEncaissement?: string;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsNumber() stepNumber?: number;
+  @IsOptional() @IsString() idempotencyKey?: string;
+}
+
+export class UpdateEncaissementDto {
+  @IsOptional() @IsString() affaireId?: string;
+  @IsOptional() @IsString() sinistreId?: string;
+  @IsOptional() @IsEnum(FinancialPartyType) partyType?: FinancialPartyType;
+  @IsOptional() @IsString() assureId?: string;
+  @IsOptional() @IsString() cedanteId?: string;
+  @IsOptional() @IsString() reassureurId?: string;
+  @IsOptional() @IsString() coCourtId?: string;
+  @IsOptional() @IsString() @Matches(/^(?!0+(?:\.0{1,3})?$)\d+(?:\.\d{1,3})?$/, { message: 'Montant monétaire positif invalide: 1 à 3 décimales attendues' }) montant?: string;
+  @IsOptional() @IsString() currency?: string;
+  @IsOptional() @IsString() @Matches(/^\d+(?:\.\d{1,6})?$/, { message: 'Taux de change invalide: 1 à 6 décimales attendues' }) tauxRealisation?: string;
   @IsOptional() @IsDateString() dateEncaissement?: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsNumber() stepNumber?: number;

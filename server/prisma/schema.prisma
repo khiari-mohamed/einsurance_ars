@@ -767,6 +767,7 @@ model User {
   decaissementsExecuted   Decaissement[]  @relation("decExecutor")
   settlementsCreated      Settlement[]    @relation("settlementCreator")
   ordresCreated           OrdrePaiement[] @relation("ordreCreator")
+  ordresExecuted          OrdrePaiement[]          @relation("ordreExecutor")
   lettragesCreated        Lettrage[]      @relation("lettrageCreator")
   situationsCreated       Situation[]     @relation("situationCreator")
   situationsValidated     Situation[]     @relation("situationValidator")
@@ -2318,6 +2319,8 @@ model OrdrePaiement {
   referenceAffaire   String?
   referenceBordereau String?
   dateExecution      DateTime?
+  executedByUserId   String?
+  executedByUser     User?     @relation("ordreExecutor", fields: [executedByUserId], references: [id])
   signataires        String[]
 
   swiftReceived     Boolean        @default(false)
@@ -2350,6 +2353,7 @@ model OrdrePaiement {
   @@index([validatedByUserId])
   @@index([createdByUserId])
   @@index([companyBankAccountId])
+  @@index([executedByUserId])
 }
 
 // [DB-RULE] exactly one third party. Items: bordereau required, exactly one of encaissement/decaissement.
