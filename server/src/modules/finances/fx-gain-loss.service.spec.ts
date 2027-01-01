@@ -19,6 +19,8 @@ describe('FxGainLossService exact FX calculations', () => {
     const tx: any = {
       journalEntry: { create: jest.fn().mockResolvedValue({ id: 'j-1' }) },
       fxGainLoss: { create: jest.fn().mockResolvedValue({ id: 'fx-1', journalEntryId: 'j-1' }) },
+      settlement: { findUnique: jest.fn().mockResolvedValue({ dateSettlement: new Date('2026-01-01') }) },
+      fiscalPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'period-1' }) },
     };
     prisma.$transaction.mockImplementation(async (callback: any) => callback(tx));
     const sequence: any = { next: jest.fn().mockResolvedValue('JNL-0001') };

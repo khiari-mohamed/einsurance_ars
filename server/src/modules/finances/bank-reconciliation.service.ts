@@ -197,6 +197,14 @@ export class BankReconciliationService {
           const dup = await this.prisma.bankMovement.findFirst({ where: { reference: m.reference } });
           if (dup) throw new Error(`Référence ${m.reference} déjà importée`);
         }
+        if (m.companyBankAccountId) {
+          const account = await this.prisma.companyBankAccount.findUnique({
+            where: { id: m.companyBankAccountId },
+            select: { id: true, currency: true },
+          });
+          if (!account) throw new Error('Compte bancaire ARS introuvable');
+          if (account.currency !== m.currency) throw new Error('Devise du compte bancaire ARS incompatible');
+        }
         await this.prisma.bankMovement.create({
           data: {
             type: m.type,
@@ -206,6 +214,7 @@ export class BankReconciliationService {
             reference: m.reference,
             description: m.description,
             createdByUserId: userId,
+            companyBankAccountId: m.companyBankAccountId,
           },
         });
         results.push({ reference: m.reference, success: true });

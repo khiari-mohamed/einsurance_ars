@@ -56,7 +56,11 @@ export class FxGainLossService {
     if (input.currency === 'TND') return null;
     const realizationRate = toScaled(input.tauxRealisation, 6);
     const settlementRate = toScaled(input.tauxReglement, 6);
+    if (realizationRate <= 0n || settlementRate <= 0n) {
+      throw new BadRequestException('Les taux de réalisation et de règlement doivent être strictement positifs');
+    }
     if (realizationRate === settlementRate) return null;
+    if (toMillimes(input.montantDevise) === 0n) return null;
     const db = txOverride ?? this.prisma;
 
     // FIX (Finances pass): FxGainLoss has a @unique constraint on each of
@@ -90,9 +94,13 @@ export class FxGainLossService {
     const differenceRateText =
       `${negativeRate ? '-' : ''}${absRate / 1_000_000n}.${(absRate % 1_000_000n).toString().padStart(6, '0')}`;
     const montantDiff = absMillimes(signedDiff);
+    // A difference that rounds to zero must not create an empty journal entry
+    if (montantDiff === 0n) return null;
 
     // [SERVICE-RULE] resolve sens FIRST, then derive the type from it — the same
     // rate move is a gain on a receivable and a loss on a payable (and vice versa).
+    // Defaults encaissement→CREANCE / decaissement→DETTE fit the current flows;
+    // future refund / credit-note flows must pass `sens` explicitly.
     const sens = input.sens
       ?? (input.sourceType === 'encaissement'
         ? FxSens.CREANCE
@@ -138,11 +146,6 @@ export class FxGainLossService {
       throw new BadRequestException("Compte de banque (classe 532) introuvable dans le plan comptable — configuration requise avant de comptabiliser cet écart.");
     }
 
-    const now = new Date();
-    const fiscalPeriod = await db.fiscalPeriod.findFirst({
-      where: { dateDebut: { lte: now }, dateFin: { gte: now }, isClosed: false },
-    });
-
     const lines =
       type === FxGainLossType.GAIN
         ? [
@@ -175,6 +178,25 @@ export class FxGainLossService {
           ];
 
     const persist = async (tx: Prisma.TransactionClient) => {
+      // Fiscal period is anchored on the source event's date, and looked up
+      // inside the transaction. A posted entry must never lack a period.
+      const operationDate = await this.getSourceDate(tx, input.sourceType, input.sourceId);
+      const operationDay = new Date(operationDate);
+      operationDay.setUTCHours(0, 0, 0, 0);
+      const fiscalPeriod = await tx.fiscalPeriod.findFirst({
+        where: { dateDebut: { lte: operationDate }, dateFin: { gte: operationDay }, isClosed: false },
+      });
+      if (!fiscalPeriod) {
+        throw new BadRequestException(
+          `Aucun exercice comptable ouvert pour la date du ${operationDate.toLocaleDateString('fr-FR')}`,
+        );
+      }
+
+      if (input.affaireId) {
+        const affaire = await tx.affaire.findUnique({ where: { id: input.affaireId }, select: { id: true } });
+        if (!affaire) throw new BadRequestException(`Affaire introuvable: ${input.affaireId}`);
+      }
+
       const entryNumero = await this.sequence.next('JOURNAL_ENTRY', tx);
 
       const journalEntry = await tx.journalEntry.create({
@@ -183,7 +205,7 @@ export class FxGainLossService {
           statut: 'BROUILLON',
           type: type === FxGainLossType.GAIN ? JournalEntryType.GAIN_DE_CHANGE : JournalEntryType.PERTE_DE_CHANGE,
           affaireId: input.affaireId,
-          fiscalPeriodId: fiscalPeriod?.id,
+          fiscalPeriodId: fiscalPeriod.id,
           description: `${type} de change ${input.currency} — montant devise: ${input.montantDevise}`,
           currency: 'TND',
           lines: {
@@ -230,5 +252,25 @@ export class FxGainLossService {
 
     if (txOverride) return persist(txOverride);
     return this.prisma.$transaction(persist);
+  }
+
+  private async getSourceDate(
+    tx: Prisma.TransactionClient,
+    sourceType: FxComputeInput['sourceType'],
+    sourceId: string,
+  ): Promise<Date> {
+    let date: Date | null | undefined;
+    if (sourceType === 'encaissement') {
+      const row = await tx.encaissement.findUnique({ where: { id: sourceId }, select: { dateEncaissement: true } });
+      date = row?.dateEncaissement;
+    } else if (sourceType === 'decaissement') {
+      const row = await tx.decaissement.findUnique({ where: { id: sourceId }, select: { dateDecaissement: true } });
+      date = row?.dateDecaissement;
+    } else {
+      const row = await tx.settlement.findUnique({ where: { id: sourceId }, select: { dateSettlement: true } });
+      date = row?.dateSettlement;
+    }
+    if (!date) throw new BadRequestException(`Date de l'opération source introuvable (${sourceType} ${sourceId})`);
+    return date;
   }
 }

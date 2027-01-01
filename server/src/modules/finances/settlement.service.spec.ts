@@ -19,13 +19,16 @@ describe('SettlementService financial integrity', () => {
       settlement: {
         create: jest.fn().mockResolvedValue({ id: 'settlement-1' }),
       },
+      fiscalPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'period-1' }) },
     };
     const prisma: any = {
       $transaction: jest.fn(async (callback: any) => callback(tx)),
       affaire: { findUnique: jest.fn().mockResolvedValue({ roe: '3.100000' }) },
     };
     const sequence: any = { next: jest.fn().mockResolvedValue('SET-0001') };
-    const exchangeRates: any = { resolve: jest.fn().mockResolvedValue(3.15) };
+    const exchangeRates: any = {
+      resolve: jest.fn(async (_currency: string, rate?: string) => rate === '3.100000' ? 3.1 : 3.15),
+    };
     const fx: any = { compute: jest.fn().mockResolvedValue({ fxGainLossId: 'fx-1' }) };
     const service = new SettlementService(prisma, sequence, fx, exchangeRates);
 

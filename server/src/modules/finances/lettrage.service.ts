@@ -226,7 +226,7 @@ export class LettrageService {
    * money and every other financial mutation in the app logs one.
    */
   async lettre(dto: CreateLettrageDto, userId?: string) {
-    const { encaissementId, matches, cedanteId, reassureurCode } = dto;
+    const { encaissementId, matches, cedanteId, reassureurId, reassureurCode } = dto;
 
     const matchAmounts = matches.map((match) => toMillimes(match.montant));
     if (matchAmounts.some((amount) => amount <= 0n)) {
@@ -319,11 +319,13 @@ export class LettrageService {
 
       const reference = await this.sequence.next('LETTRAGE', tx);
       const residuel = encAmount - totalMatched;
-      const reassureur = reassureurCode
-        ? await tx.reassureur.findUnique({ where: { code: reassureurCode }, select: { id: true } })
-        : null;
-      if (reassureurCode && !reassureur) {
-        throw new BadRequestException(`Réassureur introuvable: ${reassureurCode}`);
+      const reassureur = reassureurId
+        ? await tx.reassureur.findUnique({ where: { id: reassureurId }, select: { id: true } })
+        : reassureurCode
+          ? await tx.reassureur.findUnique({ where: { code: reassureurCode }, select: { id: true } })
+          : null;
+      if ((reassureurId || reassureurCode) && !reassureur) {
+        throw new BadRequestException(`Réassureur introuvable: ${reassureurId ?? reassureurCode}`);
       }
 
       const l = await tx.lettrage.create({

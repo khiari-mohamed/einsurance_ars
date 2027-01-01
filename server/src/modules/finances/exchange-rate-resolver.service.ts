@@ -29,7 +29,8 @@ export class ExchangeRateResolverService {
    * visible error, not a silent accounting mistake.
    */
   async resolve(currency: string, explicitTaux?: number | string, asOfDate?: Date): Promise<string> {
-    if (currency === 'TND') return '1.000000';
+    const code = currency.trim().toUpperCase();
+    if (code === 'TND') return '1.000000';
     if (explicitTaux !== undefined && explicitTaux !== null) {
       const scaled = toScaled(explicitTaux, 6);
       if (scaled <= 0n) throw new BadRequestException('Le taux de change doit être strictement positif');
@@ -38,18 +39,19 @@ export class ExchangeRateResolverService {
 
     const asOf = asOfDate ?? new Date();
     const rate = await this.prisma.exchangeRate.findFirst({
-      where: { currencyCode: currency, dateEffet: { lte: asOf } },
-      orderBy: { dateEffet: 'desc' },
+      where: { currencyCode: code, dateEffet: { lte: asOf } },
+      // Deterministic tiebreaker when two rows share the same dateEffet
+      orderBy: [{ dateEffet: 'desc' }, { id: 'desc' }],
     });
 
     if (!rate) {
       throw new BadRequestException(
-        `Aucun taux de change trouvé pour ${currency} à la date du ${asOf.toLocaleDateString('fr-FR')} — saisissez le taux manuellement ou complétez le référentiel des cours de change (BCT).`,
+        `Aucun taux de change trouvé pour ${code} à la date du ${asOf.toLocaleDateString('fr-FR')} — saisissez le taux manuellement ou complétez le référentiel des cours de change (BCT).`,
       );
     }
 
     const scaled = toScaled(rate.taux, 6);
-    if (scaled <= 0n) throw new BadRequestException(`Taux de change invalide pour ${currency}`);
+    if (scaled <= 0n) throw new BadRequestException(`Taux de change invalide pour ${code}`);
     return rate6ToString(rate.taux);
   }
 }

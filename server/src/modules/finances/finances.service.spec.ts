@@ -37,6 +37,7 @@ describe('FinancesService financial movement integrity', () => {
     const { service, prisma } = createService();
     await expect(service.createEncaissement({
       partyType: FinancialPartyType.CEDANTE,
+      nature: 'PREMIUM_PAYMENT',
       cedanteId: 'ced-1',
       montant: '0.000',
       currency: 'TND',
@@ -50,6 +51,7 @@ describe('FinancesService financial movement integrity', () => {
     prisma.encaissement.findUnique.mockResolvedValue(existing);
     await expect(service.createEncaissement({
       partyType: FinancialPartyType.CEDANTE,
+      nature: 'PREMIUM_PAYMENT',
       cedanteId: 'ced-1',
       montant: '100.000',
       idempotencyKey: 'idem-1',
@@ -62,6 +64,7 @@ describe('FinancesService financial movement integrity', () => {
     prisma.encaissement.create.mockResolvedValue({ id: 'enc-1', montant: '100.125' });
     await service.createEncaissement({
       partyType: FinancialPartyType.CEDANTE,
+      nature: 'PREMIUM_PAYMENT',
       cedanteId: 'ced-1',
       montant: '100.125',
       currency: 'TND',

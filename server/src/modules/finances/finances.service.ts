@@ -1,5 +1,13 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { DecaissementStatut, FinancialPartyType, FluxFacStep } from '@prisma/client';
+import {
+  AffaireStatut,
+  BordereauStatut,
+  BordereauType,
+  DecaissementStatut,
+  FinancialMovementNature,
+  FinancialPartyType,
+  FluxFacStep,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
 import { FxGainLossService } from './fx-gain-loss.service';
@@ -49,7 +57,16 @@ export class FinancesService {
   }
 
   async findEncaissement(id: string) {
-    const enc = await this.prisma.encaissement.findUnique({ where: { id }, include: { affaire: true, cedante: true } });
+    const enc = await this.prisma.encaissement.findUnique({
+      where: { id },
+      include: {
+        affaire: true,
+        cedante: true,
+        assure: { select: { raisonSociale: true } },
+        reassureur: { select: { raisonSociale: true } },
+        coCourtier: { select: { raisonSociale: true } },
+      },
+    });
     if (!enc) throw new NotFoundException('Encaissement introuvable');
     return enc;
   }
@@ -61,20 +78,8 @@ export class FinancesService {
     }
     const amountMillimes = toMillimes(dto.montant);
     if (amountMillimes <= 0n) throw new BadRequestException('Le montant de l’encaissement doit être strictement positif');
-    const reference = await this.sequence.next('ENCAISSEMENT');
-    const currency = dto.currency ?? 'TND';
+    const currency = (dto.currency ?? 'TND').trim().toUpperCase();
     const dateEncaissement = dto.dateEncaissement ? new Date(dto.dateEncaissement) : new Date();
-
-    // FIX (Finances pass): tauxRealisation previously defaulted to `1` for
-    // ANY unsupplied rate, including foreign currencies — silently treating
-    // e.g. an EUR encaissement as 1:1 with TND if the caller forgot to pass
-    // a rate. Now resolved from the BCT ExchangeRate referential when not
-    // explicitly supplied, and throws a clear error if no rate exists
-    // rather than silently defaulting.
-    const tauxRealisation = await this.exchangeRates.resolve(currency, dto.tauxRealisation, dateEncaissement);
-    const montantTnd = currency !== 'TND'
-      ? millimesToString(fxToTndMillimes(millimesToString(amountMillimes), tauxRealisation))
-      : millimesToString(amountMillimes);
 
     // FIX (Finances pass): previously `cedanteId` + the deprecated `assureLabel`
     // were written for EVERY partyType, violating [DB-RULE] "exactly the party FK
@@ -87,25 +92,38 @@ export class FinancesService {
       reassureurId: dto.reassureurId,
       coCourtId: dto.coCourtId,
     });
+    await this.assertAffaireCoherence(dto.affaireId, dto.partyType, partyFk.cedanteId, currency);
+
+    // Realization rate is attached to the affaire (CDC p.8)
+    const tauxRealisation = await this.resolveTauxRealisation(currency, dto.tauxRealisation, dto.affaireId, dateEncaissement);
+    const tauxReglement = dto.tauxReglement !== undefined
+      ? await this.exchangeRates.resolve(currency, dto.tauxReglement, dateEncaissement)
+      : undefined;
+    // Convention: montantTnd is always at tauxRealisation; FX variance is posted separately
+    const montantTnd = this.toTnd(amountMillimes, currency, tauxRealisation);
+
+    const reference = await this.sequence.next('ENCAISSEMENT');
 
     let enc;
     try {
       enc = await this.prisma.encaissement.create({
         data: {
-        reference,
-        affaireId: dto.affaireId,
-        sinistreId: dto.sinistreId,
-        partyType: dto.partyType,
-        ...partyFk,
-        montant: millimesToString(amountMillimes),
-        currency,
-        tauxRealisation,
-        montantTnd,
-        flowStep: this.toFlowStep(dto.stepNumber),
-        dateEncaissement,
-        description: dto.description,
-        createdByUserId: userId,
-        idempotencyKey: dto.idempotencyKey,
+          reference,
+          affaireId: dto.affaireId,
+          sinistreId: dto.sinistreId,
+          partyType: dto.partyType,
+          nature: dto.nature as FinancialMovementNature | undefined,
+          ...partyFk,
+          montant: millimesToString(amountMillimes),
+          currency,
+          tauxRealisation,
+          tauxReglement,
+          montantTnd,
+          flowStep: this.toFlowStep(dto.stepNumber),
+          dateEncaissement,
+          description: dto.description,
+          createdByUserId: userId,
+          idempotencyKey: dto.idempotencyKey,
         },
       });
     } catch (error: any) {
@@ -113,11 +131,11 @@ export class FinancesService {
         enc = await this.prisma.encaissement.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
         if (enc) return enc;
       }
-      throw error;
+      this.rethrowPrismaError(error);
     }
 
-    const amlResult = await this.aml.checkEncaissement(enc.id);
-    return { ...enc, amlFlagged: amlResult.flagged, amlReason: amlResult.reason };
+    const amlResult = await this.aml.checkEncaissement(enc!.id);
+    return { ...enc!, amlFlagged: amlResult.flagged, amlReason: amlResult.reason };
   }
 
   async updateEncaissement(id: string, dto: UpdateEncaissementDto) {
@@ -143,63 +161,133 @@ export class FinancesService {
     const hasPartyUpdate = dto.partyType !== undefined || Object.values(partyInputs).some((v) => v !== undefined);
     let partyData: Record<string, unknown> = {};
     if (hasPartyUpdate) {
-      partyData = this.pickPartyFk(partyType, {
-        assureId: dto.assureId ?? (partyType === 'ASSURE' ? existing.assureId : undefined),
-        cedanteId: dto.cedanteId ?? (partyType === 'CEDANTE' ? existing.cedanteId : undefined),
-        reassureurId: dto.reassureurId ?? (partyType === 'REASSUREUR' ? existing.reassureurId : undefined),
-        coCourtId: dto.coCourtId ?? (partyType === 'CO_COURTIER' ? existing.coCourtId : undefined),
-      });
+      // Null every party FK first so a partyType switch leaves no stale FK
+      partyData = {
+        assureId: null,
+        cedanteId: null,
+        reassureurId: null,
+        coCourtId: null,
+        ...this.pickPartyFk(partyType, {
+          assureId: dto.assureId ?? (partyType === 'ASSURE' ? existing.assureId : undefined),
+          cedanteId: dto.cedanteId ?? (partyType === 'CEDANTE' ? existing.cedanteId : undefined),
+          reassureurId: dto.reassureurId ?? (partyType === 'REASSUREUR' ? existing.reassureurId : undefined),
+          coCourtId: dto.coCourtId ?? (partyType === 'CO_COURTIER' ? existing.coCourtId : undefined),
+        }),
+      };
     }
 
     const amountMillimes = dto.montant !== undefined ? toMillimes(dto.montant) : toMillimes(existing.montant);
     if (amountMillimes <= 0n) throw new BadRequestException('Le montant de l’encaissement doit être strictement positif');
-    const currency = dto.currency ?? existing.currency;
+    const currency = (dto.currency ?? existing.currency).trim().toUpperCase();
     const date = dto.dateEncaissement ? new Date(dto.dateEncaissement) : existing.dateEncaissement;
-    const tauxRealisation = await this.exchangeRates.resolve(
-      currency,
-      dto.tauxRealisation,
-      date,
-    );
-    const montantTnd = currency !== 'TND'
-      ? millimesToString(fxToTndMillimes(millimesToString(amountMillimes), tauxRealisation))
-      : millimesToString(amountMillimes);
+    const affaireId = dto.affaireId !== undefined ? dto.affaireId : existing.affaireId;
+    const currencyChanged = currency !== existing.currency;
+    const dateChanged = !this.sameDay(date, existing.dateEncaissement);
+    const affaireChanged = affaireId !== existing.affaireId;
 
-    return this.prisma.encaissement.update({
-      where: { id },
-      data: {
-        ...partyData,
-        ...(dto.affaireId !== undefined ? { affaireId: dto.affaireId } : {}),
-        ...(dto.sinistreId !== undefined ? { sinistreId: dto.sinistreId } : {}),
-        ...(dto.partyType !== undefined ? { partyType: dto.partyType } : {}),
-        montant: millimesToString(amountMillimes),
-        currency,
-        tauxRealisation,
-        montantTnd,
-        ...(dto.dateEncaissement !== undefined ? { dateEncaissement: date } : {}),
-        ...(dto.description !== undefined ? { description: dto.description } : {}),
-        ...(dto.stepNumber !== undefined ? { flowStep: this.toFlowStep(dto.stepNumber) } : {}),
-      },
-    });
+    if (currencyChanged || affaireChanged || hasPartyUpdate) {
+      const cedanteId = hasPartyUpdate ? (partyData.cedanteId as string | null) : existing.cedanteId;
+      await this.assertAffaireCoherence(affaireId, partyType, cedanteId, currency);
+    }
+
+    // Stored rates are kept unless something that determines them changed
+    const tauxRealisation = dto.tauxRealisation === undefined
+      && !currencyChanged && !dateChanged && !affaireChanged
+      && existing.tauxRealisation != null
+      ? rate6ToString(existing.tauxRealisation)
+      : await this.resolveTauxRealisation(currency, dto.tauxRealisation, affaireId, date);
+    const tauxReglement = dto.tauxReglement !== undefined
+      ? await this.exchangeRates.resolve(currency, dto.tauxReglement, date)
+      : existing.tauxReglement == null
+        ? undefined
+        : currencyChanged
+          ? await this.exchangeRates.resolve(currency, undefined, date)
+          : rate6ToString(existing.tauxReglement);
+    const montantTnd = this.toTnd(amountMillimes, currency, tauxRealisation);
+
+    try {
+      return await this.prisma.encaissement.update({
+        where: { id },
+        data: {
+          ...partyData,
+          ...(dto.affaireId !== undefined ? { affaireId: dto.affaireId } : {}),
+          ...(dto.sinistreId !== undefined ? { sinistreId: dto.sinistreId } : {}),
+          ...(dto.partyType !== undefined ? { partyType: dto.partyType } : {}),
+          ...(dto.nature !== undefined ? { nature: dto.nature as FinancialMovementNature } : {}),
+          montant: millimesToString(amountMillimes),
+          currency,
+          tauxRealisation,
+          ...(tauxReglement !== undefined ? { tauxReglement } : {}),
+          montantTnd,
+          ...(dto.dateEncaissement !== undefined ? { dateEncaissement: date } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.stepNumber !== undefined ? { flowStep: this.toFlowStep(dto.stepNumber) } : {}),
+        },
+      });
+    } catch (error: any) {
+      this.rethrowPrismaError(error);
+    }
   }
 
   /**
    * FIX (Finances pass): was `data: { ... }` — a literal no-op despite
    * being gated behind FINANCES_APPROVE. Now uses the new
    * isValidated/validatedAt/validatedByUserId fields for real.
+   *
+   * Validation freezes the row, so this is where the FX gain/loss is posted
+   * (CDC p.8), in the same transaction.
    */
   async validateEncaissement(id: string, userId: string) {
     const enc = await this.findEncaissement(id);
     if (enc.isValidated) {
       throw new BadRequestException('Cet encaissement est déjà validé');
     }
-    const updated = await this.prisma.encaissement.update({
-      where: { id },
-      data: { isValidated: true, validatedAt: new Date(), validatedByUserId: userId },
+
+    // A settlement-linked movement gets its FX entry from the settlement
+    const needsFx = enc.currency !== 'TND' && !enc.settlementId;
+    let tauxRealisation: string | undefined;
+    let tauxReglement: string | undefined;
+    if (needsFx) {
+      tauxRealisation = enc.tauxRealisation != null
+        ? rate6ToString(enc.tauxRealisation)
+        : await this.resolveTauxRealisation(enc.currency, undefined, enc.affaireId, enc.dateEncaissement);
+      if (enc.tauxReglement != null) {
+        tauxReglement = rate6ToString(enc.tauxReglement);
+      } else {
+        // Settlement rate is the one of the actual bank value date when known
+        const movement = enc.bankMovementId
+          ? await this.prisma.bankMovement.findUnique({ where: { id: enc.bankMovementId }, select: { dateValeur: true } })
+          : null;
+        tauxReglement = await this.exchangeRates.resolve(enc.currency, undefined, movement?.dateValeur ?? enc.dateEncaissement);
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.encaissement.update({
+        where: { id },
+        data: {
+          isValidated: true,
+          validatedAt: new Date(),
+          validatedByUserId: userId,
+          ...(needsFx ? { tauxRealisation, tauxReglement } : {}),
+        },
+      });
+      if (needsFx) {
+        await this.fxService.compute({
+          montantDevise: millimesToString(toMillimes(enc.montant)),
+          currency: enc.currency,
+          tauxRealisation: tauxRealisation!,
+          tauxReglement: tauxReglement!,
+          sourceType: 'encaissement',
+          sourceId: id,
+          affaireId: enc.affaireId ?? undefined,
+        }, tx);
+      }
+      await tx.auditLog.create({
+        data: { userId, action: 'ENCAISSEMENT_VALIDATED', entityType: 'Encaissement', entityId: id },
+      });
+      return updated;
     });
-    await this.prisma.auditLog.create({
-      data: { userId, action: 'ENCAISSEMENT_VALIDATED', entityType: 'Encaissement', entityId: id },
-    });
-    return updated;
   }
 
   async deleteEncaissement(id: string) {
@@ -211,6 +299,7 @@ export class FinancesService {
     // FxGainLoss/JournalEntry records.
     const lettrageCount = await this.prisma.lettrageItem.count({ where: { encaissementId: id, isLettre: true } });
     if (lettrageCount > 0) throw new BadRequestException('Impossible de supprimer un encaissement déjà lettré');
+    if (enc.bankMovementId) throw new BadRequestException('Impossible de supprimer un encaissement rapproché à un mouvement bancaire');
     if (enc.settlementId) throw new BadRequestException('Impossible de supprimer un encaissement lié à un règlement');
     const fx = await this.prisma.fxGainLoss.findUnique({ where: { encaissementId: id } });
     if (fx) throw new BadRequestException('Impossible de supprimer un encaissement ayant généré un écart de change comptabilisé');
@@ -253,7 +342,11 @@ export class FinancesService {
     // the row stores reassureurId).
     const dec = await this.prisma.decaissement.findUnique({
       where: { id },
-      include: { reassureur: { select: { code: true } } },
+      include: {
+        reassureur: { select: { code: true, raisonSociale: true } },
+        cedante: { select: { code: true, raisonSociale: true } },
+        coCourtier: { select: { code: true, raisonSociale: true } },
+      },
     });
     if (!dec) throw new NotFoundException('Décaissement introuvable');
     return dec;
@@ -266,30 +359,16 @@ export class FinancesService {
     }
     const amountMillimes = toMillimes(dto.montant);
     if (amountMillimes <= 0n) throw new BadRequestException('Le montant du décaissement doit être strictement positif');
-    const reference = await this.sequence.next('DECAISSEMENT');
-    const currency = dto.currency ?? 'TND';
-    const now = dto.dateDecaissement ? new Date(dto.dateDecaissement) : new Date();
+    const currency = (dto.currency ?? 'TND').trim().toUpperCase();
+    const dateDecaissement = dto.dateDecaissement ? new Date(dto.dateDecaissement) : new Date();
 
-    const tauxReglement = await this.exchangeRates.resolve(currency, dto.tauxReglement, now);
-    let tauxRealisation: string = '1.000000';
-    if (dto.affaireId) {
-      const affaire = await this.prisma.affaire.findUnique({ where: { id: dto.affaireId }, select: { roe: true } });
-      tauxRealisation = currency === 'TND'
-        ? '1.000000'
-        : affaire?.roe != null
-          ? rate6ToString(affaire.roe)
-          : await this.exchangeRates.resolve(currency, undefined, now);
-    } else if (currency !== 'TND') {
-      tauxRealisation = await this.exchangeRates.resolve(currency, undefined, now);
-    }
-    const montantTnd = currency !== 'TND'
-      ? millimesToString(fxToTndMillimes(millimesToString(amountMillimes), tauxReglement))
-      : millimesToString(amountMillimes);
-    const reassureur = dto.reassureurCode
-      ? await this.prisma.reassureur.findUnique({ where: { code: dto.reassureurCode }, select: { id: true } })
-      : null;
-    if (dto.reassureurCode && !reassureur) {
-      throw new BadRequestException(`Réassureur introuvable: ${dto.reassureurCode}`);
+    const reassureur = dto.reassureurId
+      ? await this.prisma.reassureur.findUnique({ where: { id: dto.reassureurId }, select: { id: true } })
+      : dto.reassureurCode
+        ? await this.prisma.reassureur.findUnique({ where: { code: dto.reassureurCode }, select: { id: true } })
+        : null;
+    if ((dto.reassureurId || dto.reassureurCode) && !reassureur) {
+      throw new BadRequestException(`Réassureur introuvable: ${dto.reassureurId ?? dto.reassureurCode}`);
     }
 
     // FIX (Finances pass): `reassureurId` + `coCourtId` were written for EVERY
@@ -301,26 +380,34 @@ export class FinancesService {
       reassureurId: reassureur?.id,
       coCourtId: dto.coCourtId,
     });
+    await this.assertAffaireCoherence(dto.affaireId, dto.partyType, partyFk.cedanteId, currency);
+
+    const tauxReglement = await this.exchangeRates.resolve(currency, dto.tauxReglement, dateDecaissement);
+    const tauxRealisation = await this.resolveTauxRealisation(currency, dto.tauxRealisation, dto.affaireId, dateDecaissement);
+    const montantTnd = this.toTnd(amountMillimes, currency, tauxRealisation);
+
+    const reference = await this.sequence.next('DECAISSEMENT');
 
     let dec;
     try {
       dec = await this.prisma.decaissement.create({
         data: {
-        reference,
-        affaireId: dto.affaireId,
-        sinistreId: dto.sinistreId,
-        partyType: dto.partyType,
-        ...partyFk,
-        montant: millimesToString(amountMillimes),
-        currency,
-        tauxRealisation,
-        tauxReglement,
-        montantTnd,
-        flowStep: this.toFlowStep(dto.stepNumber),
-        description: dto.description,
-        dateDecaissement: now,
-        createdByUserId: userId,
-        idempotencyKey: dto.idempotencyKey,
+          reference,
+          affaireId: dto.affaireId,
+          sinistreId: dto.sinistreId,
+          partyType: dto.partyType,
+          nature: dto.nature as FinancialMovementNature | undefined,
+          ...partyFk,
+          montant: millimesToString(amountMillimes),
+          currency,
+          tauxRealisation,
+          tauxReglement,
+          montantTnd,
+          flowStep: this.toFlowStep(dto.stepNumber),
+          description: dto.description,
+          dateDecaissement,
+          createdByUserId: userId,
+          idempotencyKey: dto.idempotencyKey,
         },
       });
     } catch (error: any) {
@@ -328,14 +415,14 @@ export class FinancesService {
         dec = await this.prisma.decaissement.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
         if (dec) return dec;
       }
-      throw error;
+      this.rethrowPrismaError(error);
     }
 
     // FIX (Finances pass): AML screening previously only ran on
     // encaissements — wires OUT to reinsurers/co-courtiers were never
     // screened at all.
-    const amlResult = await this.aml.checkDecaissement(dec.id);
-    return { ...dec, amlFlagged: amlResult.flagged, amlReason: amlResult.reason };
+    const amlResult = await this.aml.checkDecaissement(dec!.id);
+    return { ...dec!, amlFlagged: amlResult.flagged, amlReason: amlResult.reason };
   }
 
   async updateDecaissement(id: string, dto: UpdateDecaissementDto) {
@@ -348,68 +435,83 @@ export class FinancesService {
     }
 
     let reassureurId = existing.reassureurId;
-    if (dto.reassureurCode) {
-      const reassureur = await this.prisma.reassureur.findUnique({ where: { code: dto.reassureurCode }, select: { id: true } });
-      if (!reassureur) throw new BadRequestException(`Réassureur introuvable: ${dto.reassureurCode}`);
+    if (dto.reassureurId || dto.reassureurCode) {
+      const reassureur = dto.reassureurId
+        ? await this.prisma.reassureur.findUnique({ where: { id: dto.reassureurId }, select: { id: true } })
+        : await this.prisma.reassureur.findUnique({ where: { code: dto.reassureurCode! }, select: { id: true } });
+      if (!reassureur) throw new BadRequestException(`Réassureur introuvable: ${dto.reassureurId ?? dto.reassureurCode}`);
       reassureurId = reassureur.id;
     }
     const partyType = dto.partyType ?? existing.partyType;
-    const partyInputs = {
-      assureId: dto.assureId,
-      cedanteId: dto.cedanteId,
-      reassureurId,
-      coCourtId: dto.coCourtId,
-    };
     const hasPartyUpdate = dto.partyType !== undefined || dto.assureId !== undefined || dto.cedanteId !== undefined
-      || dto.reassureurCode !== undefined || dto.coCourtId !== undefined;
+      || dto.reassureurId !== undefined || dto.reassureurCode !== undefined || dto.coCourtId !== undefined;
     let partyData: Record<string, unknown> = {};
     if (hasPartyUpdate) {
-      partyData = this.pickPartyFk(partyType, {
-        assureId: dto.assureId ?? (partyType === 'ASSURE' ? existing.assureId : undefined),
-        cedanteId: dto.cedanteId ?? (partyType === 'CEDANTE' ? existing.cedanteId : undefined),
-        reassureurId: partyType === 'REASSUREUR' ? reassureurId : undefined,
-        coCourtId: dto.coCourtId ?? (partyType === 'CO_COURTIER' ? existing.coCourtId : undefined),
-      });
+      // Null every party FK first so a partyType switch leaves no stale FK
+      partyData = {
+        assureId: null,
+        cedanteId: null,
+        reassureurId: null,
+        coCourtId: null,
+        ...this.pickPartyFk(partyType, {
+          assureId: dto.assureId ?? (partyType === 'ASSURE' ? existing.assureId : undefined),
+          cedanteId: dto.cedanteId ?? (partyType === 'CEDANTE' ? existing.cedanteId : undefined),
+          reassureurId: partyType === 'REASSUREUR' ? reassureurId : undefined,
+          coCourtId: dto.coCourtId ?? (partyType === 'CO_COURTIER' ? existing.coCourtId : undefined),
+        }),
+      };
     }
 
     const amountMillimes = dto.montant !== undefined ? toMillimes(dto.montant) : toMillimes(existing.montant);
     if (amountMillimes <= 0n) throw new BadRequestException('Le montant du décaissement doit être strictement positif');
-    const currency = dto.currency ?? existing.currency;
-    const now = new Date();
-    const tauxReglement = await this.exchangeRates.resolve(currency, dto.tauxReglement, now);
-    let tauxRealisation = existing.tauxRealisation != null
-      ? rate6ToString(existing.tauxRealisation)
-      : '1.000000';
-    if (dto.tauxRealisation !== undefined) {
-      tauxRealisation = dto.tauxRealisation;
-    } else if (currency !== 'TND') {
-      const affaireId = dto.affaireId ?? existing.affaireId;
-      if (affaireId) {
-        const affaire = await this.prisma.affaire.findUnique({ where: { id: affaireId }, select: { roe: true } });
-        if (affaire?.roe != null) tauxRealisation = rate6ToString(affaire.roe);
-      }
-    }
-    const montantTnd = currency !== 'TND'
-      ? millimesToString(fxToTndMillimes(millimesToString(amountMillimes), tauxReglement))
-      : millimesToString(amountMillimes);
+    const currency = (dto.currency ?? existing.currency).trim().toUpperCase();
+    const date = dto.dateDecaissement ? new Date(dto.dateDecaissement) : existing.dateDecaissement;
+    const affaireId = dto.affaireId !== undefined ? dto.affaireId : existing.affaireId;
+    const currencyChanged = currency !== existing.currency;
+    const dateChanged = !this.sameDay(date, existing.dateDecaissement);
+    const affaireChanged = affaireId !== existing.affaireId;
 
-    return this.prisma.decaissement.update({
-      where: { id },
-      data: {
-        ...partyData,
-        ...(dto.affaireId !== undefined ? { affaireId: dto.affaireId } : {}),
-        ...(dto.sinistreId !== undefined ? { sinistreId: dto.sinistreId } : {}),
-        ...(dto.partyType !== undefined ? { partyType: dto.partyType } : {}),
-        montant: millimesToString(amountMillimes),
-        currency,
-        tauxRealisation,
-        tauxReglement,
-        montantTnd,
-        ...(dto.description !== undefined ? { description: dto.description } : {}),
-        ...(dto.dateDecaissement !== undefined ? { dateDecaissement: new Date(dto.dateDecaissement) } : {}),
-        ...(dto.stepNumber !== undefined ? { flowStep: this.toFlowStep(dto.stepNumber) } : {}),
-      },
-    });
+    if (currencyChanged || affaireChanged || hasPartyUpdate) {
+      const cedanteId = hasPartyUpdate ? (partyData.cedanteId as string | null) : existing.cedanteId;
+      await this.assertAffaireCoherence(affaireId, partyType, cedanteId, currency);
+    }
+
+    // Rates are resolved at the payment date (never "today"), and stored values
+    // are kept unless something that determines them changed
+    const tauxReglement = dto.tauxReglement === undefined
+      && !currencyChanged && !dateChanged
+      && existing.tauxReglement != null
+      ? rate6ToString(existing.tauxReglement)
+      : await this.exchangeRates.resolve(currency, dto.tauxReglement, date);
+    const tauxRealisation = dto.tauxRealisation === undefined
+      && !currencyChanged && !dateChanged && !affaireChanged
+      && existing.tauxRealisation != null
+      ? rate6ToString(existing.tauxRealisation)
+      : await this.resolveTauxRealisation(currency, dto.tauxRealisation, affaireId, date);
+    const montantTnd = this.toTnd(amountMillimes, currency, tauxRealisation);
+
+    try {
+      return await this.prisma.decaissement.update({
+        where: { id },
+        data: {
+          ...partyData,
+          ...(dto.affaireId !== undefined ? { affaireId: dto.affaireId } : {}),
+          ...(dto.sinistreId !== undefined ? { sinistreId: dto.sinistreId } : {}),
+          ...(dto.partyType !== undefined ? { partyType: dto.partyType } : {}),
+          ...(dto.nature !== undefined ? { nature: dto.nature as FinancialMovementNature } : {}),
+          montant: millimesToString(amountMillimes),
+          currency,
+          tauxRealisation,
+          tauxReglement,
+          montantTnd,
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.dateDecaissement !== undefined ? { dateDecaissement: date } : {}),
+          ...(dto.stepNumber !== undefined ? { flowStep: this.toFlowStep(dto.stepNumber) } : {}),
+        },
+      });
+    } catch (error: any) {
+      this.rethrowPrismaError(error);
+    }
   }
 
   /**
@@ -443,6 +545,9 @@ export class FinancesService {
     if (dec.statut === DecaissementStatut.EXECUTE) {
       throw new BadRequestException('Un décaissement déjà exécuté ne peut plus être rejeté');
     }
+    if (dec.statut === DecaissementStatut.REJETE) {
+      throw new BadRequestException('Ce décaissement est déjà rejeté');
+    }
     const updated = await this.prisma.decaissement.update({
       where: { id },
       data: { statut: DecaissementStatut.REJETE, rejectionReason: motif },
@@ -458,25 +563,57 @@ export class FinancesService {
 
   /**
    * FIX (Finances pass): was `data: { ... }` — no-op.
+   * Execution is when the money leaves, so the FX gain/loss is posted here.
    */
   async executeDecaissement(id: string, userId?: string) {
     const dec = await this.findDecaissement(id);
     if (dec.statut !== DecaissementStatut.APPROUVE) {
       throw new BadRequestException('Le décaissement doit être approuvé avant exécution');
     }
-    const updated = await this.prisma.decaissement.update({
-      where: { id },
-      data: { statut: DecaissementStatut.EXECUTE, executedAt: new Date(), executedByUserId: userId },
-    });
-    if (userId) {
-      await this.prisma.auditLog.create({
+
+    const needsFx = dec.currency !== 'TND' && !dec.settlementId;
+    let tauxRealisation: string | undefined;
+    let tauxReglement: string | undefined;
+    if (needsFx) {
+      tauxRealisation = dec.tauxRealisation != null
+        ? rate6ToString(dec.tauxRealisation)
+        : await this.resolveTauxRealisation(dec.currency, undefined, dec.affaireId, dec.dateDecaissement);
+      tauxReglement = dec.tauxReglement != null
+        ? rate6ToString(dec.tauxReglement)
+        : await this.exchangeRates.resolve(dec.currency, undefined, dec.dateDecaissement);
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.decaissement.update({
+        where: { id },
         data: {
-          userId, action: 'DECAISSEMENT_EXECUTED', entityType: 'Decaissement', entityId: id,
-          before: { statut: dec.statut }, after: { statut: DecaissementStatut.EXECUTE },
+          statut: DecaissementStatut.EXECUTE,
+          executedAt: new Date(),
+          executedByUserId: userId,
+          ...(needsFx ? { tauxRealisation, tauxReglement } : {}),
         },
       });
-    }
-    return updated;
+      if (needsFx) {
+        await this.fxService.compute({
+          montantDevise: millimesToString(toMillimes(dec.montant)),
+          currency: dec.currency,
+          tauxRealisation: tauxRealisation!,
+          tauxReglement: tauxReglement!,
+          sourceType: 'decaissement',
+          sourceId: id,
+          affaireId: dec.affaireId ?? undefined,
+        }, tx);
+      }
+      if (userId) {
+        await tx.auditLog.create({
+          data: {
+            userId, action: 'DECAISSEMENT_EXECUTED', entityType: 'Decaissement', entityId: id,
+            before: { statut: dec.statut }, after: { statut: DecaissementStatut.EXECUTE },
+          },
+        });
+      }
+      return updated;
+    });
   }
 
   async deleteDecaissement(id: string) {
@@ -485,6 +622,7 @@ export class FinancesService {
     if (dec.statut !== DecaissementStatut.BROUILLON) {
       throw new BadRequestException('Seul un décaissement en brouillon peut être supprimé');
     }
+    if (dec.bankMovementId) throw new BadRequestException('Impossible de supprimer un décaissement rapproché à un mouvement bancaire');
     if (dec.settlementId) throw new BadRequestException('Impossible de supprimer un décaissement lié à un règlement');
     if (dec.ordrePaiementId) throw new BadRequestException('Impossible de supprimer un décaissement lié à un ordre de paiement');
     const fx = await this.prisma.fxGainLoss.findUnique({ where: { decaissementId: id } });
@@ -540,6 +678,7 @@ export class FinancesService {
    * FIX (Finances pass): was `data: { ... }` — a no-op, since no field
    * existed on AffaireReassureur to record it. Now real, and cross-checks
    * the decaissement actually corresponds to this reinsurer.
+   * One decaissement may cover several commission lines (batch payout).
    */
   async markCommissionPaid(id: string, decaissementId: string, userId?: string) {
     const commission = await this.findCommission(id);
@@ -551,10 +690,16 @@ export class FinancesService {
     if (dec.reassureurId !== commission.reassureurId) {
       throw new BadRequestException('Ce décaissement ne correspond pas au réassureur de cette commission');
     }
+    if (dec.statut !== DecaissementStatut.EXECUTE) {
+      throw new BadRequestException('Le décaissement doit être exécuté');
+    }
+    if (dec.affaireId !== commission.affaireId) {
+      throw new BadRequestException('Ce décaissement ne correspond pas à l’affaire de cette commission');
+    }
 
     const updated = await this.prisma.affaireReassureur.update({
       where: { id },
-      data: { commissionPaidAt: new Date(), commissionDecaissementId: decaissementId },
+      data: { commissionPaidAt: dec.dateDecaissement, commissionDecaissementId: decaissementId },
     });
 
     if (userId) {
@@ -582,8 +727,8 @@ export class FinancesService {
       orderBy: { affaire: { createdAt: 'asc' } },
     });
 
-    const totalPrimeBruteMillimes = sumMillimes(lines.map((l) => toMillimes(l.primeBrute)));
-    const totalCommissionArsMillimes = sumMillimes(lines.map((l) => toMillimes(l.commissionArs)));
+    const totalPrimeBruteMillimes = sumMillimes(lines.map((l) => toMillimes(l.primeBrute ?? '0')));
+    const totalCommissionArsMillimes = sumMillimes(lines.map((l) => toMillimes(l.commissionArs ?? '0')));
     const totalPrimeBrute = Number(millimesToString(totalPrimeBruteMillimes));
     const totalCommissionArs = Number(millimesToString(totalCommissionArsMillimes));
 
@@ -594,12 +739,23 @@ export class FinancesService {
     };
   }
 
+  /** Accepts AAAA, AAAA-MM, AAAA-Qn (quarter) and AAAA-Sn (semester). */
   private parsePeriod(period: string): { start: Date; end: Date } {
     const parts = period.split('-');
     const year = parseInt(parts[0], 10);
-    if (isNaN(year)) throw new BadRequestException('Format de période invalide (attendu: AAAA ou AAAA-MM)');
+    if (isNaN(year)) throw new BadRequestException('Format de période invalide (attendu: AAAA, AAAA-MM, AAAA-Qn ou AAAA-Sn)');
     if (parts.length === 1) {
       return { start: new Date(`${year}-01-01`), end: new Date(`${year}-12-31T23:59:59`) };
+    }
+    const block = /^([QS])(\d)$/i.exec(parts[1]);
+    if (block) {
+      const months = block[1].toUpperCase() === 'Q' ? 3 : 6;
+      const index = parseInt(block[2], 10);
+      if (index < 1 || index > 12 / months) throw new BadRequestException('Trimestre ou semestre invalide');
+      return {
+        start: new Date(year, (index - 1) * months, 1),
+        end: new Date(year, index * months, 0, 23, 59, 59),
+      };
     }
     const month = parseInt(parts[1], 10);
     if (isNaN(month) || month < 1 || month > 12) throw new BadRequestException('Mois invalide');
@@ -614,12 +770,15 @@ export class FinancesService {
 
     const [encaissements, decaissements] = await Promise.all([
       this.prisma.encaissement.aggregate({
-        where: { dateEncaissement: { gte: start, lte: end } },
+        where: { dateEncaissement: { gte: start, lte: end }, isValidated: true },
         _count: { id: true },
         _sum: { montantTnd: true },
       }),
       this.prisma.decaissement.aggregate({
-        where: { dateDecaissement: { gte: start, lte: end } },
+        where: {
+          dateDecaissement: { gte: start, lte: end },
+          statut: { in: [DecaissementStatut.APPROUVE, DecaissementStatut.EXECUTE] },
+        },
         _count: { id: true },
         _sum: { montantTnd: true },
       }),
@@ -647,42 +806,97 @@ export class FinancesService {
     };
   }
 
-  async getAgingReport(type: 'creances' | 'dettes') {
+  /**
+   * Aging of open items (CDC p.23), bucketed by days overdue.
+   * créances = unpaid CESSION_CEDANTE bordereaux, dettes = unpaid CESSION_REASSUREUR.
+   * Due date = dateLimitePaiement, else dateEmission.
+   */
+  async getAgingReport(type: 'creances' | 'dettes', filters: { cedanteId?: string; reassureurId?: string } = {}) {
     const now = new Date();
+    const bordereaux = await this.prisma.bordereau.findMany({
+      where: {
+        type: type === 'creances' ? BordereauType.CESSION_CEDANTE : BordereauType.CESSION_REASSUREUR,
+        statut: { in: [BordereauStatut.VALIDE, BordereauStatut.EMIS, BordereauStatut.ACQUITTE] },
+        ...(filters.cedanteId ? { cedanteId: filters.cedanteId } : {}),
+        ...(filters.reassureurId ? { reassureurId: filters.reassureurId } : {}),
+      },
+      select: {
+        id: true, numero: true, currency: true, montantTotal: true, montantNet: true, montantRegle: true,
+        dateEmission: true, dateLimitePaiement: true, cedanteId: true, reassureurId: true,
+        affaire: { select: { roe: true, currency: true } },
+      },
+    });
+
     const ranges = [
       { label: '0-30 jours', min: 0, max: 30 },
       { label: '31-60 jours', min: 31, max: 60 },
       { label: '61-90 jours', min: 61, max: 90 },
-      { label: '90+ jours', min: 91, max: 9999 },
+      { label: '90+ jours', min: 91, max: Number.MAX_SAFE_INTEGER },
     ];
+    const totals = ranges.map(() => ({ count: 0, millimes: 0n }));
+    let nonEchuMillimes = 0n;
+    let nonEchuCount = 0;
+    const rateCache = new Map<string, string>();
+    const items = [];
 
-    const dateField = type === 'creances' ? 'dateEncaissement' : 'dateDecaissement';
-    const model = type === 'creances' ? 'encaissement' : 'decaissement';
+    for (const b of bordereaux) {
+      const open = toMillimes(b.montantNet ?? b.montantTotal ?? '0') - toMillimes(b.montantRegle);
+      if (open <= 0n) continue;
 
-    const results = [];
-    for (const range of ranges) {
-      const minDate = new Date(now.getTime() - range.max * 86400000);
-      const maxDate = range.min > 0 ? new Date(now.getTime() - (range.min - 1) * 86400000) : now;
+      let rate = '1.000000';
+      if (b.currency !== 'TND') {
+        if (b.affaire?.roe != null && b.affaire.currency === b.currency) {
+          rate = rate6ToString(b.affaire.roe);
+        } else {
+          const key = `${b.currency}|${b.dateEmission.toISOString().slice(0, 10)}`;
+          rate = rateCache.get(key) ?? await this.exchangeRates.resolve(b.currency, undefined, b.dateEmission);
+          rateCache.set(key, rate);
+        }
+      }
+      const openTnd = toMillimes(this.toTnd(open, b.currency, rate));
+      const dueDate = b.dateLimitePaiement ?? b.dateEmission;
+      const joursRetard = Math.floor((now.getTime() - dueDate.getTime()) / 86400000);
 
-      const agg: any = await (this.prisma as any)[model].aggregate({
-        where: {
-          [dateField]: { lte: maxDate, ...(range.min > 0 ? { gte: minDate } : {}) },
-        },
-        _count: { id: true },
-        _sum: { montantTnd: true },
+      if (joursRetard < 0) {
+        nonEchuCount += 1;
+        nonEchuMillimes += openTnd;
+      } else {
+        const index = ranges.findIndex((r) => joursRetard >= r.min && joursRetard <= r.max);
+        totals[index].count += 1;
+        totals[index].millimes += openTnd;
+      }
+      items.push({
+        bordereauId: b.id,
+        numero: b.numero,
+        cedanteId: b.cedanteId,
+        reassureurId: b.reassureurId,
+        currency: b.currency,
+        montantOuvert: Number(millimesToString(open)),
+        montantOuvertTnd: Number(millimesToString(openTnd)),
+        dateEcheance: dueDate,
+        joursRetard: Math.max(joursRetard, 0),
+        enRetard: joursRetard > 0,
       });
-
-      const montantMillimes = agg._sum.montantTnd ? toMillimes(agg._sum.montantTnd) : 0n;
-      results.push({ label: range.label, count: agg._count.id, montant: Number(millimesToString(montantMillimes)) });
     }
 
-    return { ranges: results };
+    return {
+      ranges: ranges.map((r, i) => ({
+        label: r.label,
+        count: totals[i].count,
+        montant: Number(millimesToString(totals[i].millimes)),
+      })),
+      nonEchu: { count: nonEchuCount, montant: Number(millimesToString(nonEchuMillimes)) },
+      items: items.sort((a, b) => b.joursRetard - a.joursRetard),
+    };
   }
 
   async getBalanceForAffaire(affaireId: string) {
     const [encTotal, decTotal] = await Promise.all([
-      this.prisma.encaissement.aggregate({ where: { affaireId }, _sum: { montantTnd: true } }),
-      this.prisma.decaissement.aggregate({ where: { affaireId }, _sum: { montantTnd: true } }),
+      this.prisma.encaissement.aggregate({ where: { affaireId, isValidated: true }, _sum: { montantTnd: true } }),
+      this.prisma.decaissement.aggregate({
+        where: { affaireId, statut: { in: [DecaissementStatut.APPROUVE, DecaissementStatut.EXECUTE] } },
+        _sum: { montantTnd: true },
+      }),
     ]);
     const encaisseMillimes = encTotal._sum.montantTnd ? toMillimes(encTotal._sum.montantTnd) : 0n;
     const decaisseMillimes = decTotal._sum.montantTnd ? toMillimes(decTotal._sum.montantTnd) : 0n;
@@ -693,6 +907,66 @@ export class FinancesService {
       decaisse: Number(millimesToString(decaisseMillimes)),
       solde: Number(millimesToString(soldeMillimes)),
     };
+  }
+
+  // ── Helpers ──────────────────────────────────────────────────────
+
+  private toTnd(amountMillimes: bigint, currency: string, taux: string): string {
+    return currency !== 'TND'
+      ? millimesToString(fxToTndMillimes(millimesToString(amountMillimes), taux))
+      : millimesToString(amountMillimes);
+  }
+
+  /**
+   * Explicit rate, else affaire.roe. roe is mandatory once the affaire has left
+   * EN_COTATION; otherwise the BCT rate at dateComptabilisation (or `date`).
+   */
+  private async resolveTauxRealisation(
+    currency: string,
+    explicit: Parameters<ExchangeRateResolverService['resolve']>[1],
+    affaireId: string | null | undefined,
+    date: Date,
+  ): Promise<string> {
+    if (currency !== 'TND' && explicit === undefined && affaireId) {
+      const affaire = await this.prisma.affaire.findUnique({
+        where: { id: affaireId },
+        select: { roe: true, statut: true, dateComptabilisation: true },
+      });
+      if (affaire?.roe != null) return rate6ToString(affaire.roe);
+      if (affaire && affaire.statut !== AffaireStatut.EN_COTATION) {
+        throw new BadRequestException('Taux de réalisation (ROE) manquant sur l’affaire — renseignez-le avant de continuer');
+      }
+      return this.exchangeRates.resolve(currency, undefined, affaire?.dateComptabilisation ?? date);
+    }
+    return this.exchangeRates.resolve(currency, explicit, date);
+  }
+
+  /** The affaire must exist, share the currency and, for a cédante payment, the cédante. */
+  private async assertAffaireCoherence(
+    affaireId: string | null | undefined,
+    partyType: FinancialPartyType,
+    cedanteId: string | null | undefined,
+    currency: string,
+  ): Promise<void> {
+    if (!affaireId) return;
+    const affaire = await this.prisma.affaire.findUnique({
+      where: { id: affaireId },
+      select: { cedanteId: true, currency: true },
+    });
+    if (!affaire) throw new BadRequestException(`Affaire introuvable: ${affaireId}`);
+    if (affaire.currency !== currency) {
+      throw new BadRequestException(`La devise (${currency}) diffère de celle de l’affaire (${affaire.currency})`);
+    }
+    if (partyType === 'CEDANTE' && cedanteId !== affaire.cedanteId) {
+      throw new BadRequestException('La cédante ne correspond pas à celle de l’affaire');
+    }
+  }
+
+  private rethrowPrismaError(error: any): never {
+    if (error?.code === 'P2003') {
+      throw new BadRequestException('Référence invalide : un élément lié (affaire, sinistre, partie…) est introuvable');
+    }
+    throw error;
   }
 
   /**
@@ -740,5 +1014,9 @@ export class FinancesService {
       throw new BadRequestException('stepNumber doit être compris entre 1 et 4');
     }
     return flowStep;
+  }
+
+  private sameDay(a: Date, b: Date): boolean {
+    return a.toISOString().slice(0, 10) === b.toISOString().slice(0, 10);
   }
 }

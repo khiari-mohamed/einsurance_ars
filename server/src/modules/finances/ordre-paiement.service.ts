@@ -76,6 +76,21 @@ export class OrdrePaiementService {
         beneficiaireSwift: bank.swift,
       };
     }
+    const hasSnapshot = Boolean(
+      dto.beneficiaireBanque || dto.beneficiaireRib || dto.beneficiaireIban || dto.beneficiaireSwift,
+    );
+    if (!dto.bankAccountId && !hasSnapshot) {
+      throw new BadRequestException('bankAccountId ou coordonnées bancaires historiques requis');
+    }
+    if (!dto.bankAccountId && hasSnapshot) {
+      snapshot = {
+        beneficiaireBanque: dto.beneficiaireBanque,
+        beneficiaireAgence: dto.beneficiaireAgence,
+        beneficiaireRib: dto.beneficiaireRib,
+        beneficiaireIban: dto.beneficiaireIban,
+        beneficiaireSwift: dto.beneficiaireSwift,
+      };
+    }
 
     return this.prisma.ordrePaiement.create({
       data: {

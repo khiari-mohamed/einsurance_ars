@@ -14,6 +14,7 @@ describe('Finance positive amount DTO validation', () => {
     for (const montant of [0, -1]) {
       const dto = plainToInstance(CreateEncaissementDto, {
         partyType: FinancialPartyType.CEDANTE,
+        nature: 'PREMIUM_PAYMENT',
         cedanteId: 'ced-1',
         montant: String(montant),
       });
@@ -24,11 +25,13 @@ describe('Finance positive amount DTO validation', () => {
   it('accepts positive Encaissement and Decaissement amounts', async () => {
     const enc = plainToInstance(CreateEncaissementDto, {
       partyType: FinancialPartyType.CEDANTE,
+      nature: 'PREMIUM_PAYMENT',
       cedanteId: 'ced-1',
       montant: '0.001',
     });
     const dec = plainToInstance(CreateDecaissementDto, {
       partyType: FinancialPartyType.REASSUREUR,
+      nature: 'PREMIUM_PAYMENT',
       reassureurCode: 'REA',
       montant: '0.001',
     });

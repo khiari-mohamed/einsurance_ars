@@ -1,8 +1,8 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
-import { FluxFacStep, PayeurPrime } from '@prisma/client';
+import { FinancialMovementNature, FluxFacStep, PayeurPrime } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SequenceService } from '../../shared/services/sequence.service';
-import { ExchangeRateResolverService } from './exchange-rate-resolver.service';
+import { AmlService } from './aml.service';
 import { acquireContractMutationLock } from '../affaires/affaire-mutation-lock';
 import {
   fxToTndMillimes,
@@ -42,11 +42,11 @@ export class FourStepPaymentService {
   constructor(
     private prisma: PrismaService,
     private sequence: SequenceService,
-    private exchangeRates: ExchangeRateResolverService,
+    private aml: AmlService,
   ) {}
 
   async executeForAffaire(affaireId: string, userId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await acquireContractMutationLock(tx);
 
       const affaire = await tx.affaire.findUniqueOrThrow({
@@ -101,8 +101,8 @@ export class FourStepPaymentService {
 
       const currency = affaire.currency;
       const foreign = currency !== 'TND';
-      const primeCedee = toMillimes(fac.primeCedee);
-      const commissionCedante = toMillimes(fac.commissionCedante);
+      const primeCedee = toMillimes(fac.primeCedee ?? '0');
+      const commissionCedante = toMillimes(fac.commissionCedante ?? '0');
       const primeNetteCedante = primeCedee - commissionCedante;
 
       if (primeNetteCedante <= 0n) {
@@ -113,12 +113,12 @@ export class FourStepPaymentService {
       let totalGrossReassureur = 0n;
       let totalCedanteCommissionReinsurers = 0n;
       for (const r of affaire.reassureurs) {
-        const primeBrute = toMillimes(r.primeBrute);
-        const commissionCedanteR = toMillimes(r.commissionCedante);
+        const primeBrute = toMillimes(r.primeBrute ?? '0');
+        const commissionCedanteR = toMillimes(r.commissionCedante ?? '0');
         const commissionArsR = r.commissionMode === 'FORFAITAIRE'
-          ? toMillimes(r.commissionForfait)
-          : toMillimes(r.commissionArs);
-        const storedNetR = toMillimes(r.primeNetteReassureur);
+          ? toMillimes(r.commissionForfait ?? '0')
+          : toMillimes(r.commissionArs ?? '0');
+        const storedNetR = toMillimes(r.primeNetteReassureur ?? '0');
         const expectedNetR = primeBrute - commissionCedanteR - commissionArsR;
         if (primeBrute <= 0n || commissionCedanteR < 0n || commissionArsR < 0n || expectedNetR <= 0n) {
           throw new BadRequestException(`Placement réassureur ${r.reassureur.code}: montants ou commissions invalides`);
@@ -153,18 +153,19 @@ export class FourStepPaymentService {
         );
       }
 
-      // tauxRealisation = the deal's realization-rate snapshot (Affaire.roe);
-      // tauxReglement = the BCT rate at the payment date. Both are recorded so the
-      // FX gain/loss can be derived later; this flow does NOT post a journal itself
-      // (Finance records the movement, Comptabilité posts the entry — CDC p.14).
-      const now = new Date();
-      const tauxRealisation = foreign
-        ? (affaire.roe != null ? rate6ToString(affaire.roe) : await this.exchangeRates.resolve(currency, undefined, now))
-        : '1.000000';
-      const tauxReglement = await this.exchangeRates.resolve(currency, undefined, now);
+      // tauxRealisation = the deal's realization-rate snapshot (Affaire.roe).
+      // tauxReglement is the rate at the actual payment date, unknown here: it is
+      // set on validation (encaissement) or execution (décaissement), where the
+      // FX gain/loss is posted.
+      if (foreign && affaire.roe == null) {
+        throw new BadRequestException('Taux de réalisation (ROE) manquant sur l’affaire');
+      }
+      const tauxRealisation = foreign ? rate6ToString(affaire.roe!) : '1.000000';
+      const tauxReglementInitial = foreign ? undefined : '1.000000';
+      // Convention: montantTnd is always at tauxRealisation
       const toTnd = (montantMillimes: bigint) =>
         foreign
-          ? fxToTndMillimes(millimesToString(montantMillimes), tauxReglement)
+          ? fxToTndMillimes(millimesToString(montantMillimes), tauxRealisation)
           : montantMillimes;
 
       const results: any[] = [];
@@ -177,6 +178,7 @@ export class FourStepPaymentService {
             reference: step1Ref,
             affaireId,
             partyType: 'ASSURE',
+            nature: FinancialMovementNature.PREMIUM_PAYMENT,
             assureId: fac.assureId,
             montant: millimesToString(primeCedee),
             currency,
@@ -230,11 +232,12 @@ export class FourStepPaymentService {
             reference: step2Ref,
             affaireId,
             partyType: 'CEDANTE',
+            nature: FinancialMovementNature.PREMIUM_PAYMENT,
             cedanteId: affaire.cedanteId,
             montant: millimesToString(primeCedee),
             currency,
             tauxRealisation,
-            tauxReglement,
+            tauxReglement: tauxReglementInitial,
             montantTnd: millimesToString(toTnd(primeCedee)),
             flowStep: FluxFacStep.DEC_CEDANTE_100,
             ordrePaiementId: cedanteOrdreId,
@@ -252,6 +255,7 @@ export class FourStepPaymentService {
           reference: step3Ref,
           affaireId,
           partyType: 'CEDANTE',
+          nature: FinancialMovementNature.PREMIUM_PAYMENT,
           cedanteId: affaire.cedanteId,
           montant: millimesToString(primeNetteCedante),
           currency,
@@ -266,7 +270,7 @@ export class FourStepPaymentService {
 
       // ── Movement 4: ARS → each reinsurer, net of ARS brokerage ──
       for (const r of affaire.reassureurs) {
-        const primeNetteR = toMillimes(r.primeNetteReassureur);
+        const primeNetteR = toMillimes(r.primeNetteReassureur ?? '0');
         if (primeNetteR <= 0n) continue;
 
         const defaultBank = r.reassureur.bankAccounts[0];
@@ -310,11 +314,12 @@ export class FourStepPaymentService {
             reference: step4Ref,
             affaireId,
             partyType: 'REASSUREUR',
+            nature: FinancialMovementNature.PREMIUM_PAYMENT,
             reassureurId: r.reassureurId,
             montant: millimesToString(primeNetteR),
             currency,
             tauxRealisation,
-            tauxReglement,
+            tauxReglement: tauxReglementInitial,
             montantTnd: millimesToString(toTnd(primeNetteR)),
             flowStep: FluxFacStep.DEC_REASSUREURS,
             ordrePaiementId,
@@ -335,7 +340,6 @@ export class FourStepPaymentService {
             payeurPrime: fac.payeurPrime,
             steps: results,
             tauxRealisation,
-            tauxReglement,
           },
         },
       });
@@ -343,11 +347,28 @@ export class FourStepPaymentService {
       return {
         affaireNumero: affaire.numero,
         payeurPrime: fac.payeurPrime,
-        tauxApplique: tauxReglement,
+        tauxApplique: tauxRealisation,
         tauxRealisation,
         steps: results,
       };
     });
-  }
 
+    // AML screening runs after commit; a screening failure must not hide that
+    // the movements were created.
+    const movements = result.steps.filter((s) => s.type !== 'WARNING');
+    for (const m of movements) {
+      try {
+        const aml = m.type === 'ENCAISSEMENT'
+          ? await this.aml.checkEncaissement(m.id)
+          : await this.aml.checkDecaissement(m.id);
+        if (aml.flagged) {
+          result.steps.push({ step: m.step, type: 'WARNING', message: `Alerte AML: ${aml.reason}` });
+        }
+      } catch {
+        result.steps.push({ step: m.step, type: 'WARNING', message: `Contrôle AML non effectué pour le mouvement ${m.id}` });
+      }
+    }
+
+    return result;
+  }
 }

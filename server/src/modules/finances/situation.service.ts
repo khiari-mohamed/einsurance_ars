@@ -51,6 +51,12 @@ export class SituationService {
   }
 
   async create(dto: CreateSituationDto, userId: string) {
+    if (dto.scope === 'REASSUREUR') {
+      throw new BadRequestException('Situation réassureur non activée — décision ARS requise');
+    }
+    if (!dto.cedanteId) {
+      throw new BadRequestException('cedanteId requis pour une situation cédante');
+    }
     const dateDebut = new Date(dto.dateDebut);
     const dateFin = new Date(dto.dateFin);
     if (dateDebut >= dateFin) {

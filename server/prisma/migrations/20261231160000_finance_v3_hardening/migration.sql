@@ -2,6 +2,19 @@
 -- Add payment-order executor traceability and scoped bank movement import uniqueness.
 -- Existing rows are preserved; no historical values are rewritten.
 
+CREATE TYPE "FinancialMovementNature" AS ENUM (
+  'PREMIUM_PAYMENT',
+  'CLAIM_RECOVERY',
+  'COMMISSION',
+  'FX_SETTLEMENT'
+);
+
+ALTER TABLE "Encaissement"
+  ADD COLUMN IF NOT EXISTS "nature" "FinancialMovementNature";
+
+ALTER TABLE "Decaissement"
+  ADD COLUMN IF NOT EXISTS "nature" "FinancialMovementNature";
+
 ALTER TABLE "OrdrePaiement"
   ADD COLUMN IF NOT EXISTS "executedByUserId" TEXT;
 

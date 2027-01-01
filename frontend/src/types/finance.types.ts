@@ -20,6 +20,13 @@ export enum FinancialPartyType {
   CO_COURTIER = 'CO_COURTIER',
 }
 
+export enum FinancialMovementNature {
+  PREMIUM_PAYMENT = 'PREMIUM_PAYMENT',
+  CLAIM_RECOVERY = 'CLAIM_RECOVERY',
+  COMMISSION = 'COMMISSION',
+  FX_SETTLEMENT = 'FX_SETTLEMENT',
+}
+
 export enum FxSens {
   CREANCE = 'CREANCE',
   DETTE = 'DETTE',
@@ -75,6 +82,7 @@ export interface Encaissement {
   affaire?: { numero: string };
   sinistreId?: string;
   partyType: FinancialPartyType;
+  nature?: FinancialMovementNature;
   assureId?: string;
   assure?: { raisonSociale: string };
   cedanteId?: string;
@@ -109,6 +117,7 @@ export interface Decaissement {
   affaireId?: string;
   sinistreId?: string;
   partyType: FinancialPartyType;
+  nature?: FinancialMovementNature;
   cedanteId?: string;
   cedante?: { raisonSociale: string };
   assureId?: string;
@@ -353,6 +362,7 @@ export interface CreateEncaissementInput {
   affaireId?: string;
   sinistreId?: string;
   partyType: FinancialPartyType;
+  nature: FinancialMovementNature;
   assureId?: string;
   cedanteId?: string;
   reassureurId?: string;
@@ -361,6 +371,7 @@ export interface CreateEncaissementInput {
   montant: string;
   currency?: string;
   tauxRealisation?: string;
+  tauxReglement?: string;
   dateEncaissement?: string;
   description?: string;
   stepNumber?: number;
@@ -371,13 +382,16 @@ export interface CreateDecaissementInput {
   affaireId?: string;
   sinistreId?: string;
   partyType: FinancialPartyType;
+  nature: FinancialMovementNature;
   cedanteId?: string;
   assureId?: string;
   reassureurCode?: string;
+  reassureurId?: string;
   coCourtId?: string;
   montant: string;
   currency?: string;
   tauxReglement?: string;
+  tauxRealisation?: string;
   description?: string;
   dateDecaissement?: string;
   stepNumber?: number;
@@ -394,10 +408,13 @@ export interface CreateSettlementInput {
   tauxReglement?: string;
   dateSettlement?: string;
   sens?: FxSens;
+  description?: string;
 }
 
 export interface CreateSituationInput {
-  cedanteId: string;
+  scope?: 'CEDANTE' | 'REASSUREUR';
+  cedanteId?: string;
+  reassureurId?: string;
   traiteId?: string;
   dateDebut: string;
   dateFin: string;
@@ -408,6 +425,11 @@ export interface CreateSituationInput {
 export interface CreateOrdrePaiementInput {
   beneficiaire: string;
   bankAccountId?: string;
+  beneficiaireBanque?: string;
+  beneficiaireAgence?: string;
+  beneficiaireRib?: string;
+  beneficiaireIban?: string;
+  beneficiaireSwift?: string;
   montant: string;
   currency?: string;
   referenceAffaire?: string;
@@ -421,12 +443,14 @@ export interface CreateLettrageInput {
   encaissementId: string;
   matches: LettrageMatchInput[];
   cedanteId?: string;
+  reassureurId?: string;
   reassureurCode?: string;
 }
 
 export interface ImportBankMovementInput {
   type: FinancialMovementType;
   montant: string;
+  companyBankAccountId?: string;
   currency: string;
   dateValeur: string;
   reference?: string;

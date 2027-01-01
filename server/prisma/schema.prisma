@@ -277,6 +277,13 @@ enum FinancialPartyType {
   CO_COURTIER
 }
 
+enum FinancialMovementNature {
+  PREMIUM_PAYMENT
+  CLAIM_RECOVERY
+  COMMISSION
+  FX_SETTLEMENT
+}
+
 enum FinancialMovementType {
   ENCAISSEMENT
   DECAISSEMENT
@@ -2015,6 +2022,7 @@ model Encaissement {
   sinistre   Sinistre? @relation(fields: [sinistreId], references: [id])
 
   partyType    FinancialPartyType
+  nature       FinancialMovementNature?
   assureId     String? // Client ARS step 1 [CDC p.12]
   assure       Assure?            @relation(fields: [assureId], references: [id])
   cedanteId    String?
@@ -2085,6 +2093,7 @@ model Decaissement {
   sinistre   Sinistre? @relation(fields: [sinistreId], references: [id])
 
   partyType    FinancialPartyType
+  nature       FinancialMovementNature?
   assureId     String?
   assure       Assure?            @relation(fields: [assureId], references: [id])
   cedanteId    String? // Client ARS step 2 [CDC p.12]

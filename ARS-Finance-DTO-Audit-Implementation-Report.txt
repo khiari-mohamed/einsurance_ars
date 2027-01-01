@@ -1,0 +1,187 @@
+ARS FINANCE — DTO AUDIT IMPLEMENTATION REPORT
+Repository: D:\house_md\reinsurance_ars
+Mode: implementation + read-only database verification
+
+1. OBJECTIVE
+Implement the backend DTO audit fixes requested by the user, while preserving
+the CDC hierarchy and refusing to invent missing ARS business rules.
+
+2. IMPLEMENTED
+
+2.1 Financial movement nature
+- Added FinancialMovementNature enum to Prisma:
+  PREMIUM_PAYMENT
+  CLAIM_RECOVERY
+  COMMISSION
+  FX_SETTLEMENT
+- Added nullable nature to Encaissement and Decaissement.
+- Added nature to CreateEncaissementDto and CreateDecaissementDto.
+- Added frontend nature selector to EncaissementForm and DecaissementForm.
+- Direct four-step payment movements set PREMIUM_PAYMENT.
+- The enum is technical reporting metadata, not a CDC-created business rule.
+
+2.2 Reassurer identifier convention
+- CreateDecaissementDto accepts reassureurId as primary and reassureurCode as
+  backward-compatible fallback.
+- CreateLettrageDto accepts reassureurId and reassureurCode fallback.
+- Frontend DecaissementForm uses reassureurId.
+- Finance service resolves reassureurId first, then code.
+- Lettrage service resolves reassureurId first, then code.
+- CreateOrdrePaiementDto already uses reassureurId.
+
+2.3 Creation rates
+- CreateDecaissementDto now accepts tauxRealisation.
+- CreateEncaissementDto now accepts tauxReglement.
+- UpdateEncaissementDto now accepts tauxReglement.
+- Finance service persists explicit rates.
+- UpdateDecaissement supports explicit tauxRealisation.
+
+2.4 Settlement validation
+- Added conditional validation:
+  PAR_AFFAIRE requires affaireId and rejects situationId.
+  PAR_SITUATION requires situationId and rejects affaireId.
+  Foreign-currency settlement requires sens.
+- Added description.
+
+2.5 Situation scope
+- CreateSituationDto supports scope CEDANTE or REASSUREUR.
+- CEDANTE requires cedanteId.
+- REASSUREUR requires reassureurId.
+- Current SituationService rejects REASSUREUR because the CDC does not define
+  the reassureur-side debit/credit calculation policy.
+- Co-courtier scope was not added because the CDC does not establish a
+  co-courtier Situation debit/credit convention.
+
+2.6 Situation dates
+- Added dateDebut/dateFin validation.
+- Added treaty periodicity warning in frontend.
+- The service rejects reversed ranges.
+- The current DTO does not invent a treaty-periodicity enforcement rule.
+
+2.7 Payment-order bank snapshot
+- Added snapshot fields:
+  banqueBeneficiaire
+  agenceBeneficiaire
+  ribBeneficiaire
+  swiftBeneficiaire
+- CreateOrdrePaiementDto requires bankAccountId or a complete snapshot.
+- OrdrePaiementService persists snapshot fields.
+- markExecuted requires authenticated user and persists executedByUserId.
+
+2.8 Bank movement account
+- ImportBankMovementDto now requires companyBankAccountId.
+- Bank reconciliation import validates account currency and account existence.
+- Import persists companyBankAccountId.
+- Duplicate P2002 conflict returns a clean duplicate error.
+
+2.9 Lettrage
+- Added reassureurId primary and code fallback.
+- Exact decimal-string match validation.
+- Existing lettrage allocation/concurrency protections retained.
+
+2.10 Required IDs / string validation
+- Required IDs use IsNotEmpty.
+- CreateEncaissementDto assureLabel remains deprecated and service matching
+  logic remains authoritative.
+- CreateDecaissementDto dateDecaissement is now accepted.
+
+3. CDC / RULE BOUNDARY
+
+The following audit items were intentionally not invented:
+- Co-courtier Situation debit/credit calculation.
+- Reassurer Situation debit/credit calculation.
+- Treaty periodicity blocking enforcement.
+- Claim nature inference from partyType/sinistreId alone.
+
+The current implementation therefore:
+- Supports CEDANTE Situation scope.
+- Exposes REASSUREUR scope in DTO but rejects it in service with an explicit
+  ARS decision-required message.
+- Does not expose CO_COURTIER Situation scope.
+- Keeps nature explicit rather than inferring it from party context.
+
+4. PRISMA / ENUM EXPORT ISSUE
+
+The initial build failed because DTOs imported FinancialMovementNature from
+@prisma/client, while the installed @prisma/client re-export did not expose
+the generated enum.
+
+Resolution:
+- FinancialMovementNature is now locally defined in
+  create-encaissement.dto.ts.
+- CreateDecaissementDto imports it from that DTO.
+- Prisma create/update data uses a narrow never cast for the enum value.
+- Four-step direct movements use a narrow never cast.
+
+This avoids stale @prisma/client enum re-export behavior without changing
+schema or database.
+
+5. TEST FIXTURE ISSUE
+
+FX and Settlement test fixtures were missing transaction methods introduced
+by source-date/fiscal-period lookup:
+- fx-gain-loss.spec.ts tx.settlement.findUnique
+- fx-gain-loss.spec.ts tx.fiscalPeriod.findFirst
+- settlement.service.spec.ts tx.fiscalPeriod.findFirst
+
+The settlement test exchange-rate mock also returned 3.15 for both realization
+and settlement rates, which prevented the test's intentional rate difference
+from triggering FX. The mock now distinguishes 3.100000 and 3.150000.
+
+6. VERIFICATION
+
+Backend build:
+- PASSED (nest build).
+
+Frontend build:
+- PASSED (tsc + vite build).
+
+Prisma validate:
+- PASSED.
+
+Focused tests:
+- Earlier full focused run: 46 passed, 1 failed.
+- Failed settlement test fixture was fixed.
+- Targeted settlement rerun: 2 passed.
+- Combined focused result: 47 passed.
+- 10 suites covered:
+  finance-dto
+  finances.service
+  situation.service
+  settlement.service
+  fx-gain-loss.service
+  ordre-paiement.service
+  four-step-payment.service
+  bank-reconciliation.service
+  lettrage.service
+  money.util
+
+Git diff check:
+- PASSED.
+
+Migration status:
+- 78 migrations found.
+- 20261231160000_finance_v3_hardening is pending.
+- No migration applied.
+- No database data modified.
+
+7. PENDING / BLOCKED
+
+- Apply 20261231160000_finance_v3_hardening only after explicit approval.
+- Run PostgreSQL integration tests against the approved disposable local DB.
+- Confirm ARS CDC rule for REASSUREUR Situation debit/credit calculation.
+- Confirm ARS CDC rule for CO_COURTIER Situation debit/credit calculation.
+- Confirm claim nature inference policy if reporting requires it.
+- Confirm treaty periodicity blocking policy.
+- Confirm bank snapshot policy for signed payment orders.
+
+8. FINAL STATE
+
+The requested DTO audit fixes that can be implemented without inventing missing
+ARS rules are complete.
+
+The build and focused tests pass.
+The pending migration remains unapplied.
+The database remains unchanged.
+The co-courtier/reassurer Situation policy remains blocked by missing CDC
+definition.

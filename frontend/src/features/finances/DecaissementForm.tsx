@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { financesApi } from '@/api/finances.api';
 import masterDataApi from '@/api/master-data.api';
 import affairesApi from '@/api/affaires.api';
-import { FinancialPartyType, partyTypeLabels, CreateDecaissementInput } from '@/types/finance.types';
+import { FinancialMovementNature, FinancialPartyType, partyTypeLabels, CreateDecaissementInput } from '@/types/finance.types';
 import { toast } from 'sonner';
 
 const CURRENCIES = ['TND', 'EUR', 'USD', 'GBP'];
@@ -35,6 +35,7 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
   const { register, handleSubmit, watch, control, reset, formState: { errors } } = useForm<CreateDecaissementInput>({
     defaultValues: {
       partyType: FinancialPartyType.REASSUREUR,
+      nature: FinancialMovementNature.PREMIUM_PAYMENT,
       montant: '0.000',
       currency: 'TND',
       dateDecaissement: new Date().toISOString().split('T')[0],
@@ -69,7 +70,8 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
           affaireId: data.affaireId,
           sinistreId: data.sinistreId,
           partyType: data.partyType,
-          reassureurCode: data.reassureur?.code,
+          nature: data.nature ?? FinancialMovementNature.PREMIUM_PAYMENT,
+          reassureurId: data.reassureur?.id,
           cedanteId: data.cedanteId,
           coCourtId: data.coCourtId,
           assureId: data.assureId,
@@ -130,23 +132,42 @@ export default function DecaissementForm({ decaissementId, affaireId, onSuccess,
               />
             </div>
 
+            <div>
+              <Label>Nature du mouvement *</Label>
+              <Controller
+                name="nature"
+                control={control}
+                render={({ field }) => (
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={FinancialMovementNature.PREMIUM_PAYMENT}>Paiement de prime</SelectItem>
+                      <SelectItem value={FinancialMovementNature.CLAIM_RECOVERY}>Récupération de sinistre</SelectItem>
+                      <SelectItem value={FinancialMovementNature.COMMISSION}>Commission</SelectItem>
+                      <SelectItem value={FinancialMovementNature.FX_SETTLEMENT}>Règlement de change</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </div>
+
             {partyType === FinancialPartyType.REASSUREUR && (
               <div>
                 <Label>Réassureur *</Label>
                 <Controller
-                  name="reassureurCode"
+                  name="reassureurId"
                   control={control}
                   rules={{ required: 'Sélectionnez un réassureur' }}
                   render={({ field }) => (
                     <Select onValueChange={field.onChange} value={field.value}>
                       <SelectTrigger><SelectValue placeholder="Sélectionner..." /></SelectTrigger>
                       <SelectContent>
-                        {reassureurs.map((r: any) => <SelectItem key={r.id} value={r.code}>{r.raisonSociale} ({r.code})</SelectItem>)}
+                        {reassureurs.map((r: any) => <SelectItem key={r.id} value={r.id}>{r.raisonSociale} ({r.code})</SelectItem>)}
                       </SelectContent>
                     </Select>
                   )}
                 />
-                {errors.reassureurCode && <span className="text-red-500 text-sm">Requis</span>}
+                {errors.reassureurId && <span className="text-red-500 text-sm">Requis</span>}
               </div>
             )}
 

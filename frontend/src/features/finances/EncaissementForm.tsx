@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { financesApi } from '@/api/finances.api';
 import masterDataApi from '@/api/master-data.api';
 import affairesApi from '@/api/affaires.api';
-import { FinancialPartyType, partyTypeLabels, CreateEncaissementInput } from '@/types/finance.types';
+import { FinancialMovementNature, FinancialPartyType, partyTypeLabels, CreateEncaissementInput } from '@/types/finance.types';
 import { toast } from 'sonner';
 
 const CURRENCIES = ['TND', 'EUR', 'USD', 'GBP'];
@@ -40,6 +40,7 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
   const { register, handleSubmit, watch, control, reset, formState: { errors } } = useForm<CreateEncaissementInput>({
     defaultValues: {
       partyType: FinancialPartyType.CEDANTE,
+      nature: FinancialMovementNature.PREMIUM_PAYMENT,
       montant: '0.000',
       currency: 'TND',
       dateEncaissement: new Date().toISOString().split('T')[0],
@@ -78,6 +79,7 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
           affaireId: data.affaireId,
           sinistreId: data.sinistreId,
           partyType: data.partyType,
+          nature: data.nature ?? FinancialMovementNature.PREMIUM_PAYMENT,
           assureId: data.assureId,
           cedanteId: data.cedanteId,
           reassureurId: data.reassureurId,
@@ -172,6 +174,25 @@ export default function EncaissementForm({ encaissementId, affaireId, onSuccess,
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {Object.entries(partyTypeLabels).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </div>
+
+            <div>
+              <Label>Nature du mouvement *</Label>
+              <Controller
+                name="nature"
+                control={control}
+                render={({ field }) => (
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={FinancialMovementNature.PREMIUM_PAYMENT}>Paiement de prime</SelectItem>
+                      <SelectItem value={FinancialMovementNature.CLAIM_RECOVERY}>Récupération de sinistre</SelectItem>
+                      <SelectItem value={FinancialMovementNature.COMMISSION}>Commission</SelectItem>
+                      <SelectItem value={FinancialMovementNature.FX_SETTLEMENT}>Règlement de change</SelectItem>
                     </SelectContent>
                   </Select>
                 )}

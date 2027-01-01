@@ -91,6 +91,10 @@ export default function SettlementForm({ onSuccess, onCancel }: Props) {
                 )}
               />
             </div>
+            <div className="col-span-2">
+              <Label>Description</Label>
+              <Input type="text" {...register('description')} />
+            </div>
             {currency !== 'TND' && (
               <>
                 <div>
