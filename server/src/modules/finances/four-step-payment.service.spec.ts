@@ -30,7 +30,7 @@ describe('FourStepPaymentService source reconciliation', () => {
             commissionMode: 'CALCULABLE',
             commissionArs: '5.000',
             commissionForfait: null,
-            primeNetteReassureur: '40.000',
+            primeNetteReassureur: '35.000',
             reassureur: { code: 'REA', raisonSociale: 'REA', bankAccounts: [] },
           }],
           cedante: { id: 'ced-1', raisonSociale: 'CED', bankAccounts: [] },
@@ -50,8 +50,8 @@ describe('FourStepPaymentService source reconciliation', () => {
       $transaction: jest.fn(async (callback: any) => callback(tx)),
     };
     const sequence: any = { next: jest.fn() };
-    const exchangeRates: any = { resolve: jest.fn().mockResolvedValue(1) };
-    const service = new FourStepPaymentService(prisma, sequence, exchangeRates);
+    const aml: any = { checkEncaissement: jest.fn(), checkDecaissement: jest.fn() };
+    const service = new FourStepPaymentService(prisma, sequence, aml);
 
     await expect(service.executeForAffaire('aff-1', 'user-1'))
       .rejects.toBeInstanceOf(BadRequestException);

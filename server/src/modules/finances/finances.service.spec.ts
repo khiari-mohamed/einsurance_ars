@@ -4,6 +4,7 @@ import { FinancialPartyType } from '@prisma/client';
 
 function createService() {
   const prisma: any = {
+    $transaction: jest.fn(),
     encaissement: {
       findUnique: jest.fn(),
       create: jest.fn(),
@@ -19,6 +20,7 @@ function createService() {
     affaire: { findUnique: jest.fn() },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
+  prisma.$transaction.mockImplementation(async (callback: any) => callback(prisma));
   const sequence: any = { next: jest.fn().mockResolvedValue('ENC-0001') };
   const fx: any = {};
   const aml: any = {
@@ -99,6 +101,7 @@ describe('FinancesService financial movement integrity', () => {
     prisma.decaissement.findUnique.mockResolvedValue({
       id: 'dec-1',
       statut: 'APPROUVE',
+      currency: 'TND',
     });
     prisma.decaissement.update.mockResolvedValue({
       id: 'dec-1',

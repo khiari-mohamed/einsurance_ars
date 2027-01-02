@@ -42,14 +42,9 @@ export function roundDiv(numerator: bigint, denominator: bigint): bigint {
   return negative ? -q : q;
 }
 
-/**
- * Parse any decimal-ish input into an integer scaled by 10^scale, rounding
- * half away from zero when there are more fractional digits than `scale`.
- * Accepts: "12.345", 12.345, bigint (whole units), Prisma.Decimal.
- * Rejects: NaN, ±Infinity, exponent strings, thousands separators, garbage.
- */
-export function toScaled(value: MoneyInput, scale: number): bigint {
+function parseScaled(value: MoneyInput, scale: number, round: boolean): bigint {
   if (value === null || value === undefined || value === '') return 0n;
+  if (!Number.isInteger(scale) || scale < 0) throw new MoneyError(`Échelle invalide: ${scale}`);
   let text: string;
   if (typeof value === 'bigint') {
     text = value.toString();
@@ -67,6 +62,10 @@ export function toScaled(value: MoneyInput, scale: number): bigint {
   const match = DECIMAL_RE.exec(text);
   if (!match) throw new MoneyError(`Montant invalide: "${text}"`);
   const [, sign, intPart, fracPart = ''] = match;
+  const meaningfulFrac = fracPart.replace(/0+$/, '');
+  if (!round && meaningfulFrac.length > scale) {
+    throw new MoneyError(`Précision décimale excessive: ${scale} décimales maximum`);
+  }
   const frac = fracPart.padEnd(scale + 1, '0');
   let scaled = BigInt(intPart + frac.slice(0, scale));
   // Round half up on the first dropped digit (we have trimmed beyond scale+1,
@@ -74,6 +73,19 @@ export function toScaled(value: MoneyInput, scale: number): bigint {
   // the remaining digits are all zero or not — half-up uses the first digit).
   if (frac.charCodeAt(scale) - 48 >= 5) scaled += 1n;
   return sign === '-' ? -scaled : scaled;
+}
+
+/**
+ * Strict decimal parsing. Trailing zeros beyond `scale` are accepted, but
+ * any meaningful fractional digit beyond `scale` is rejected.
+ */
+export function toScaled(value: MoneyInput, scale: number): bigint {
+  return parseScaled(value, scale, false);
+}
+
+/** Explicit intentional rounding, half away from zero. */
+export function roundScaled(value: MoneyInput, scale: number): bigint {
+  return parseScaled(value, scale, true);
 }
 
 export function toMillimes(value: MoneyInput): bigint {
@@ -149,7 +161,7 @@ export const absMillimes = (m: bigint): bigint => (m < 0n ? -m : m);
  * `decimals` (2 or 3) is applied with half-away rounding.
  */
 export function formatAmountFr(value: MoneyInput, decimals = STORAGE_SCALE): string {
-  const q = quantize(toMillimes(value), decimals);
+  const q = quantize(roundScaled(value, STORAGE_SCALE), decimals);
   const negative = q < 0n;
   const abs = negative ? -q : q;
   const units = (abs / MILLIMES_PER_UNIT).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');

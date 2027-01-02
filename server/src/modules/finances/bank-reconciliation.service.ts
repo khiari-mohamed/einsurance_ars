@@ -194,7 +194,12 @@ export class BankReconciliationService {
         const amountMillimes = toMillimes(m.montant);
         if (amountMillimes <= 0n) throw new Error('Le montant du mouvement bancaire doit être strictement positif');
         if (m.reference) {
-          const dup = await this.prisma.bankMovement.findFirst({ where: { reference: m.reference } });
+          const dup = await this.prisma.bankMovement.findFirst({
+            where: {
+              reference: m.reference,
+              companyBankAccountId: m.companyBankAccountId ?? null,
+            },
+          });
           if (dup) throw new Error(`Référence ${m.reference} déjà importée`);
         }
         if (m.companyBankAccountId) {

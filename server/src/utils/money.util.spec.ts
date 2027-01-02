@@ -12,10 +12,20 @@ describe('money.util', () => {
     expect(toMillimes(null)).toBe(0n);
   });
 
-  it('rounds half away from zero when more than 3 decimals are supplied', () => {
-    expect(toMillimes('1.0005')).toBe(1001n);
-    expect(toMillimes('-1.0005')).toBe(-1001n);
-    expect(toMillimes('1.00049')).toBe(1000n);
+  it('rejects meaningful fractional precision beyond millimes', () => {
+    expect(toMillimes('100.123')).toBe(100123n);
+    expect(toMillimes('100.123000')).toBe(100123n);
+    expect(() => toMillimes('100.1234')).toThrow(MoneyError);
+    expect(() => toMillimes('100.1239')).toThrow(MoneyError);
+    expect(() => toMillimes('1.0005')).toThrow(MoneyError);
+    expect(() => toMillimes('-1.0005')).toThrow(MoneyError);
+  });
+
+  it('rejects meaningful FX precision beyond six decimals', () => {
+    expect(millimesToString(fxToTndMillimes('10000.000', '3.123456'))).toBe('31234.560');
+    expect(() => fxToTndMillimes('10000.000', '3.1234567')).toThrow(MoneyError);
+    expect(() => fxToTndMillimes('10000.000', '3.1234569')).toThrow(MoneyError);
+    expect(millimesToString(fxToTndMillimes('10000.000', '3.123456000'))).toBe('31234.560');
   });
 
   it('rejects garbage, NaN, Infinity and exponent notation', () => {

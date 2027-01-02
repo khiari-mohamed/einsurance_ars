@@ -206,6 +206,7 @@ export class FxGainLossService {
           type: type === FxGainLossType.GAIN ? JournalEntryType.GAIN_DE_CHANGE : JournalEntryType.PERTE_DE_CHANGE,
           affaireId: input.affaireId,
           fiscalPeriodId: fiscalPeriod.id,
+          dateEcriture: operationDate,
           description: `${type} de change ${input.currency} — montant devise: ${input.montantDevise}`,
           currency: 'TND',
           lines: {

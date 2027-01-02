@@ -67,6 +67,9 @@ export class SituationService {
       const cedante = await tx.cedante.findUnique({ where: { id: dto.cedanteId } });
       if (!cedante) throw new NotFoundException('Cédante introuvable');
 
+      // The ARS period convention currently uses inclusive shared boundaries:
+      // dateDebut <= requested dateFin and dateFin >= requested dateDebut.
+      // A shared boundary date is therefore an overlap.
       const overlapping = await tx.situation.findFirst({
         where: {
           cedanteId: dto.cedanteId,
@@ -122,6 +125,17 @@ export class SituationService {
       let totalDebit = 0n;
       let totalCredit = 0n;
       const lines = await Promise.all(affaires.map(async (a) => {
+        if (a.facultativeData) {
+          const existingFacLine = await tx.situationLine.findFirst({
+            where: { affaireId: a.id },
+            select: { id: true },
+          });
+          if (existingFacLine) {
+            throw new BadRequestException(
+              `Prime FAC ${a.numero}: inclusion répétée bloquée — la date/événement d’éligibilité ARS n’est pas confirmé`,
+            );
+          }
+        }
         const debit = a.facultativeData
           ? toMillimes(a.facultativeData.primeCedee) - toMillimes(a.facultativeData.commissionCedante)
           : await (async () => {
